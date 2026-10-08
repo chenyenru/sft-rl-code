@@ -1,0 +1,108 @@
+# DAPO on DeepScaleR-Preview for Gemma 4 26B-A4B base.
+#
+# Status: DRAFT under review. Nothing has been launched from this file.
+# Lines marked "REVIEW:" are open decisions; values next to them are the
+# current proposal. DAPO reference values (Yu et al. 2025, arXiv:2503.14476)
+# are noted where this recipe differs.
+
+experiment_id: gemma4-26b-a4b-deepscaler-dapo-20261008
+
+model:
+  hf_repo: google/gemma-4-26B-A4B
+  revision: 24548b62
+  start: base                      # HF base weights, step 0 (user choice 2026-10-08)
+  maxtext_checkpoint: gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items
+  precision:
+    master_weights: float32        # params, Adam moments and gradient accumulator
+    compute: bfloat16              # bf16 weights could not absorb ~1e-6 updates (GSM8K GRPO, 2026-10-01)
+    rollout: bfloat16              # vLLM engine and KV cache
+
+data:
+  dataset: agentica-org/DeepScaleR-Preview-Dataset
+  revision: b6ae8c60f5c1f2b594e2140b91c49c9ad0949e29
+  raw_file: deepscaler.json
+  raw_sha256: 4e9e7b18248d982b4498a54a6bdb37b1bb653cf5f77bc309fa67a6c2533c8ba4
+  rows: 40315
+  drop: empty answer (6 rows)      # cannot be graded
+  keep_duplicates: true            # 928 duplicate problems, as released
+  train_parquet_sha256: 780fc576df22b6ea0e02189ab2e83b8e8c067de65ab3114610a88059acd4b159   # 40,309 rows, from prepare_data.py
+  max_prompt_tokens: 1024          # templated prompt; drops 10 rows (median 89, p99 344)
+  shuffle_seed: 42
+
+prompt:
+  user: "{problem} Let's think step by step and output the final answer within \\boxed{}."
+  chat_template: chat_template.jinja   # same Gemma <|turn> template as every Gemma 4 eval
+  system_message: none
+  thinking: off
+  shots: 0
+
+rollout:
+  samples_per_prompt: 16           # DAPO G=16
+  max_response_tokens: 8192        # user choice; DAPO 20480
+  temperature: 1.0                 # DAPO
+  top_p: 1.0                       # DAPO
+  top_k: disabled
+  stop_token_ids: [1, 105, 106]    # <eos>, <|turn>, <turn|>
+  old_logprobs: sampler            # vLLM raw logprob of the sampled token = behaviour policy for every update in the step
+
+reward:
+  grader: deepscaler_grader.py     # rllm@0e2e68b9 rewards/math_utils/utils.py, verbatim
+  rule: last \boxed{} (text after </think> if present); grade_answer_mathd OR grade_answer_sympy
+  grade_timeout_seconds: 10        # timeout counts as incorrect
+  correct: 1.0                     # REVIEW: DAPO uses +1/-1; DeepScaleR uses 1/0
+  incorrect: -1.0
+  overlong:                        # DAPO soft overlong punishment, measured in tokens
+    buffer_tokens: 2048            # user choice; DAPO 4096
+    penalty: 1.0                   # linear from 0 at 6,144 tokens to -1 at 8,192
+  host_consistency: process 0's grades broadcast to all hosts
+
+algorithm:
+  name: dapo
+  clip_epsilon_low: 0.2            # DAPO
+  clip_epsilon_high: 0.28          # DAPO clip-higher
+  kl_beta: 0.0                     # DAPO: no KL, no reference model
+  entropy_bonus: 0.0
+  loss_agg_mode: token-mean        # DAPO token-level policy-gradient loss
+  dynamic_sampling:
+    keep: groups with 1..15 of 16 correct
+    max_rounds_per_rollout_call: 8 # REVIEW: DAPO's verl recipe allows 10 generation batches
+    replacement: stateless draw from the full filtered pool keyed by (seed, rollout step, call, round)
+    replacement_seed: 20261008
+    shortfall: pad with round-0 unmixed groups (zero advantage), logged as dapo/padded_groups   # REVIEW: alternatives are more rounds or a smaller batch for that step
+
+batch:
+  prompts_per_rollout_step: 16     # REVIEW: DAPO 512; alternative 32 prompts with 8 updates per step
+  prompts_per_optimizer_update: 4  # 4 off-policy updates per rollout step; DAPO 32 (16 updates)
+  prompts_per_train_microbatch: 1  # 16 sequences x 9,216 tokens
+  rollout_steps: 200               # REVIEW: = 800 optimizer updates, ~3,200 main prompts plus resamples; extend after measuring speed
+
+optimizer:
+  name: adamw
+  learning_rate: 1.0e-6            # DAPO
+  schedule: linear warmup then constant
+  warmup_updates: 10               # DAPO recipe
+  b1: 0.9
+  b2: 0.999
+  weight_decay: 0.1                # DAPO
+  grad_clip_global_norm: 1.0
+
+evaluation:
+  during_training: none            # REVIEW: proposal: DeepScaleR suite on saved checkpoints every 50 rollout steps
+  suite: AIME 2024, AMC 2023, MATH-500, Minerva, OlympiadBench (same protocol as gemma4-base-deepscaler-eval-asia-20261005)
+  baseline_step0: avg pass@1 6.48% (MATH-500 15.59%), 6,144 tokens, 16 samples
+
+placement:
+  region: us-east5                 # user choice: any idle us-east5 capacity
+  candidates: [v5p-32, v5p-64]     # v6e-32 (31 GiB/chip) excluded for fp32 master weights
+  topology_note: v5p-32 (4 hosts x 4 chips) layout is new and unvalidated
+
+checkpoints:
+  recovery_tier: gs://rebecca_east5 (regional bucket)
+  full_state_size_estimate_gb: 310
+  save_every_rollout_steps: 1      # REVIEW: likely longer than the 15-minute lost-progress target; keep latest 2 (~$0.40/day)
+  keep_latest: 2
+  huggingface:
+    publish_full_state: false      # REVIEW: ~310 GB, ~$37 internet egress per upload; propose final bf16 weights only (~52 GB, ~$6) on approval
+
+tracking:
+  wandb_project: gemma4-deepscaler-dapo
