@@ -1,0 +1,8 @@
+[submodule "third_party/maxtext"]
+	path = third_party/maxtext
+	url = git@github.com:chenyenru/maxtext.git
+	branch = sft-rl/main
+[submodule "third_party/tunix"]
+	path = third_party/tunix
+	url = git@github.com:chenyenru/tunix.git
+	branch = sft-rl/main
