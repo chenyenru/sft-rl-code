@@ -203,6 +203,13 @@ def jobman_observe(state, observed, detail):
                  input=json.dumps(dict(token=state['claim']['claim_token'], state=observed, detail=detail)))
 
 
+def claim_state(state):
+  code = ('import sys;from jobman.database import Database;from jobman.external import ExternalRuns;'
+          'print(next(r["state"] for r in ExternalRuns(Database()).rows() if r["claim_token"]==sys.argv[1]))')
+  return subprocess.run([JOBMAN_PY, '-c', code, state['claim']['claim_token']], check=True, capture_output=True,
+                        text=True).stdout.strip()
+
+
 def cmd_start(args):
   state = load_state(args)
   if state.get('workers_started'):
@@ -294,14 +301,33 @@ def cmd_status(args):
 
 
 def cmd_stop(args):
+  """Stop the workers, confirm they are gone, and close the Jobman claim.
+
+  Jobman finalises a claim as LOST only after two ABSENT observations at least
+  30 s apart, each a positive check that no worker unit is running.
+  """
   state = load_state(args)
-  for w, unit in enumerate(state.get('units', [])):
+  units = state.get('units', [])
+  for w, unit in enumerate(units):
     ssh(f'sudo -n systemctl stop {unit} || true', worker=w, check=False)
-  if state.get('claim') and not state.get('stopped'):
-    jobman_observe(state, 'ABSENT', dict(phase='STOPPED', reason=args.reason))
+
+  def all_gone():
+    probes = per_worker(lambda w: ssh(f'systemctl is-active --quiet {units[w]} && echo ACTIVE || echo GONE',
+                                      worker=w, check=False).stdout.strip().splitlines()[-1:])
+    return all(p == ['GONE'] for p in probes)
+  if state.get('claim') and not state.get('claim_closed'):
+    for attempt in range(2):
+      if not all_gone():
+        raise SystemExit('A worker unit is still active; claim left open.')
+      jobman_observe(state, 'ABSENT', dict(phase='STOPPED', reason=args.reason, observation=attempt + 1))
+      if claim_state(state) == 'LOST':  # an earlier absence report counted as the first
+        break
+      if attempt == 0:
+        time.sleep(35)
+    state['claim_closed'] = time.time()
   state['stopped'] = dict(at=time.time(), reason=args.reason)
   save_state(args, state)
-  print('stopped')
+  print('stopped; claim closed' if state.get('claim_closed') else 'stopped')
 
 
 def cmd_collect(args):
