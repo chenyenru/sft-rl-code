@@ -93,6 +93,20 @@ class PreflightTest(unittest.TestCase):
     self.observe([], node=dict(self.node, state='NOT_FOUND', id=None))
     self.assertEqual([c[1:] for c in self.closed], [(False, True), (False, True)])
 
+  def test_gone_tpu_claim_reported_until_lost(self):
+    sup = supervise.Supervisor(types.SimpleNamespace(run_dir=self.tmp.name, shard='main', rollout_steps=200))
+    sup.state['heads'] = ['a', 'b', 'c']
+    sup.state['attempt'] = dict(self.sup.state['attempt'])
+    states = iter(['UNKNOWN', 'LOST'])
+    with mock.patch.object(supervise.launch, 'claim_state', lambda c: next(states)):
+      sup.close_attempt('gone', failed=False, tpu_gone=True)
+      self.assertEqual(len(sup.state['unclosed_claims']), 1)
+      sup.close_claims()
+    self.assertEqual(sup.state['unclosed_claims'], [])
+    self.assertEqual([o[0] for o in self.observed], ['ABSENT', 'ABSENT'])
+    self.assertNotIn('attempt', sup.state)
+    self.assertFalse(sup.state['history'][-1]['failed'])
+
   def test_unknown_tpu_state_waits(self):
     self.observe([], node=dict(name='n', zone='us-east5-a', state='UNKNOWN'))
     self.assertEqual(self.closed, [])

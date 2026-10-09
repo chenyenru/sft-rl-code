@@ -173,12 +173,9 @@ class Supervisor:
     a = self.attempt_args(attempt['dir'])
     if tpu_gone:
       # The TPU that ran the workers no longer exists (or was replaced): that is the absence evidence.
-      st = launch.load_state(a)
-      for n in range(2):
-        launch.jobman_observe(st, 'ABSENT', dict(phase='TPU_GONE', reason=reason, observation=n + 1))
-        if launch.claim_state(st) == 'LOST':
-          break
-        time.sleep(35)
+      # Jobman finalises absence only for claims older than 10 min; close_claims keeps reporting until LOST.
+      self.state.setdefault('unclosed_claims', []).append(dict(claim=attempt['claim'], reason=reason))
+      self.close_claims()
     else:
       launch.NODE, launch.ZONE = attempt['node']['name'], attempt['node']['zone']
       try:
@@ -194,6 +191,20 @@ class Supervisor:
       self.count_failure(attempt['node'].get('id'))
     self.state['history'].append(dict(attempt, ended_at=time.time(), reason=reason, failed=failed))
     self.status('RECOVERING', reason=reason)
+
+  def close_claims(self):
+    """Report ABSENT for claims of attempts whose TPU is gone until Jobman marks them LOST."""
+    still = []
+    for c in self.state.get('unclosed_claims', []):
+      try:
+        launch.jobman_observe(c, 'ABSENT', dict(phase='TPU_GONE', reason=c['reason'], observed_at=time.time()))
+        if launch.claim_state(c) != 'LOST':
+          still.append(c)
+      except subprocess.CalledProcessError as e:
+        if 'completed or superseded' not in (e.stderr or ''):
+          still.append(c)
+    self.state['unclosed_claims'] = still
+    self.save()
 
   def observe(self, node):
     attempt = self.state['attempt']
@@ -291,6 +302,8 @@ class Supervisor:
         self.guard.tick()
         node = self.resolve_node()
         self.state['node'] = node
+        if self.state.get('unclosed_claims'):
+          self.close_claims()
         if self.state.get('attempt'):
           self.observe(node)
         elif node is None:
