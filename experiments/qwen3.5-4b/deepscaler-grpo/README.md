@@ -53,4 +53,4 @@ Each optimizer step runs a rollout phase (one tensor-4 vLLM engine per host) the
 
 Checkpoints: per-step full-state handoffs in host tmpfs; durable full state (~57 GB) to
 `gs://rebecca_east5/qwen35-deepscaler-grpo/<run_id>/step-XXXXX` every 2 steps (~17 min at the Qwen3-4B pace) and at the end, keeping the newest 2
-plus every 50th. W&B (`yec01764/qwen35-deepscaler-grpo`) logs offline on host 0 and is synced from the controller.
+plus every 50th. Nothing is ever published to Hugging Face (user instruction, 2026-10-09). W&B (`yec01764/qwen35-deepscaler-grpo`) logs offline on host 0 and is synced from the controller.
