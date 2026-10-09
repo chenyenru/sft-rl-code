@@ -1,9 +1,7 @@
 # DAPO on DeepScaleR-Preview for Gemma 4 26B-A4B base.
 #
-# Status: DRAFT under review. Nothing has been launched from this file.
-# Lines marked "REVIEW:" are open decisions; values next to them are the
-# current proposal. DAPO reference values (Yu et al. 2025, arXiv:2503.14476)
-# are noted where this recipe differs.
+# Status: recipe agreed 2026-10-09; not launched yet. DAPO reference values
+# (Yu et al. 2025, arXiv:2503.14476) are noted where this recipe differs.
 
 experiment_id: gemma4-26b-a4b-deepscaler-dapo-20261008
 
@@ -49,7 +47,7 @@ reward:
   grader: deepscaler_grader.py     # rllm@0e2e68b9 rewards/math_utils/utils.py, verbatim
   rule: last \boxed{} (text after </think> if present); grade_answer_mathd OR grade_answer_sympy
   grade_timeout_seconds: 10        # timeout counts as incorrect
-  correct: 1.0                     # REVIEW: DAPO uses +1/-1; DeepScaleR uses 1/0
+  correct: 1.0                     # DAPO +1/-1 (DeepScaleR uses 1/0); a correct but fully overlong answer (0) still beats a wrong one (-1)
   incorrect: -1.0
   overlong:                        # DAPO soft overlong punishment, measured in tokens
     buffer_tokens: 2048            # user choice; DAPO 4096
@@ -65,16 +63,18 @@ algorithm:
   loss_agg_mode: token-mean        # DAPO token-level policy-gradient loss
   dynamic_sampling:
     keep: groups with 1..15 of 16 correct
-    max_rounds_per_rollout_call: 8 # REVIEW: DAPO's verl recipe allows 10 generation batches
+    max_rounds_per_rollout_call: 10   # as DAPO's verl recipe (10 generation batches)
     replacement: stateless draw from the full filtered pool keyed by (seed, rollout step, call, round)
     replacement_seed: 20261008
-    shortfall: pad with round-0 unmixed groups (zero advantage), logged as dapo/padded_groups   # REVIEW: alternatives are more rounds or a smaller batch for that step
+    shortfall: pad with round-0 unmixed groups (zero advantage), logged as dapo/padded_groups   # keeps every update's shape fixed
+    expected_mixed_fraction: 0.25-0.35   # step-0 eval at 16 samples: AMC 34%, Minerva 39%, OlympiadBench 27%, MATH-500 65%, AIME 3%
 
 batch:
-  prompts_per_rollout_step: 16     # REVIEW: DAPO 512; alternative 32 prompts with 8 updates per step
-  prompts_per_optimizer_update: 4  # 4 off-policy updates per rollout step; DAPO 32 (16 updates)
-  prompts_per_train_microbatch: 1  # 16 sequences x 9,216 tokens
-  rollout_steps: 200               # REVIEW: = 800 optimizer updates, ~3,200 main prompts plus resamples; extend after measuring speed
+  prompts_per_rollout_step: 16     # 256 trained responses per step (~800-1,000 generated with resampling); DAPO 512 prompts
+  prompts_per_optimizer_update: 8  # 128 responses per update; 2 updates per step, the second off-policy; DAPO 32 prompts (16 updates)
+  prompts_per_train_microbatch: 1  # 16 sequences x 9,216 tokens; 8 accumulation steps per update
+  rollout_call_prompts: 8          # tunix generates per mini-batch: vLLM calls of 128 sequences
+  rollout_steps: 200               # first block = 400 optimizer updates, ~3,200 main prompts plus resamples; then decide whether to extend
 
 optimizer:
   name: adamw
@@ -87,8 +87,9 @@ optimizer:
   grad_clip_global_norm: 1.0
 
 evaluation:
-  during_training: none            # REVIEW: proposal: DeepScaleR suite on saved checkpoints every 50 rollout steps
+  during_training: checkpoints at rollout steps 50, 100, 150, 200, on idle capacity separate from training
   suite: AIME 2024, AMC 2023, MATH-500, Minerva, OlympiadBench (same protocol as gemma4-base-deepscaler-eval-asia-20261005)
+  protocol: identical to the step-0 baseline (6,144 new tokens, 16 samples, T 0.6, top_p 0.95, stops [1,105,106]) for comparability; training itself uses 8,192
   baseline_step0: avg pass@1 6.48% (MATH-500 15.59%), 6,144 tokens, 16 samples
 
 placement:
@@ -99,10 +100,12 @@ placement:
 checkpoints:
   recovery_tier: gs://rebecca_east5 (regional bucket)
   full_state_size_estimate_gb: 310
-  save_every_rollout_steps: 1      # REVIEW: likely longer than the 15-minute lost-progress target; keep latest 2 (~$0.40/day)
+  save_every_rollout_steps: 1      # every 2 optimizer updates, at the end of a rollout step so resume is exact; a step will likely exceed the 15-minute lost-progress target
   keep_latest: 2
   huggingface:
-    publish_full_state: false      # REVIEW: ~310 GB, ~$37 internet egress per upload; propose final bf16 weights only (~52 GB, ~$6) on approval
+    publish_full_state: false      # ~310 GB, ~$37 internet egress per upload
+    publish_final_bf16_weights: after user approval   # ~52 GB, ~$6 egress
+  storage_cost: ~$0.40/day for the 2 kept full-state checkpoints
 
 tracking:
   wandb_project: gemma4-deepscaler-dapo

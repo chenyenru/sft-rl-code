@@ -1,6 +1,6 @@
 # Gemma 4 26B-A4B · DeepScaleR · DAPO
 
-**Status:** configuration under review. Nothing has been launched.
+**Status:** recipe agreed 2026-10-09; implementation in progress, not launched.
 
 Requested 2026-10-08: run DeepScaleR on Gemma 4 26B-A4B with DAPO. Choices so far:
 
@@ -9,13 +9,13 @@ Requested 2026-10-08: run DeepScaleR on Gemma 4 26B-A4B with DAPO. Choices so fa
 - 8,192 response tokens with a 2,048-token overlong buffer.
 - Any idle us-east5 capacity.
 
-The open decisions are marked `REVIEW:` in [`config.yaml`](config.yaml).
+Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per update, 16 samples per prompt, ±1 reward, 10 resample rounds then pad, 200-step first block, full DeepScaleR suite every 50 steps, a checkpoint every step (keep 2), and final bf16 weights to HF only after approval. See [`config.yaml`](config.yaml).
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `config.yaml` | Draft recipe, with each DAPO paper value or deviation noted |
+| `config.yaml` | The recipe, with each DAPO paper value or deviation noted |
 | `prepare_data.py` | Rebuilds the training parquet from the pinned dataset revision and checks its hash |
 | `deepscaler_grader.py` | DeepScaleR's grader, vendored verbatim (rllm `0e2e68b9`) |
 | `chat_template.jinja` | Gemma `<|turn>` template used by every Gemma 4 eval (sha256 `6dff0dcb…`) |

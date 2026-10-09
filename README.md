@@ -50,4 +50,4 @@ These are the versions the Gemma 4 26B-A4B GRPO runs used:
 
 | Experiment | Status |
 |---|---|
-| [`gemma4-26b-a4b/deepscaler-dapo`](experiments/gemma4-26b-a4b/deepscaler-dapo/) | Configuration under review |
+| [`gemma4-26b-a4b/deepscaler-dapo`](experiments/gemma4-26b-a4b/deepscaler-dapo/) | Recipe agreed; implementation in progress |
