@@ -163,6 +163,19 @@ active = {'RUNNING', 'UNKNOWN', 'LAUNCHING'}
 for r in STORE.rows():
     if r['resource_id'] == q['rid'] and r['state'] in active:
         raise SystemExit('Active claim on the slice: %s %s' % (r['experiment_id'], r['state']))
+path = default_registry_path(DB); data = yaml.safe_load(path.read_text())
+mine = next((x for x in data['experiments'] if x['id'] == q['experiment']), None)
+already = (mine is not None and q['rid'] in mine.get('assigned_resource_ids', [])
+           and not any(q['rid'] in x.get('assigned_resource_ids', []) for x in data['experiments'] if x['id'] != q['experiment']))
+if already:
+    # The board already assigns the slice to this experiment alone: only the claim (a DB transaction with
+    # its own conflict check) is needed. The board request lock guards registry edits and can be held for
+    # long stretches by queue-recovery workers that make paced Cloud API calls under it.
+    DB.set_experiment_lifecycle(q['experiment'], 'ACTIVE', note=q['note'])
+    DB.register_experiment_shards(q['experiment'], [q['shard']])
+    c = STORE.claim(q['experiment'], q['shard'], q['rid'], expected_tpu_name=q['node'])
+    print(json.dumps(dict(run_id=c['run_id'], claim_token=c['claim_token'], registry_backup=None)))
+    raise SystemExit(0)
 with request_lock(DB.root):
     path = default_registry_path(DB); data = yaml.safe_load(path.read_text())
     backup = path.with_name(path.name + '.before-' + q['experiment'] + '-' + str(int(time.time())))
