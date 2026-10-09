@@ -359,7 +359,10 @@ def cmd_start(args):
     # A new run starts from a clean run directory; earlier runs are archived, never deleted.
     script = (f'set -e; mkdir -p {RUN}; cd {RUN}; '
               f'if test -f claim.json; then a={BASE}/archive/$(python3 -c "import json;print(json.load(open(\'claim.json\'))[\'run_id\'])"); '
-              f'mkdir -p $a; find . -maxdepth 1 -mindepth 1 ! -name ram-handoff ! -name maxtext-output -exec mv -t $a {{}} +; fi; '
+              f'mkdir -p $a; find . -maxdepth 1 -mindepth 1 ! -name ram-handoff ! -name maxtext-output -exec mv -t $a {{}} +; '
+              # Accepted rollout batches stay usable; the coordinator reuses one only when its start
+              # cursor and protocol hash match the resumed state.
+              f'for b in $a/step-*/accepted-batch.json; do test -f $b && mkdir -p $(basename $(dirname $b)) && cp $b $(basename $(dirname $b))/; done; fi; '
               f'python3 -c "import json,sys;q=json.load(sys.stdin);'
               f'json.dump(q[\'claim\'],open(\'claim.json\',\'w\'));json.dump(q[\'imported\'],open(\'imported.json\',\'w\'))"; '
               f'{py} {worker_dir}/ensure_handoff_storage.py | tail -1')
