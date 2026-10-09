@@ -55,7 +55,7 @@ with jax.set_mesh(mesh),nn.logical_axis_rules(cfg.logical_axis_rules):
  def tokenlogps(ps,state,ids,positions,segments,targets):
   z=logits(ps,state,ids,positions,segments).astype(jnp.float32)
   return jnp.take_along_axis(jax.nn.log_softmax(z),targets[...,None],axis=-1)[...,0]
- input_sharding=NamedSharding(mesh,P('data',None))
+ input_sharding=NamedSharding(mesh,P(('data','fsdp'),None))
  score=jax.jit(tokenlogps,out_shardings=input_sharding)
  def objective(ps,state,ids,pos,seg,targets,old,beh,adv,mask,den):
   return loss(tokenlogps(ps,state,ids,pos,seg,targets),old,beh,adv,mask,den)

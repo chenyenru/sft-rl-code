@@ -64,7 +64,7 @@
   "kv_cache": "bfloat16",
   "weights": "bfloat16 compute copy of FP32 masters"
  },
- "protocol_hash": "da478bbd6230345dc5a54c747bdb13b1d4a276702bf88b9873ef3caf0db7fa73",
+ "protocol_hash": "c68688a00287f3deb14793e40fc49e8071e690f058ffb3c91f15e74174b08254",
  "reference_code_revision": "96e70fd001af0dc710136be66300b2b795f63bbb",
  "samples_per_problem": 16,
  "sampling": {
@@ -100,8 +100,8 @@
   "open_instruct/math_utils.py": "8d341b58106c7e782197165b04a3e1ee2c3e7c0debc7eeb54478269630223573",
   "score.py": "7d9a6806cecf6740916570a70eeb8a459f5e8fa38326c9ac75f158ef9df535d2",
   "score_batch.py": "94cb2380c89fd6a2a7c6e93727a87cb3479a6a7a50a5cbd8772d4e75be33eb82",
-  "topology.py": "4e191c9d0487bdeaf65bf0a9b09fa7baf4de28732c1fcaa1ff574b2e74a62571",
-  "update.py": "902350dce1cb1a5f57eaa7e0c8f8f2f66d7d0bc56e5bea768f135418872655ed"
+  "topology.py": "5b009d0f982961f06d79f625952ec52f2fc1a47274679a2da6e95363275bd6ae",
+  "update.py": "a23811aa5981c1b2a477c8770f363a11393c10402c262bfb798664a24ecc063e"
  },
  "split": "train",
  "stop_note": "Model EOS only (<|endoftext|>, 248044), as the reference base generator; no extra <|im_end|> stop",

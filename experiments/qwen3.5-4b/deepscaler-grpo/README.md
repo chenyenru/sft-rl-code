@@ -45,7 +45,7 @@ measured optimizer step, W&B sync every 10 minutes, and automatic recovery from 
 `launch.py stage | setup | convert | parity | start | status | stop | sync-wandb` from the controller.
 Hosts keep code under `/home/rebecca/qwen35-grpo/src/<bundle>` and run state under `/home/rebecca/qwen35-grpo/run`.
 Each optimizer step runs a rollout phase (one tensor-4 vLLM engine per host) then an update phase
-(data 8 × tensor 4 across the slice), coordinated by `worker/broker.py` on host 0.
+(FSDP 8 × tensor 4 across the slice), coordinated by `worker/broker.py` on host 0.
 
 Checkpoints: per-step full-state handoffs in host tmpfs; durable full state (~57 GB) to
 `gs://rebecca_east5/qwen35-deepscaler-grpo/<run_id>/step-XXXXX` every 2 steps (~17 min at the Qwen3-4B pace) and at the end, keeping the newest 2
