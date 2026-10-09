@@ -446,7 +446,7 @@ def cmd_sync_wandb(args):
   subprocess.run(['tar', '-xf', str(local / 'latest.tar'), '-C', str(local)], check=True)
   runs = sorted((local / 'wandb').glob('offline-run-*'))
   for run in runs:
-    p = subprocess.run([WANDB_CLI, 'sync', '--include-synced', str(run)], capture_output=True,
+    p = subprocess.run([WANDB_CLI, 'sync', '--include-synced', str(run)], capture_output=True, cwd=local,
                        text=True)
     print(run.name, p.returncode, (p.stdout + p.stderr).strip().splitlines()[-1:] if (p.stdout + p.stderr) else '')
 
