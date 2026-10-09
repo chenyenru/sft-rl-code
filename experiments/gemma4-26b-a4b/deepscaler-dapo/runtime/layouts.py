@@ -13,13 +13,17 @@ KV_BUFFER = 256
 PROMPTS_PER_UPDATE = 8
 GENERATIONS = 16
 EXTRA_PROMPTS = 8  # dynamic-sampling replacement prompts generated with each mini-batch
+# vLLM's TPU KV page size: 16 tokens by default, raised to 32 at 256 sequences ("Increase the page size
+# from 16 to 32 to avoid SMEM OOM"). vllm_num_gpu_blocks_override counts these pages, not 128-token blocks.
+KV_BLOCK_TOKENS = 32
 
 LAYOUTS = {
     # 4 hosts x 4 chips, 95.7 GiB HBM per chip. New for this recipe (2026-10-09).
-    # Resident vLLM (offload=False). Measured 2026-10-09 (attempt 132385e6): 41.6 GiB/chip during
-    # rollout with a 128-sequence KV cache (~19 GiB). Decode is latency-bound (~4 steps/s at 128
-    # sequences), so a rollout call now holds the mini-batch plus EXTRA_PROMPTS replacement prompts:
-    # (8 + 8) x 16 = 256 sequences, KV ~38 GiB/chip; estimated training peak ~86 GiB/chip.
+    # Resident vLLM (offload=False). Attempt 132385e6: 9,472 x 16-token pages = 151,552 KV tokens,
+    # i.e. 16 full-length sequences for 128 requested, so vLLM preempted and recomputed constantly
+    # (~500 tok/s); 41.6 GiB/chip in use at rollout. Attempt 88bff6ed: (8 + 8) x 16 = 256 sequences per
+    # call over 18,944 x 32-token pages = 606,208 KV tokens (64 full-length sequences), about the cache
+    # vLLM sizes itself at hbm_utilization 0.6. Retune from that attempt's measured training peak.
     'v5p-32': dict(zones=('us-east5-a',), hosts=4, devices=16, micro=1, fsdp=8, tp=2,
                    rollout_ep=8, max_num_seqs=256, offload=False, kv_blocks=18944),
 }
@@ -51,5 +55,17 @@ def command_args(layout):
           'vllm_num_gpu_blocks_override=%d' % layout['kv_blocks']]
 
 
-def kv_capacity_ok(layout, blocks, block_tokens=128):
-  return blocks * block_tokens >= layout['max_num_seqs'] * (TOTAL_TOKENS + KV_BUFFER)
+def kv_full_length_sequences(blocks, block_tokens=KV_BLOCK_TOKENS):
+  """Sequences that fit in the KV cache at the full context length, without preemption."""
+  return blocks * block_tokens // (TOTAL_TOKENS + KV_BUFFER)
+
+
+def kv_capacity_ok(layout, blocks, block_tokens=KV_BLOCK_TOKENS):
+  """At least a quarter of the concurrent sequences fit at full length.
+
+  Sequences grow during a call and most stop well before the limit, so the
+  cache need not hold every sequence at full length; vLLM preempts (and
+  recomputes) only when it runs out. Below a quarter, preemption dominates
+  (attempt 132385e6: 16 of 128).
+  """
+  return 4 * kv_full_length_sequences(blocks, block_tokens) >= layout['max_num_seqs']
