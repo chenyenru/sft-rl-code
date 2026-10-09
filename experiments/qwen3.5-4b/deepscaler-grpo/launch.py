@@ -32,7 +32,13 @@ REPO = HERE.parents[2]
 EXPERIMENT_ID = 'qwen35-4b-base-deepscaler-grpo-20261009'
 TITLE = 'Qwen3.5-4B-Base · DeepScaleR-10k · RL-zero GRPO (arXiv 2609.13443 Table 5, 8x16, 8,192 tokens, synchronous)'
 PROJECT = 'vision-mix'
-RESOURCE_ID = 'us-east5-v6e32-five-20260914:4'
+# Idle us-east5 v6e-32 slots this experiment may use, one at a time (spot capacity: a
+# preempted slice is replaced by its queue under the same resource ID, or the run moves).
+# :3 is this experiment's board assignment; extra:0 is assigned to a paused experiment, and
+# :1/:4 to gemma4-26b-a4b-gsm8k-grpo-base-start-20260912-r1, so those come last.
+RESOURCE_CANDIDATES = ['us-east5-v6e32-five-20260914:3', 'us-east5-b-v6e32-extra-20260915:0',
+                       'us-east5-v6e32-five-20260914:1', 'us-east5-v6e32-five-20260914:4']
+RESOURCE_ID = RESOURCE_CANDIDATES[0]  # replaced by launch-state.json's resource_id in load_state
 ACCELERATOR = 'v6e-32'
 HOSTS = 8
 BASE = '/home/rebecca/qwen35-grpo'
@@ -59,15 +65,46 @@ def bundle_key():
   return hashlib.sha256(' '.join(heads).encode()).hexdigest()[:16], heads
 
 
-def node():
+def node(resource_id=None):
   """The TPU currently bound to the Jobman resource (follows replacements)."""
+  resource_id = resource_id or RESOURCE_ID
   code = ('import json,sys;from jobman.database import Database;'
           'print(json.dumps(Database().resource_observation_identity(sys.argv[1])))')
-  identity = json.loads(subprocess.run([JOBMAN_PY, '-c', code, RESOURCE_ID], check=True, capture_output=True,
+  identity = json.loads(subprocess.run([JOBMAN_PY, '-c', code, resource_id], check=True, capture_output=True,
                                        text=True).stdout)
   if not identity or identity['accelerator'] != ACCELERATOR:
-    raise SystemExit(f'No {ACCELERATOR} bound to {RESOURCE_ID}: {identity}')
-  return identity
+    raise SystemExit(f'No {ACCELERATOR} bound to {resource_id}: {identity}')
+  return dict(identity, resource_id=resource_id)
+
+
+def select_resource(args):
+  """Bind the run to the first candidate slot that is READY with idle chips and no active claim."""
+  global RESOURCE_ID
+  code = ('import json;from jobman.database import Database;from jobman.external import ExternalRuns;'
+          'print(json.dumps([r["resource_id"] for r in ExternalRuns(Database()).rows() '
+          'if r["state"] in ("RUNNING","UNKNOWN","LAUNCHING")]))')
+  claimed = set(json.loads(subprocess.run([JOBMAN_PY, '-c', code], check=True, capture_output=True,
+                                          text=True).stdout))
+  for rid in RESOURCE_CANDIDATES:
+    if rid in claimed:
+      continue
+    try:
+      identity = node(rid)
+      described = describe(identity)
+      if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY'):
+        continue
+      if devices_idle(identity) != ['IDLE'] * HOSTS:
+        continue
+    except (SystemExit, subprocess.CalledProcessError, RuntimeError, subprocess.TimeoutExpired):
+      continue
+    state = load_state(args)
+    if state.get('resource_id') != rid:
+      state.update(resource_id=rid, staged_node=None, staged_node_id=None, setup_unit=None)
+    save_state(args, state)
+    RESOURCE_ID = rid
+    print('selected', rid, identity['tpu_name'])
+    return identity
+  return None
 
 
 def ssh(command, worker='all', timeout=900, check=True, stdin=None, identity=None):
@@ -105,6 +142,11 @@ def systemd_run(unit, command, env, log, workdir):
           f'--property=LimitMEMLOCK=infinity --property=LimitNOFILE=1048576 '
           f'--property=StandardOutput=append:{log} --property=StandardError=append:{log} {setenv} '
           + ' '.join(shlex.quote(c) for c in command) + f' && echo {unit}')
+
+
+def cmd_select(args):
+  if not select_resource(args):
+    raise SystemExit('No candidate v6e-32 is READY with idle chips.')
 
 
 def cmd_stage(args):
@@ -369,14 +411,16 @@ def cmd_stop(args):
     return all(ssh(f'W={w}; ' + probe, worker=w, check=False, identity=identity).stdout.strip().endswith('GONE')
                for w in range(HOSTS))
   if state.get('claim') and not state.get('claim_closed'):
-    for attempt in range(2):
+    # Jobman closes a claim after two ABSENT reports >=30 s apart, and never before it is 10 minutes old.
+    for attempt in range(25):
       if not all_gone():
         raise SystemExit('A worker process is still active; claim left open.')
       jobman_observe(state, 'ABSENT', dict(phase='STOPPED', reason=args.reason, observation=attempt + 1))
       if claim_state(state) == 'LOST':
         break
-      if attempt == 0:
-        time.sleep(35)
+      time.sleep(35)
+    else:
+      raise SystemExit('Jobman did not close the claim.')
     state['claim_closed'] = time.time()
   state['stopped'] = dict(at=time.time(), reason=args.reason)
   state.pop('running', None)
@@ -402,8 +446,11 @@ def cmd_sync_wandb(args):
 
 
 def load_state(args):
+  global RESOURCE_ID
   p = Path(args.run_dir) / 'launch-state.json'
-  return json.loads(p.read_text()) if p.exists() else {}
+  state = json.loads(p.read_text()) if p.exists() else {}
+  RESOURCE_ID = state.get('resource_id') or RESOURCE_ID
+  return state
 
 
 def save_state(args, state):
@@ -418,7 +465,7 @@ def main():
   parser.add_argument('--run-dir', default='/home/rebecca/qwen35-4b-deepscaler-grpo-20261009')
   parser.add_argument('--tmp', default='/tmp')
   sub = parser.add_subparsers(dest='cmd', required=True)
-  for name in ('stage', 'setup', 'convert', 'parity', 'sync-wandb'):
+  for name in ('select', 'stage', 'setup', 'convert', 'parity', 'sync-wandb'):
     sub.add_parser(name)
   p = sub.add_parser('start')
   p.add_argument('--shard', default='production')
@@ -428,6 +475,7 @@ def main():
   p.add_argument('--reason', required=True)
   args = parser.parse_args()
   Path(args.run_dir).mkdir(parents=True, exist_ok=True)
+  load_state(args)
   globals()['cmd_' + args.cmd.replace('-', '_')](args)
 
 
