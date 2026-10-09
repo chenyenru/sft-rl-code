@@ -1,16 +1,19 @@
 # Qwen3.5-4B-Base · DeepScaleR · RL-zero GRPO
 
-**Status (2026-10-09 08:05 UTC):** waiting for us-east5 v6e-32 capacity; no optimizer step yet.
-Parity passed (MaxText vs HF transformers, mean |Δ log p| 0.0024 over 1,050 tokens). Step-0 rollouts ran on all
-8 hosts with correct prompts, stopping and scoring. Attempts so far: MRoPE positions in vLLM (fixed), trainer OOM
-under data 8 × tensor 4 (now FSDP 8 × tensor 4), a stale kept batch (fixed); then all four us-east5-b spot
-v6e-32s were reclaimed. The supervisor resumes automatically when a candidate slot is READY.
+**Status (2026-10-09 21:45 UTC):** optimizer step 4 (durable `gs://rebecca_east5/qwen35-deepscaler-grpo/f0c89a8a7c844bcc981e9a7019802ec8/step-00004`);
+waiting for us-east5 capacity. Steps 1-4 ran on v6e-32 at ~12.5 min/step before the spot slices were reclaimed.
+At 21:20 the user moved the run to the us-east5-a v5p-64 (`east5-v5p64-extra-20260915:0`), pausing the Gemma4 GRPO
+that had just started there; minutes later Google reclaimed that spot slice too (queued resource SUSPENDED). The
+resource is reserved for this run in the central `capacity_reservations` (by resource ID, so Jobman's replacement
+inherits it), and Gemma4 is active again on other v5p-64 capacity. The supervisor launches on the replacement, or
+on any idle candidate v6e-32, automatically.
 
 Requested 2026-10-09: an RL-zero run of `Qwen/Qwen3.5-4B-Base` on DeepScaleR, following the GRPO setup of
 arXiv 2609.13443 ("Learning to Solve Hard Problems in RL for LLMs by Never Giving Up", Section 5, Appendix D.2,
 Table 5). The user chose the paper's GRPO baseline (no NGU) and synchronous rollouts.
 
-- Jobman experiment: `qwen35-4b-base-deepscaler-grpo-20261009`, resource `us-east5-v6e32-five-20260914:4` (v6e-32, us-east5-b).
+- Jobman experiment: `qwen35-4b-base-deepscaler-grpo-20261009`; candidates in `launch.py` `RESOURCE_CANDIDATES`
+  (v5p-64 `east5-v5p64-extra-20260915:0` in us-east5-a first, then the us-east5-b v6e-32 slots).
 - Protocol: [`worker/protocol.json`](worker/protocol.json), written by [`make_protocol.py`](make_protocol.py); its hash is the checkpoint lineage key.
 
 ## Recipe
@@ -48,9 +51,21 @@ measured optimizer step, W&B sync every 10 minutes, and automatic recovery from 
 
 `launch.py stage | setup | convert | parity | start | status | stop | sync-wandb` from the controller.
 Hosts keep code under `/home/rebecca/qwen35-grpo/src/<bundle>` and run state under `/home/rebecca/qwen35-grpo/run`.
-Each optimizer step runs a rollout phase (one tensor-4 vLLM engine per host) then an update phase
-(FSDP 8 × tensor 4 across the slice), coordinated by `worker/broker.py` on host 0.
+Each optimizer step runs a rollout phase (one tensor-4 vLLM engine per host, two 16-completion groups per engine
+batch) then an update phase (FSDP 8 × tensor 4 across the slice), coordinated by `worker/broker.py` on host 0.
+
+Execution layout (`worker/topology.py`), changed 2026-10-09 for speed; the recipe, effective batch (128) and
+precision are unchanged, and `protocol.json` lists the previous protocol hash (`299a5af5…`) as a predecessor so
+the step-4 checkpoint resumes under the new hash (`5be1b0b4…`):
+
+| | v6e-32 | v5p-64 |
+|---|---|---|
+| Update microbatch | 8 rows (16 per step) | 32 rows (4 per step; the v6e grad program reserved 13.3 GiB per row, v5p has 95 GiB) |
+| Rollout | 2 groups per host engine batch (was 1) | 2 groups per host engine batch |
+
+Groups are still accepted strictly in cursor order, so rollout concurrency changes throughput, not which prompts
+are trained on.
 
 Checkpoints: per-step full-state handoffs in host tmpfs; durable full state (~57 GB) to
-`gs://rebecca_east5/qwen35-deepscaler-grpo/<run_id>/step-XXXXX` every 2 steps (~17 min at the Qwen3-4B pace) and at the end, keeping the newest 2
+`gs://rebecca_east5/qwen35-deepscaler-grpo/<run_id>/step-XXXXX` every 2 steps (~25 min at the measured v6e pace; less once the faster layout runs) and at the end, keeping the newest 2
 plus every 50th. Nothing is ever published to Hugging Face (user instruction, 2026-10-09). W&B (`yec01764/qwen35-deepscaler-grpo`) logs offline on host 0 and is synced from the controller.
