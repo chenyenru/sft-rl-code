@@ -1,0 +1,143 @@
+# MaxText RL config: Gemma 4 26B-A4B base, DAPO on DeepScaleR-Preview.
+# Mirrors config.yaml. Hardware mapping (micro-batch, meshes, KV blocks, offload)
+# comes from runtime/layouts.py and is appended on the command line; paths
+# under ${EXPERIMENT} are rewritten to the host checkout by the launcher.
+# Model, kernel and attention settings are those of the validated fp32
+# GSM8K GRPO run (gemma4-26b-a4b-gsm8k-grpo-stopturn4096-fp32-20261001).
+
+base_config: "post_train/rl.yml"
+
+model_name: "gemma4-26b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${ASSETS}"
+use_multimodal: false
+scan_layers: false
+load_parameters_path: "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items"
+
+chat_template_path: "${EXPERIMENT}/chat_template.json"
+data_template_path: "${EXPERIMENT}/data_template.json"
+dataset_type: "hf"
+dataset_name: "agentica-org/DeepScaleR-Preview-Dataset"
+hf_train_files: "${EXPERIMENT}/data/deepscaler-train.parquet"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${EXPERIMENT}/deepscaler_data.py"
+reward_functions_path: "${EXPERIMENT}/deepscaler_reward.py"
+reward_functions: "deepscaler_correct"
+
+batch_size: 16
+num_batches: 200
+rollout_micro_batch_size: 8
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 16
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.28
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 8
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true
+  dynamic_sampling_max_rounds: 10
+  dynamic_sampling_seed: 20261008
+  overlong_buffer_length: 2048
+  overlong_buffer_penalty: 1.0
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+  reshard_chunk_size: 420
+
+learning_rate: 1.0e-6
+learning_rate_schedule_steps: 400  # the 200-step block's updates; also used by shorter verification runs
+warmup_steps_fraction: 0.025       # 10 of 400 optimizer updates
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.1
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: 1024
+max_target_length: 9216
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+
+attention: "flash"
+remat_policy: "full"
+decoder_layer_input: "offload"
+megablox: true
+sparse_matmul: true
+use_custom_sort_vjp: true
+use_iota_embed: true
+allow_split_physical_axes: true
+sa_block_q: 256
+sa_block_kv: 256
+sa_block_kv_compute: 256
+sa_block_q_dkv: 256
+sa_block_kv_dkv: 256
+sa_block_kv_dkv_compute: 256
+sa_block_q_dq: 256
+sa_block_kv_dq: 256
+sa_use_fused_bwd_kernel: false
+local_sa_block_q: 256
+local_sa_block_kv: 256
+local_sa_block_kv_compute: 256
+local_sa_block_q_dkv: 256
+local_sa_block_kv_dkv: 256
+local_sa_block_kv_dkv_compute: 256
+local_sa_block_q_dq: 256
+local_sa_block_kv_dq: 256
+local_sa_use_fused_bwd_kernel: false
+use_tokamax_splash: false
+
+ici_expert_parallelism: 1
+rollout_data_parallelism: 1
+enable_dp_attention: true
+enable_expert_parallel: true
+async_scheduling: false
+use_weight_converter: false
+hbm_utilization_vllm: 0.6
+max_num_batched_tokens: 2048
+vllm_hf_overrides:
+  architectures: ["MaxTextForCausalLM"]
+vllm_additional_config:
+  maxtext_config:
+    model_name: "gemma4-26b"
+    model_call_mode: "inference"
+    enable_dp_attention: true
+    allow_split_physical_axes: true
+    log_config: false
+    weight_dtype: "bfloat16"
+    prefuse_moe_weights: true
+
+chips_per_vm: 4
+trainer_devices_fraction: 1.0
+sampler_devices_fraction: 1.0
+use_pathways: false
+skip_jax_distributed_system: true
+enable_single_controller: false
+hardware: "tpu"
+jax_distributed_initialization_timeout: 300
+
+enable_dropout: false
+dropout_rate: 0.0
+enable_tunix_perf_metrics: false
+log_period: 1
+enable_wandb: true
+wandb_project_name: "gemma4-deepscaler-dapo"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: 2               # optimizer updates = one rollout step
+max_num_checkpoints_to_keep: 2
+save_checkpoint_on_completion: true
+checkpoint_storage_use_ocdbt: false
+checkpoint_storage_use_zarr3: false

@@ -22,15 +22,25 @@ Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per up
 
 ## How DAPO maps onto tunix and MaxText
 
-| DAPO piece | Where it lives | Notes |
-|---|---|---|
-| Clip-higher (0.2/0.28) | tunix `grpo_loss_fn` reads `epsilon_high` | MaxText's standard RL path does not pass it yet; fork change pending |
-| Token-level loss | `loss_agg_mode: token-mean` | Already supported |
-| No KL | `beta: 0.0` | tunix `DAPOConfig` uses `beta=None`, which `GrpoLearner` treats as "KL on" (`None != 0.0`); fork fix pending |
-| Overlong reward shaping | Token-based penalty | tunix `dapo_learner.reward_shaping` measures `len(completion)` in characters; fork fix pending |
-| Dynamic sampling | New learner logic | tunix `DAPOConfig.dynamic_sampling` is an unimplemented TODO |
-| Off-policy mini-batch updates | `mini_batch_size` < batch, old logprobs from the sampler | MaxText hard-codes `mini_batch_size = batch_size` and enables `return_logprobs` only for agentic rollouts; fork change pending |
-| Resume | Skip completed rollout batches | tunix skips already-trained data only for non-RL training |
+| DAPO piece | Where it lives |
+|---|---|
+| Clip-higher (0.2/0.28) | `rl.epsilon_high`, passed to tunix `DAPOConfig` (MaxText `eddfab04`); tunix `GRPOConfig` now declares `epsilon_high` (`2552675`) |
+| Token-level loss | `rl.loss_agg_mode: token-mean`; the split train step divides by the mini-batch's total token count |
+| No KL | `rl.learner: dapo`: `DAPOConfig.beta = 0.0` (was `None`, which `GrpoLearner` treated as KL on), no reference model built (`56a9f54`, `eddfab04`) |
+| Overlong reward shaping | `DAPOLearner` from rollout token counts; `reward_shaping` no longer counts characters (`56a9f54`) |
+| Dynamic sampling | `DAPOLearner` + MaxText `make_resample_fn`: replacement prompts keyed by (seed, step, call, round), process 0's rewards on all hosts (`56a9f54`, `eddfab04`) |
+| Off-policy mini-batch updates | `rl.mini_batch_size: 8` (2 updates per rollout step), `rl.return_rollout_logprobs: true` |
+| Sampler/trainer mismatch | `rl.measure_sampler_mismatch`: actor logprobs on the first rollout call of each step; `sampler_trainer/{logp_diff_p99,frac_ratio_outside_clip}` (`d6fbce5`) |
+| Resume | tunix fast-forwards already-trained micro-batches (`_last_iter_step`); replacement draws need no saved state |
+
+## Running
+
+| File | Purpose |
+|---|---|
+| `recipe.yml` | MaxText RL config for the recipe (paths filled in by the launcher) |
+| `deepscaler_data.py`, `deepscaler_reward.py` | Prompt construction and the +/-1 reward; grading matches the step-0 eval on 2,000/2,000 MATH-500 samples |
+| `runtime/` | Per-host entry, layouts (v5p-32), the Gemma guard modules from the validated GSM8K GRPO run, host setup |
+| `launch.py` | `stage`, `setup`, `start`, `status`, `stop`, `collect` on the us-east5 slice; Jobman claim and heartbeats |
 
 ## Baseline
 
