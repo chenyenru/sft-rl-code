@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import time
@@ -48,7 +49,7 @@ def read_remote(identity):
             ' try:out[n]=json.loads(p.read_text())\n'
             ' except Exception:out[n]=None\n'
             'print(json.dumps(out))') % (launch.RUN, files)
-    p = launch.ssh('python3 -c ' + json.dumps(code), worker=w, check=False, identity=identity, timeout=120)
+    p = launch.ssh('python3 -c ' + shlex.quote(code), worker=w, check=False, identity=identity, timeout=120)
     try:
       return json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
