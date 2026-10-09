@@ -1,6 +1,10 @@
 # Qwen3.5-4B-Base · DeepScaleR · RL-zero GRPO
 
-**Status:** implementation; not launched.
+**Status (2026-10-09 08:05 UTC):** waiting for us-east5 v6e-32 capacity; no optimizer step yet.
+Parity passed (MaxText vs HF transformers, mean |Δ log p| 0.0024 over 1,050 tokens). Step-0 rollouts ran on all
+8 hosts with correct prompts, stopping and scoring. Attempts so far: MRoPE positions in vLLM (fixed), trainer OOM
+under data 8 × tensor 4 (now FSDP 8 × tensor 4), a stale kept batch (fixed); then all four us-east5-b spot
+v6e-32s were reclaimed. The supervisor resumes automatically when a candidate slot is READY.
 
 Requested 2026-10-09: an RL-zero run of `Qwen/Qwen3.5-4B-Base` on DeepScaleR, following the GRPO setup of
 arXiv 2609.13443 ("Learning to Solve Hard Problems in RL for LLMs by Never Giving Up", Section 5, Appendix D.2,
