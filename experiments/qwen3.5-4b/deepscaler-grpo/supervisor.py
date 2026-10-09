@@ -207,7 +207,7 @@ def main():
     try:
       status = tick(args, sv)
       status['failures_without_progress'] = sv.get('failures', 0)
-    except Exception as e:  # a supervisor error is reported, then retried next tick
+    except (Exception, SystemExit):  # launch.py raises SystemExit; report it and retry next tick
       status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid()), at=time.time(), phase='SUPERVISOR_ERROR',
                     error=traceback.format_exc()[-2000:], failures_without_progress=sv.get('failures', 0))
     save(sv_path, sv)
