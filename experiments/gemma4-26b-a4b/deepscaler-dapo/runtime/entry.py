@@ -109,7 +109,9 @@ def main():
   from tunix.rl import rl_cluster, rl_learner
   import gemma_direct_sync_guard
 
-  root = Path(__file__).resolve().parent
+  # Rollout cache outside the per-bundle source tree, so a restaged bundle can replay rollouts
+  # (the cache key covers configs, prompts, policy step and kernel sources, not the bundle path).
+  root = Path(os.environ.get('GRPO_CACHE_ROOT', Path(__file__).resolve().parent))
   audit = Path(os.environ['GRPO_AUDIT_DIR'])
   audit.mkdir(parents=True, exist_ok=True)
   import gemma_rollout_audit

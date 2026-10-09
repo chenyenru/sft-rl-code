@@ -23,9 +23,12 @@ LAYOUTS = {
     # i.e. 16 full-length sequences for 128 requested, so vLLM preempted and recomputed constantly
     # (~500 tok/s); 41.6 GiB/chip in use at rollout. Attempt 88bff6ed: (8 + 8) x 16 = 256 sequences per
     # call over 18,944 x 32-token pages = 606,208 KV tokens (64 full-length sequences), about the cache
-    # vLLM sizes itself at hbm_utilization 0.6. Retune from that attempt's measured training peak.
+    # vLLM sizes itself at hbm_utilization 0.6. Attempt 99b68b0a: the first training micro-batch
+    # (16 sequences x 9,216 tokens) needs 55.98 GB of scratch ('jit_accumulate'); with resident vLLM
+    # only 50.13 GB were free. So vLLM is offloaded during training (as in every GSM8K production
+    # run); gemma_serial_residency resumes it between mini-batches of a rollout step.
     'v5p-32': dict(zones=('us-east5-a',), hosts=4, devices=16, micro=1, fsdp=8, tp=2,
-                   rollout_ep=8, max_num_seqs=256, offload=False, kv_blocks=18944),
+                   rollout_ep=8, max_num_seqs=256, offload=True, kv_blocks=18944),
 }
 LAYOUT_KEYS = ('train_micro_batch_size', 'ici_fsdp_parallelism', 'ici_tensor_parallelism',
                'rollout_expert_parallelism', 'rollout_tensor_parallelism', 'max_num_seqs',

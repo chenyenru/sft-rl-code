@@ -240,7 +240,10 @@ def cmd_start(args):
   state['claim'] = claim
   run_id = claim['run_id']
   job_id = f'{EXPERIMENT_ID}-{args.shard}'
-  src = state['src']
+  # A stable path to the staged bundle: config paths (part of the rollout cache key) then do not
+  # change when the bundle is restaged.
+  src = f'{HOST_ROOT}/src/current'
+  per_worker(lambda w: ssh(f'ln -sfn {state["src"]} {src}.tmp && mv -T {src}.tmp {src}', worker=w))
   experiment = f'{src}/experiments/gemma4-26b-a4b/deepscaler-dapo'
   run = f'{HOST_ROOT}/runs/{run_id}'
   recipe = (HERE / 'recipe.yml').read_text().replace('${EXPERIMENT}', experiment).replace('${ASSETS}', RUNTIME + '/assets')
@@ -260,7 +263,7 @@ def cmd_start(args):
              NUM_PRECOMPILE_WORKERS='1', TOKENIZERS_PARALLELISM='false', JAX_PLATFORMS='tpu,cpu',
              PYTHONUNBUFFERED='1', PYTHONPATH=f'{experiment}/runtime:{experiment}',
              JAX_COMPILATION_CACHE_DIR=f'{run}/jax-cache', VLLM_XLA_CACHE_PATH=f'{run}/jax-cache',
-             TPU_LOG_DIR=f'{run}/tpu_logs', HOME='/home/rebecca')
+             TPU_LOG_DIR=f'{run}/tpu_logs', HOME='/home/rebecca', GRPO_CACHE_ROOT=RUNTIME)
 
   def start(w):
     unit = f'sft-rl-dapo-{run_id[:12]}-w{w}'

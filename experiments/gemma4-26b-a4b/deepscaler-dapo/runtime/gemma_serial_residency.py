@@ -91,7 +91,21 @@ def install(cluster,learner,audit):
     prepare=learner.RLLearner._prepare_data
     @functools.wraps(prepare)
     def prepared(self,*a,**kw):
-        event=self.rl_engine._serial_prepared;event.clear()
+        engine=self.rl_engine
+        if getattr(engine,'_serial_suspended',False):
+            # A later mini-batch of the same global step (several optimizer updates per rollout
+            # batch): the actor has trained, but the sampler must keep the pre-update weights until
+            # sync_weights. Swap the actor out and the suspended sampler back in for generation;
+            # the next update_actor suspends it again. Same operations as sync_weights below,
+            # without the weight transfer.
+            record('mini_batch_inference_resume_started')
+            offload_actor(engine,engine.actor_trainer.model,cluster.Role.ACTOR)
+            engine._serial_actor_resident=False
+            engine._serial_residency.restore()
+            engine.rollout._sampler.llm.collective_rpc('reinitialize_kv_cache')
+            engine._serial_suspended=False
+            record('mini_batch_inference_resumed')
+        event=engine._serial_prepared;event.clear()
         try:return prepare(self,*a,**kw)
         finally:event.set()
     learner.RLLearner._prepare_data=prepared
