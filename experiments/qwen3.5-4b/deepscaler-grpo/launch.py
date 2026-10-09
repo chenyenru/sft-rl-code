@@ -341,6 +341,9 @@ def cmd_start(args):
   claim = jobman_claim(state, identity, f'GRPO {args.shard} on {identity["tpu_name"]}; bundle {state["src"]}; '
                                         f'from step {start_point["step"]}')
   run_id = claim['run_id']
+  state.update(claim=claim, run_id=run_id)
+  state.pop('claim_closed', None)
+  save_state(args, state)
   coordinator = described['networkEndpoints'][0]['ipAddress']
   claim_json = dict(run_id=run_id, claim_token=claim['claim_token'], coordinator=coordinator,
                     experiment_id=EXPERIMENT_ID, resource_id=RESOURCE_ID,
@@ -375,6 +378,8 @@ def cmd_start(args):
   units = per_worker(lambda w: ssh(systemd_run(f'qwen35-agent-{tag}-w{w}', [py, '-u', f'{worker_dir}/agent.py', str(w)],
                                                env, f'{RUN}/agent.log', RUN),
                                    worker=w, identity=identity).stdout.strip().splitlines()[-1])
+  state.pop('claim_closed', None)
+  state.pop('stopped', None)
   state.update(run_id=run_id, claim=claim, coordinator=coordinator, units=units, running=time.time(),
                tpu_name=identity['tpu_name'], node_id=str(described.get('id')), start_point=start_point)
   save_state(args, state)
