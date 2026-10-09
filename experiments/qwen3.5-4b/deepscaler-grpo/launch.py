@@ -402,13 +402,15 @@ def cmd_stop(args):
   identity = node()
   tag = state['run_id'][:8]
   ssh(f'sudo -n systemctl stop qwen35-coordinator-{tag} 2>/dev/null || true', worker=0, check=False, identity=identity)
+  # "[w]orker" keeps pkill/pgrep from matching the remote shell that runs them.
+  pattern = WORKER_REL.replace('/worker', '/[w]orker') + '/(agent|broker|generate|update).py'
   per_worker(lambda w: ssh(f'sudo -n systemctl stop qwen35-agent-{tag}-w{w} 2>/dev/null || true; '
-                           f'pkill -u rebecca -f "{WORKER_REL}/(generate|update).py" || true',
+                           f'pkill -u rebecca -f "{pattern}" || true',
                            worker=w, check=False, identity=identity))
 
   def all_gone():
     probe = (f'systemctl is-active --quiet qwen35-agent-{tag}-w$W && echo ACTIVE || '
-             f'(pgrep -u rebecca -f "{WORKER_REL}/" >/dev/null && echo ACTIVE || echo GONE)')
+             f'(pgrep -u rebecca -f "{pattern}" >/dev/null && echo ACTIVE || echo GONE)')
     return all(ssh(f'W={w}; ' + probe, worker=w, check=False, identity=identity).stdout.strip().endswith('GONE')
                for w in range(HOSTS))
   if state.get('claim') and not state.get('claim_closed'):
@@ -441,7 +443,7 @@ def cmd_sync_wandb(args):
   subprocess.run(['tar', '-xf', str(local / 'latest.tar'), '-C', str(local)], check=True)
   runs = sorted((local / 'wandb').glob('offline-run-*'))
   for run in runs:
-    p = subprocess.run([WANDB_CLI, 'sync', '--append', str(run)], capture_output=True,
+    p = subprocess.run([WANDB_CLI, 'sync', '--include-synced', str(run)], capture_output=True,
                        text=True)
     print(run.name, p.returncode, (p.stdout + p.stderr).strip().splitlines()[-1:] if (p.stdout + p.stderr) else '')
 

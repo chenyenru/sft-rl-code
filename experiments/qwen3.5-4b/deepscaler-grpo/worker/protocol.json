@@ -11,7 +11,13 @@
     "dtype": "bfloat16",
     "load_parameters_path": null,
     "model_name": "qwen3.5-4b",
+    "mrope_section": [
+     11,
+     11,
+     10
+    ],
     "scan_layers": false,
+    "use_mrope": true,
     "weight_dtype": "bfloat16"
    }
   },
@@ -58,7 +64,7 @@
   "kv_cache": "bfloat16",
   "weights": "bfloat16 compute copy of FP32 masters"
  },
- "protocol_hash": "9051d255aed1ade3096bb3c806d3702c40b8e206e2c8492632c3fdb498ce9e21",
+ "protocol_hash": "da478bbd6230345dc5a54c747bdb13b1d4a276702bf88b9873ef3caf0db7fa73",
  "reference_code_revision": "96e70fd001af0dc710136be66300b2b795f63bbb",
  "samples_per_problem": 16,
  "sampling": {

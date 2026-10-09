@@ -68,7 +68,10 @@ protocol = {
         'hf_overrides': {'architectures': ['MaxTextForCausalLM']},
         'additional_config': {'maxtext_config': {
             'model_name': 'qwen3.5-4b', 'scan_layers': False, 'load_parameters_path': None,
-            'weight_dtype': 'bfloat16', 'dtype': 'bfloat16', 'allow_split_physical_axes': True}},
+            'weight_dtype': 'bfloat16', 'dtype': 'bfloat16', 'allow_split_physical_axes': True,
+            # vLLM feeds Qwen3.5's 3-channel MRoPE positions; for text all channels are equal,
+            # so this matches the trainer's 1-D RoPE (as in the Qwen3.5-35B eval runtime).
+            'use_mrope': True, 'mrope_section': [11, 11, 10]}},
         'tensor_parallel_size': 4, 'max_model_len': 10240, 'max_num_seqs': 32, 'max_num_batched_tokens': 4096,
         'gpu_memory_utilization': 0.9, 'seed': 1, 'dtype': 'bfloat16', 'kv_cache_dtype': 'auto',
         'generation_config': 'vllm', 'enable_prefix_caching': False, 'enable_chunked_prefill': True,
