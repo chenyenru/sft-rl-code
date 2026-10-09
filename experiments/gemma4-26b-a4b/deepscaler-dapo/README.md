@@ -1,6 +1,6 @@
 # Gemma 4 26B-A4B · DeepScaleR · DAPO
 
-**Status:** verified on v5p-32 on 2026-10-09 (2 rollout steps, 4 optimizer updates). The 200-step run has not been launched.
+**Status:** verified on v5p-32 on 2026-10-09 (2 rollout steps, 4 optimizer updates). The 200-step run (shard `main`) started 2026-10-09 under `gemma4-deepscaler-dapo-supervisor.service`.
 
 Requested 2026-10-08: run DeepScaleR on Gemma 4 26B-A4B with DAPO. Choices so far:
 
@@ -9,7 +9,7 @@ Requested 2026-10-08: run DeepScaleR on Gemma 4 26B-A4B with DAPO. Choices so fa
 - 8,192 response tokens with a 2,048-token overlong buffer.
 - Any idle us-east5 capacity.
 
-Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per update, 16 samples per prompt, ±1 reward, 10 resample rounds then pad, 200-step first block, full DeepScaleR suite every 50 steps, a checkpoint every step (keep 2), and final bf16 weights to HF only after approval. See [`config.yaml`](config.yaml).
+Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per update, 16 samples per prompt, ±1 reward, 10 resample rounds then pad, 200-step first block, full DeepScaleR suite every 50 steps, a checkpoint every step (keep 2), with no Hugging Face publishing (AGENTS.md, 2026-10-09). See [`config.yaml`](config.yaml).
 
 ## Files
 

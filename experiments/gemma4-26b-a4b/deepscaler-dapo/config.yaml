@@ -1,6 +1,6 @@
 # DAPO on DeepScaleR-Preview for Gemma 4 26B-A4B base.
 #
-# Status: recipe agreed 2026-10-09; not launched yet. DAPO reference values
+# Status: recipe agreed 2026-10-09; 200-step run launched 2026-10-09 under supervise.py. DAPO reference values
 # (Yu et al. 2025, arXiv:2503.14476) are noted where this recipe differs.
 
 experiment_id: gemma4-26b-a4b-deepscaler-dapo-20261008
@@ -110,9 +110,7 @@ checkpoints:
   full_state_size_estimate_gb: 310
   save_every_rollout_steps: 1      # every 2 optimizer updates, at the end of a rollout step so resume is exact; a step will likely exceed the 15-minute lost-progress target
   keep_latest: 2
-  huggingface:
-    publish_full_state: false      # ~310 GB, ~$37 internet egress per upload
-    publish_final_bf16_weights: after user approval   # ~52 GB, ~$6 egress
+  huggingface: never              # user, 2026-10-09: nothing is published to Hugging Face (AGENTS.md); checkpoints stay in gs://rebecca_east5
   storage_cost: ~$0.40/day for the 2 kept full-state checkpoints
 
 tracking:
