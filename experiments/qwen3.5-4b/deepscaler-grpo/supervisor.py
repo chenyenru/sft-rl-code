@@ -84,8 +84,17 @@ def tick(args, sv):
   if sv.get('node_id') != node_id:
     sv.update(node_id=node_id, failures=0)
   if not ready:
-    status.update(phase='WAITING_FOR_CAPACITY', reason=f'{identity["tpu_name"]} is {described.get("state")}')
-    return status
+    if state.get('running'):
+      # The claimed slice was preempted or deleted: close the claim on cloud evidence.
+      record_failure(sv, f'slice {state.get("tpu_name")} gone ({described.get("state")})')
+      launch.cmd_stop(argparse.Namespace(**vars(args), reason=f'slice {state.get("tpu_name")} preempted or deleted'))
+    # Move to another candidate slot that is READY with idle chips, if any.
+    moved = launch.select_resource(args)
+    if not moved:
+      status.update(phase='WAITING_FOR_CAPACITY', reason=f'{identity["tpu_name"]} is {described.get("state")}; '
+                                                          f'no other candidate v6e-32 is READY and idle')
+      return status
+    return recover(args, launch.load_state(args), moved, str(launch.describe(moved).get('id')), status, sv)
 
   if state.get('running') and state.get('node_id') != node_id:
     # The claim's slice is gone; close it before staging the replacement.

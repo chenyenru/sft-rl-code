@@ -404,11 +404,37 @@ def cmd_status(args):
     print(f'===== worker {w}\n{out[-args.chars:]}')
 
 
+def claimed_slice_gone(state):
+  """Cloud evidence that the claimed slice no longer exists (NOT_FOUND, preempted, or replaced)."""
+  zone = (state.get('claim_identity') or {}).get('zone', 'us-east5-b')
+  p = subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'describe', state['tpu_name'], f'--project={PROJECT}',
+                      f'--zone={zone}', '--format=json'], capture_output=True, text=True)
+  if p.returncode:
+    return 'NOT_FOUND' in p.stderr
+  n = json.loads(p.stdout)
+  return n.get('state') in ('PREEMPTED', 'DELETING', 'TERMINATED', 'SUSPENDED', 'SUSPENDING') or str(n.get('id')) != state.get('node_id')
+
+
 def cmd_stop(args):
   """Stop coordinator and agents, confirm they are gone, and close the Jobman claim."""
   state = load_state(args)
-  identity = node()
   tag = state['run_id'][:8]
+  if state.get('claim') and not state.get('claim_closed') and claimed_slice_gone(state):
+    for attempt in range(25):
+      jobman_observe(state, 'ABSENT', dict(phase='SLICE_GONE', reason=args.reason, tpu_name=state['tpu_name'],
+                                           observation=attempt + 1))
+      if claim_state(state) == 'LOST':
+        break
+      time.sleep(35)
+    else:
+      raise SystemExit('Jobman did not close the claim.')
+    state['claim_closed'] = time.time()
+    state['stopped'] = dict(at=time.time(), reason=args.reason, slice_gone=True)
+    state.pop('running', None)
+    save_state(args, state)
+    print('slice gone; claim closed')
+    return
+  identity = node()
   ssh(f'sudo -n systemctl stop qwen35-coordinator-{tag} 2>/dev/null || true', worker=0, check=False, identity=identity)
   # "[w]orker" keeps pkill/pgrep from matching the remote shell that runs them.
   pattern = WORKER_REL.replace('/worker', '/[w]orker') + '/(agent|broker|generate|update).py'
