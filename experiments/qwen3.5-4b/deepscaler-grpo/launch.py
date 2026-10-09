@@ -139,7 +139,7 @@ def cmd_stage(args):
     print(line)
   state = load_state(args)
   state.update(bundle_key=key, heads=heads, bundle_sha256=digest, src=src, staged_at=time.time(),
-               staged_node=identity['tpu_name'])
+               staged_node=identity['tpu_name'], staged_node_id=str(describe(identity).get('id')))
   save_state(args, state)
 
 

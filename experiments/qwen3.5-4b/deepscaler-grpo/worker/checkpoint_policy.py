@@ -2,9 +2,9 @@
 from pathlib import Path
 import json, os, shutil
 LOCAL_ROOT=Path(os.environ.get('GRPO_RUN_DIR','/home/rebecca/qwen35-grpo/run'))/"ram-handoff"
-# Every 5 optimizer steps (~45 min at the Qwen3-4B pace), the cadence the Qwen3-4B run settled on
-# after 10-step saves lost too much work to preemption. A bucket commit takes ~15 s.
-BUCKET_INTERVAL = 5
+# Every 2 optimizer steps: ~17 min of exposure at the Qwen3-4B pace (~8.5 min/step), near the
+# 15-minute lost-progress target. Host tmpfs handoffs between steps are not durable.
+BUCKET_INTERVAL = 2
 TOTAL_STEPS = 1000
 
 def bucket_due(step):
