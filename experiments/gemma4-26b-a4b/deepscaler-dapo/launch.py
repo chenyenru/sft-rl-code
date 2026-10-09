@@ -51,11 +51,13 @@ def git(*args, cwd=REPO):
   return subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def bundle_key():
-  if git('status', '--porcelain', '--ignore-submodules=none'):
-    raise SystemExit('Commit the repo (and submodules) first: the bundle is built from HEAD.')
-  heads = [git('rev-parse', 'HEAD')] + [git('rev-parse', 'HEAD', cwd=REPO / m)
-                                         for m in ('third_party/maxtext', 'third_party/tunix')]
+def bundle_key(heads=None):
+  """Key of the bundle built from `heads` (repo, maxtext, tunix commits), by default the clean HEADs."""
+  if heads is None:
+    if git('status', '--porcelain', '--ignore-submodules=none'):
+      raise SystemExit('Commit the repo (and submodules) first: the bundle is built from HEAD.')
+    heads = [git('rev-parse', 'HEAD')] + [git('rev-parse', 'HEAD', cwd=REPO / m)
+                                           for m in ('third_party/maxtext', 'third_party/tunix')]
   return hashlib.sha256(' '.join(heads).encode()).hexdigest()[:16], heads
 
 
@@ -88,14 +90,14 @@ def devices_idle():
 
 
 def cmd_stage(args):
-  key, heads = bundle_key()
+  key, heads = bundle_key(getattr(args, 'heads', None))
   src = f'{HOST_ROOT}/src/{key}'
   with tempfile.TemporaryDirectory(dir=args.run_dir) as tmp:
     tar_path = Path(tmp) / f'bundle-{key}.tar'
     with tarfile.open(tar_path, 'w') as tar:
-      for rel, cwd in (('', REPO), ('third_party/maxtext/', REPO / 'third_party/maxtext'),
-                       ('third_party/tunix/', REPO / 'third_party/tunix')):
-        archive = subprocess.run(['git', 'archive', '--format=tar', f'--prefix=src/{rel}', 'HEAD'], cwd=cwd,
+      for (rel, cwd), head in zip((('', REPO), ('third_party/maxtext/', REPO / 'third_party/maxtext'),
+                                   ('third_party/tunix/', REPO / 'third_party/tunix')), heads):
+        archive = subprocess.run(['git', 'archive', '--format=tar', f'--prefix=src/{rel}', head], cwd=cwd,
                                  check=True, capture_output=True).stdout
         part = Path(tmp) / 'part.tar'
         part.write_bytes(archive)
@@ -235,7 +237,7 @@ def cmd_start(args):
     raise SystemExit(f'Slice not launchable: {st} {health} {idle}')
   state['node_id'] = node_id
   state['shard'] = args.shard
-  claim = jobman_claim(state, f'DAPO verification on {ACCELERATOR}: {args.rollout_steps} rollout steps; '
+  claim = jobman_claim(state, f'DAPO {args.shard} on {ACCELERATOR}: {args.rollout_steps} rollout steps; '
                               f'{state["src"]}; run dir {args.run_dir}')
   state['claim'] = claim
   run_id = claim['run_id']

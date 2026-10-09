@@ -31,7 +31,7 @@ Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per up
 | Dynamic sampling | `DAPOLearner` + MaxText `make_resample_fn`: replacement prompts keyed by (seed, step, call, round), process 0's rewards on all hosts (`56a9f54`, `eddfab04`) |
 | Off-policy mini-batch updates | `rl.mini_batch_size: 8` (2 updates per rollout step), `rl.return_rollout_logprobs: true` |
 | Sampler/trainer mismatch | `rl.measure_sampler_mismatch`: actor logprobs on the first rollout call of each step; `sampler_trainer/{logp_diff_p99,frac_ratio_outside_clip}` (`d6fbce5`) |
-| Resume | tunix fast-forwards already-trained micro-batches (`_last_iter_step`); replacement draws need no saved state |
+| Resume | tunix fast-forwards already-trained micro-batches (`_last_iter_step`); the global (rollout) step comes from checkpoint metadata, or from optimizer steps / updates per step when that metadata is missing; replacement draws need no saved state |
 
 ## Running
 
@@ -41,6 +41,9 @@ Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per up
 | `deepscaler_data.py`, `deepscaler_reward.py` | Prompt construction and the +/-1 reward; grading matches the step-0 eval on 2,000/2,000 MATH-500 samples |
 | `runtime/` | Per-host entry, layouts (v5p-32), the Gemma guard modules from the validated GSM8K GRPO run, host setup |
 | `launch.py` | `stage`, `setup`, `start`, `status`, `stop`, `collect` on the us-east5 slice; Jobman claim and heartbeats |
+| `supervise.py` | Automatic recovery for the 200-step run: follows the Jobman slice (including replacements), starts on READY + idle, heartbeats the measured optimizer step, retries failed attempts from the latest checkpoint with the commits pinned at first launch, closes claims, syncs W&B from the controller every 30 min, and marks the experiment COMPLETED after verifying the final checkpoint |
+| `test_preflight.py` | Required files and the supervisor's recovery decisions (`python3 -m unittest test_preflight`) |
+| `gemma4-deepscaler-dapo-supervisor.service` | systemd user unit for `supervise.py` (status: `runs/main/supervisor-status.json`) |
 
 ## Baseline
 

@@ -1,0 +1,22 @@
+# Install: ln -sf <this file> ~/.config/systemd/user/ && systemctl --user daemon-reload
+#          systemctl --user enable --now gemma4-deepscaler-dapo-supervisor.service
+[Unit]
+Description=Gemma 4 26B-A4B DeepScaleR DAPO: automatic recovery (200 rollout steps, us-east5 v5p-32)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/rebecca/gemma4-deepscaler-dapo-20261008/runs/main
+ExecStart=/usr/bin/python3 -u /home/rebecca/repo/sft-rl-code/experiments/gemma4-26b-a4b/deepscaler-dapo/supervise.py --run-dir /home/rebecca/gemma4-deepscaler-dapo-20261008/runs/main --shard main --rollout-steps 200
+Environment=PATH=/home/rebecca/.venvs/jobman-v4/bin:/snap/bin:/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/home/rebecca
+Environment=PYTHONUNBUFFERED=1
+# 75 = code changed on disk (restart on the new code); 78 = preflight failed (do not restart).
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=78
+StandardOutput=append:/home/rebecca/gemma4-deepscaler-dapo-20261008/runs/main/supervisor.log
+StandardError=append:/home/rebecca/gemma4-deepscaler-dapo-20261008/runs/main/supervisor.log
+
+[Install]
+WantedBy=default.target
