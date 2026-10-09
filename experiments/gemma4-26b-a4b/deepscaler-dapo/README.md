@@ -1,6 +1,6 @@
 # Gemma 4 26B-A4B · DeepScaleR · DAPO
 
-**Status:** recipe agreed 2026-10-09; implementation in progress, not launched.
+**Status:** verified on v5p-32 on 2026-10-09 (2 rollout steps, 4 optimizer updates). The 200-step run has not been launched.
 
 Requested 2026-10-08: run DeepScaleR on Gemma 4 26B-A4B with DAPO. Choices so far:
 
@@ -45,3 +45,41 @@ Agreed 2026-10-09: 16 prompts per rollout step, 8 prompts (128 responses) per up
 ## Baseline
 
 The step-0 DeepScaleR eval of this model uses 6,144 tokens and 16 samples. Average pass@1 over the five benchmarks is 6.48%, with MATH-500 at 15.59%. About 66% of samples hit the token limit. The base model often writes a correct `\boxed{}` and then keeps generating. See `gemma4-base-deepscaler-eval-asia-20261005`.
+
+## Verification on v5p-32 (2026-10-09)
+
+Run `6e467b5e`: 2 rollout steps, 4 optimizer updates, checkpointing off. All four workers exited 0.
+- W&B: https://wandb.ai/yec01764/gemma4-deepscaler-dapo/runs/gemma4-dapo-verify-v5p32-6e467b5e (actor metrics; `dapo/*` and `sampler_trainer/*` are only in TensorBoard so far).
+- Artifacts: `~/gemma4-deepscaler-dapo-20261008/runs/verify-v5p32-r5/collected/`.
+
+| Metric | Rollout step 0 | Rollout step 1 |
+|---|---|---|
+| Groups generated / kept / padded | 64 / 16 / 0 | 80 / 16 / 0 |
+| Mixed groups | 32.8% | 22.9% |
+| Generation rounds per mini-batch | 2 | 2.5 |
+| Reward mean (generated samples) | -0.943 (2.8% correct) | -0.958 |
+| Completion length mean / at 8,192 / over 6,144 | 3,591 / 23.9% / 29.1% | 3,547 / 22.9% / 28.8% |
+| Sampler vs trainer: mean / p99 / max \|Δlogp\| | 0.028 / 0.204 / 11.6 | 0.027 / 0.197 / 5.8 |
+| Tokens whose ratio is outside [0.8, 1.28] before any update | 0.70% | 0.65% |
+
+Per optimizer update (1-4):
+- pg_clipfrac: 0.36%, 0.38%, 0.38%, 0.43%.
+- Grad norm: 0.21, 0.23, 0.62, 3.72. Update 4 was clipped at 1.0.
+- Learning rate (warmup): 1e-7, 2e-7, 3e-7, 3e-7.
+- KL: 0.
+
+Memory per chip (95.7 GiB):
+- Rollout: 43.2 GiB.
+- vLLM offloaded: 21.8 GiB.
+- Actor loaded for training: 27.7 GiB.
+- The training micro-batch needs 56 GB of scratch.
+- Mid-step resume: 36.7 GiB.
+
+Speed: about 56 minutes per rollout step (4 to 5 generation calls of about 10 to 12 minutes, plus about 1 minute per update). At that rate a 200-step block takes about 8 days.
+
+Fixed along the way (attempts 1 to 4):
+- The reward pool under MaxText's loader.
+- KV pages are 32 tokens, not 128.
+- Six sliding-window attention keys were missing (now guarded by `runtime/validated-gsm8k-settings.json`).
+- A p99 metric on multi-host arrays.
+- A training-step OOM with resident vLLM, fixed by offloading vLLM and resuming it mid-step.
