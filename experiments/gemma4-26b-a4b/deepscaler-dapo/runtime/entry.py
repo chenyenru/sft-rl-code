@@ -47,6 +47,7 @@ def validate_config(config, training_devices, sampling_devices, region, layout):
       learner='dapo', num_generations=layouts.GENERATIONS, num_iterations=1, mini_batch_size=layouts.PROMPTS_PER_UPDATE,
       grpo_epsilon=0.2, epsilon_high=0.28, loss_agg_mode='token-mean', return_rollout_logprobs=True,
       lr_schedule='warmup_constant', dynamic_sampling=True, dynamic_sampling_max_rounds=10,
+      dynamic_sampling_extra_prompts=layouts.EXTRA_PROMPTS,
       overlong_buffer_length=2048, overlong_buffer_penalty=1.0, measure_sampler_mismatch=True,
       use_agentic_rollout=False)
   for name, value in rl_expected.items():
@@ -60,6 +61,8 @@ def validate_config(config, training_devices, sampling_devices, region, layout):
     raise ValueError('Global KV heads must divide tensor parallelism')
   if layout['fsdp'] * layout['tp'] != devices:
     raise ValueError('Training mesh does not cover all devices')
+  if layout['max_num_seqs'] < (layouts.PROMPTS_PER_UPDATE + layouts.EXTRA_PROMPTS) * layouts.GENERATIONS:
+    raise ValueError('max_num_seqs below one dynamic-sampling round')
   if not layouts.kv_capacity_ok(layout, config['vllm_num_gpu_blocks_override']):
     raise ValueError('Insufficient fixed KV capacity')
   buckets = {'us-central1': 'rebecca_central1', 'us-east5': 'rebecca_east5', 'europe-west4': 'rebecca_europe_west4'}
@@ -232,9 +235,9 @@ def main():
   def reward(self, prompts, completions, mode, step=None, **kwargs):
     values = rewards(self, prompts, completions, mode, step=step, **kwargs)
     if os.environ['GRPO_WORKER'] == '0':
-      import deepscaler_reward
+      import deepscaler_grading
       answers = kwargs.get('answer', [None] * len(completions))
-      grades = list(deepscaler_reward.LAST_GRADES) or [None] * len(completions)
+      grades = list(deepscaler_grading.LAST_GRADES) or [None] * len(completions)
       with (audit / 'rewards.jsonl').open('a') as handle:
         for prompt, text, answer, value, grade in zip(prompts, completions, answers, values, grades, strict=True):
           handle.write(json.dumps(dict(prompt=prompt, completion=text, answer=answer, reward=value, grade=grade),
