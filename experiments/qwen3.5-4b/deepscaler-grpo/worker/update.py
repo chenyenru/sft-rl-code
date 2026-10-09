@@ -72,22 +72,27 @@ with jax.set_mesh(mesh),nn.logical_axis_rules(cfg.logical_axis_rules):
  def discrepancy(old,beh,mask,first):
   difference=jnp.where(mask,jnp.abs(old-beh),0.)
   return jnp.stack([jnp.max(difference),jnp.max(jnp.where(first,difference,0.)),jnp.sum(difference),jnp.all(jnp.where(mask,jnp.isfinite(old),True)).astype(jnp.float32)])
- for ci in range(16):
-   ids=np.zeros((8,10240),np.int32);targets=ids.copy();segments=ids.copy();mask=np.zeros_like(ids,dtype=bool);first=mask.copy();beh=np.zeros_like(ids,dtype=np.float32);adv=np.zeros((8,1),np.float32)
-   for row,g in enumerate(groups):
-    c=g['completions'][ci];mean=sum(item['correct'] for item in g['completions'])/16
-    tokens=g['prompt']+c['tokens'];n=len(tokens)-1;start=len(g['prompt'])-1
-    assert 0<=start<n<=10240 and len(c['behavior_logps'])==n-start
-    ids[row,:n]=tokens[:-1];targets[row,:n]=tokens[1:];segments[row,:n]=1;mask[row,start:n]=True;first[row,start]=True;beh[row,start:n]=c['behavior_logps'];adv[row,0]=float(c['correct'])-mean
-   pos=np.broadcast_to(np.arange(10240,dtype=np.int32),(8,10240))
+ layout=placement();rows=int(layout['devices']*layout['per_device_batch_size']);per_group=rows//8
+ # Microbatch mi holds completions mi*per_group..+per_group-1 of every group; the loss is a sum over
+ # tokens divided by the batch-wide denominator, so the split only changes summation order.
+ for mi in range(16//per_group):
+   ids=np.zeros((rows,10240),np.int32);targets=ids.copy();segments=ids.copy();mask=np.zeros_like(ids,dtype=bool);first=mask.copy();beh=np.zeros_like(ids,dtype=np.float32);adv=np.zeros((rows,1),np.float32)
+   for gi,g in enumerate(groups):
+    mean=sum(item['correct'] for item in g['completions'])/16
+    for k in range(per_group):
+     row=gi*per_group+k;c=g['completions'][mi*per_group+k]
+     tokens=g['prompt']+c['tokens'];n=len(tokens)-1;start=len(g['prompt'])-1
+     assert 0<=start<n<=10240 and len(c['behavior_logps'])==n-start
+     ids[row,:n]=tokens[:-1];targets[row,:n]=tokens[1:];segments[row,:n]=1;mask[row,start:n]=True;first[row,start]=True;beh[row,start:n]=c['behavior_logps'];adv[row,0]=float(c['correct'])-mean
+   pos=np.broadcast_to(np.arange(10240,dtype=np.int32),(rows,10240))
    inputs=tuple(distributed(x) for x in [ids,pos,segments,targets])
    dbeh,dmask=distributed(beh),distributed(mask)
-   phase('ACTOR_SCORING',optimizer_step=step,microbatch=ci,worker=worker)
+   phase('ACTOR_SCORING',optimizer_step=step,microbatch=mi,rows=rows,worker=worker)
    old=score(params,rest,*inputs);jax.block_until_ready(old)
    stats=np.asarray(discrepancy(old,dbeh,dmask,distributed(first)));assert stats[3]==1
    max_difference=max(max_difference,float(stats[0]));first_max=max(first_max,float(stats[1]));absolute_difference_sum+=float(stats[2])
-   save(work/f'actor-logps-{ci:03d}.json',dict(global_microbatch=ci,max_difference=float(stats[0]),first_token_max_difference=float(stats[1]),absolute_difference_sum=float(stats[2]),response_tokens=int(mask.sum())))
-   phase('BACKWARD',optimizer_step=step,microbatch=ci,worker=worker)
+   save(work/f'actor-logps-{mi:03d}.json',dict(global_microbatch=mi,rows=rows,max_difference=float(stats[0]),first_token_max_difference=float(stats[1]),absolute_difference_sum=float(stats[2]),response_tokens=int(mask.sum())))
+   phase('BACKWARD',optimizer_step=step,microbatch=mi,rows=rows,worker=worker)
    value,grads=grad(params,rest,*inputs,old,dbeh,distributed(adv),dmask,denominator)
    jax.block_until_ready(grads);total_loss+=float(value)
    if accumulated is None:accumulated=jax.tree.map(lambda x:x.astype(jnp.float32),grads)

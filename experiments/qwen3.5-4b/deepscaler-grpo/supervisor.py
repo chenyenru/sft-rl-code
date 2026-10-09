@@ -92,7 +92,7 @@ def tick(args, sv):
     moved = launch.select_resource(args)
     if not moved:
       status.update(phase='WAITING_FOR_CAPACITY', reason=f'{identity["tpu_name"]} is {described.get("state")}; '
-                                                          f'no other candidate v6e-32 is READY and idle')
+                                                          f'no other candidate slice is READY and idle')
       return status
     return recover(args, launch.load_state(args), moved, str(launch.describe(moved).get('id')), status, sv)
 

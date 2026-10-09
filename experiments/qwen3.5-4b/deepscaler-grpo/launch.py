@@ -1,4 +1,4 @@
-"""Stage, set up, convert, check and run the Qwen3.5-4B-Base DeepScaleR GRPO recipe on a v6e-32.
+"""Stage, set up, convert, check and run the Qwen3.5-4B-Base DeepScaleR GRPO recipe on a v6e-32 or v5p-64.
 
 Run from the us-east5 controller. Subcommands are idempotent:
 
@@ -32,14 +32,15 @@ REPO = HERE.parents[2]
 EXPERIMENT_ID = 'qwen35-4b-base-deepscaler-grpo-20261009'
 TITLE = 'Qwen3.5-4B-Base · DeepScaleR-10k · RL-zero GRPO (arXiv 2609.13443 Table 5, 8x16, 8,192 tokens, synchronous)'
 PROJECT = 'vision-mix'
-# Idle us-east5 v6e-32 slots this experiment may use, one at a time (spot capacity: a
+# Idle us-east5 slots this experiment may use, one at a time (spot capacity: a
 # preempted slice is replaced by its queue under the same resource ID, or the run moves).
-# :3 is this experiment's board assignment; extra:0 is assigned to a paused experiment, and
-# :1/:4 to gemma4-26b-a4b-gsm8k-grpo-base-start-20260912-r1, so those come last.
-RESOURCE_CANDIDATES = ['us-east5-v6e32-five-20260914:3', 'us-east5-b-v6e32-extra-20260915:0',
+# The us-east5-a v5p-64 comes first (user, 2026-10-09: run there; Gemma4 GRPO paused for it).
+# Then the v6e-32s: :3 is this experiment's board assignment; extra:0 is assigned to a paused
+# experiment, and :1/:4 to gemma4-26b-a4b-gsm8k-grpo-base-start-20260912-r1, so those come last.
+RESOURCE_CANDIDATES = ['east5-v5p64-extra-20260915:0', 'us-east5-v6e32-five-20260914:3', 'us-east5-b-v6e32-extra-20260915:0',
                        'us-east5-v6e32-five-20260914:1', 'us-east5-v6e32-five-20260914:4']
 RESOURCE_ID = RESOURCE_CANDIDATES[0]  # replaced by launch-state.json's resource_id in load_state
-ACCELERATOR = 'v6e-32'
+ACCELERATORS = ('v5p-64', 'v6e-32')  # both 8 hosts x 4 chips; worker/topology.py sets the per-slice layout
 HOSTS = 8
 BASE = '/home/rebecca/qwen35-grpo'
 RUNTIME = BASE + '/runtime'
@@ -73,8 +74,8 @@ def node(resource_id=None):
           'print(json.dumps(Database().resource_observation_identity(sys.argv[1])))')
   identity = json.loads(subprocess.run([JOBMAN_PY, '-c', code, resource_id], check=True, capture_output=True,
                                        text=True).stdout)
-  if not identity or identity['accelerator'] != ACCELERATOR:
-    raise SystemExit(f'No {ACCELERATOR} bound to {resource_id}: {identity}')
+  if not identity or identity['accelerator'] not in ACCELERATORS:
+    raise SystemExit(f'No {"/".join(ACCELERATORS)} bound to {resource_id}: {identity}')
   return dict(identity, resource_id=resource_id)
 
 
@@ -147,7 +148,7 @@ def systemd_run(unit, command, env, log, workdir):
 
 def cmd_select(args):
   if not select_resource(args):
-    raise SystemExit('No candidate v6e-32 is READY with idle chips.')
+    raise SystemExit('No candidate slice is READY with idle chips.')
 
 
 def cmd_stage(args):
@@ -309,15 +310,16 @@ def claim_state(state):
                         text=True).stdout.strip()
 
 
-def resume_point(args, protocol_hash):
+def resume_point(args, protocol):
   """Latest durable commit of this lineage in the regional bucket, else the converted base checkpoint."""
+  lineage = {protocol['protocol_hash'], *protocol.get('lineage', {}).get('predecessor_protocol_hashes', [])}
   state = load_state(args)
   latest = state.get('latest_durable')
   if latest:
     p = subprocess.run(['gcloud', 'storage', 'cat', latest], capture_output=True, text=True)
     if p.returncode == 0:
       record = json.loads(p.stdout)
-      assert record['protocol_hash'] == protocol_hash, 'durable checkpoint is from another protocol'
+      assert record['protocol_hash'] in lineage, 'durable checkpoint is from another protocol'
       return record
   return dict(step=0, weights=CHECKPOINT, training=None, next_cursor=0)
 
@@ -336,7 +338,7 @@ def cmd_start(args):
   if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY') or idle != ['IDLE'] * HOSTS:
     raise SystemExit(f'Slice not launchable: {described.get("state")} {described.get("health")} {idle}')
   protocol = json.loads((HERE / 'worker/protocol.json').read_text())
-  start_point = resume_point(args, protocol['protocol_hash'])
+  start_point = resume_point(args, protocol)
   state['shard'] = args.shard
   claim = jobman_claim(state, identity, f'GRPO {args.shard} on {identity["tpu_name"]}; bundle {state["src"]}; '
                                         f'from step {start_point["step"]}')
@@ -347,7 +349,7 @@ def cmd_start(args):
   coordinator = described['networkEndpoints'][0]['ipAddress']
   claim_json = dict(run_id=run_id, claim_token=claim['claim_token'], coordinator=coordinator,
                     experiment_id=EXPERIMENT_ID, resource_id=RESOURCE_ID,
-                    identity=dict(accelerator=ACCELERATOR, tpu_name=identity['tpu_name'], zone=identity['zone'],
+                    identity=dict(accelerator=identity['accelerator'], tpu_name=identity['tpu_name'], zone=identity['zone'],
                                   node_id=str(described.get('id'))))
   imported = dict(start_point, bucket=BUCKET, prefix=f'qwen35-deepscaler-grpo/{run_id}',
                   protocol_hash=protocol['protocol_hash'], dataset_revision=protocol['dataset_revision'],
@@ -381,7 +383,7 @@ def cmd_start(args):
   state.pop('claim_closed', None)
   state.pop('stopped', None)
   state.update(run_id=run_id, claim=claim, coordinator=coordinator, units=units, running=time.time(),
-               tpu_name=identity['tpu_name'], node_id=str(described.get('id')), start_point=start_point)
+               tpu_name=identity['tpu_name'], zone=identity['zone'], accelerator=identity['accelerator'], node_id=str(described.get('id')), start_point=start_point)
   save_state(args, state)
   jobman_observe(state, 'RUNNING', dict(phase='STARTING', run=RUN, units=units, from_step=start_point['step'],
                                         tracking=dict(root=RUN, wandb_project='qwen35-deepscaler-grpo')))
@@ -406,7 +408,7 @@ def cmd_status(args):
 
 def claimed_slice_gone(state):
   """Cloud evidence that the claimed slice no longer exists (NOT_FOUND, preempted, or replaced)."""
-  zone = (state.get('claim_identity') or {}).get('zone', 'us-east5-b')
+  zone = state.get('zone', 'us-east5-b')  # runs started before zone was recorded were all in us-east5-b
   p = subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'describe', state['tpu_name'], f'--project={PROJECT}',
                       f'--zone={zone}', '--format=json'], capture_output=True, text=True)
   if p.returncode:

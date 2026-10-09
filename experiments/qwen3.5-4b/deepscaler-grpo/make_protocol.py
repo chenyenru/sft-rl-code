@@ -85,7 +85,7 @@ protocol = {
         'run_name': 'qwen35-4b-base-deepscaler-grpo', 'base_output_directory': BASE + '/run/maxtext-output',
     },
     'training': {
-        'mode': 'synchronous process-separated phases on one v6e-32',
+        'mode': 'synchronous process-separated phases on one 8-host slice (v6e-32 or v5p-64)',
         'accepted_prompt_groups': 8, 'responses_per_group': 16, 'global_batch': 128,
         'optimizer': 'AdamW', 'lr': 1e-06, 'lr_schedule': 'constant', 'betas': [0.9, 0.999], 'epsilon': 1e-08,
         'weight_decay': 0, 'master_weights': 'float32', 'moments': 'float32', 'gradients': 'float32',
@@ -103,6 +103,15 @@ protocol = {
                  'wandb_run_prefix': 'qwen35-4b-base-grpo'},
     'precision': {'weights': 'bfloat16 compute copy of FP32 masters', 'kv_cache': 'bfloat16',
                   'gdn_rollout_state': 'float32 recurrent state, bfloat16 convolution history (vLLM cache)'},
+    # Durable checkpoints of these protocols may be resumed under this one: they differ only in
+    # execution (placement, microbatch split, rollout concurrency), never in the training recipe.
+    'lineage': {
+        'predecessor_protocol_hashes': ['299a5af594ff3c76ba6fd5ba5fe6d21e33e95bf9b894e6c6310273a041982b5d'],
+        'changes': ['v5p-64 placement (fsdp 8 x tensor 4, 32-row microbatches: 4 per step instead of 16)',
+                    'two 16-completion groups per host engine batch (max_num_seqs 32 unchanged); '
+                    'groups are still accepted strictly in cursor order'],
+        'at': '2026-10-09',
+    },
     'sources': {name: hashlib.sha256((WORKER / name).read_bytes()).hexdigest() for name in SOURCES},
 }
 protocol['protocol_hash'] = hashlib.sha256(
