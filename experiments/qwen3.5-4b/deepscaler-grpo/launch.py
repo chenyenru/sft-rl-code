@@ -424,7 +424,11 @@ def cmd_stop(args):
   if state.get('claim') and not state.get('claim_closed'):
     # Jobman closes a claim after two ABSENT reports >=30 s apart, and never before it is 10 minutes old.
     for attempt in range(25):
-      if not all_gone():
+      for _ in range(12):  # vLLM and JAX teardown can take a while after the unit stops
+        if all_gone():
+          break
+        time.sleep(5)
+      else:
         raise SystemExit('A worker process is still active; claim left open.')
       jobman_observe(state, 'ABSENT', dict(phase='STOPPED', reason=args.reason, observation=attempt + 1))
       if claim_state(state) == 'LOST':

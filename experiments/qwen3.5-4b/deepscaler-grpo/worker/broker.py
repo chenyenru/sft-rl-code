@@ -119,11 +119,13 @@ def main():
  while state['step']<TOTAL_STEPS:
   step=state['step'];prefix=imported['prefix']+f'/step-{step+1:05d}';state['next_bucket_checkpoint']='gs://'+b.name+'/'+prefix;state['next_checkpoint']=str(local_path(LOCAL_ROOT,claim['run_id'],step+1))
   queue=BatchQueue(state['next_cursor']);batch_path=R/f'step-{step:05d}'/'accepted-batch.json'
-  if batch_path.exists():
-   cached=json.loads(batch_path.read_text())
-   assert cached['step']==step and cached['start_cursor']==state['next_cursor']
+  cached=json.loads(batch_path.read_text()) if batch_path.exists() else None
+  # A kept batch is reused only for the same step, data cursor and protocol; otherwise it is set aside.
+  if cached and not (cached['step']==step and cached['start_cursor']==state['next_cursor'] and len(cached['batches'])==8
+                     and all(b['protocol_hash']==p['protocol_hash'] for b in cached['batches'])):
+   batch_path.replace(batch_path.with_name('accepted-batch.stale-'+str(int(time.time()))+'.json'));cached=None
+  if cached:
    batches={i:b for i,b in enumerate(cached['batches'])}
-   assert len(batches)==8 and all(b['protocol_hash']==p['protocol_hash'] for b in batches.values())
    queue.accepted=[b['group'] for b in batches.values()];queue.next_cursor=batches[0]['next_cursor']
    sampling=cached.get('sampling',{})
    record('REUSING_ACCEPTED_BATCH',optimizer_step=step)

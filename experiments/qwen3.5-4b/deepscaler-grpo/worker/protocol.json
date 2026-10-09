@@ -64,7 +64,7 @@
   "kv_cache": "bfloat16",
   "weights": "bfloat16 compute copy of FP32 masters"
  },
- "protocol_hash": "c68688a00287f3deb14793e40fc49e8071e690f058ffb3c91f15e74174b08254",
+ "protocol_hash": "299a5af594ff3c76ba6fd5ba5fe6d21e33e95bf9b894e6c6310273a041982b5d",
  "reference_code_revision": "96e70fd001af0dc710136be66300b2b795f63bbb",
  "samples_per_problem": 16,
  "sampling": {
@@ -93,7 +93,7 @@
  "selection": "all 10000 in parquet order, shuffled once with seed",
  "sources": {
   "agent.py": "c83625632648310e510d0256dcdfc15bc0df141f89b5b1b09a55588cfbaaa419",
-  "broker.py": "3009b65a1e2e92db96adf4febb534ba791a5275c9a77a817dbde1af7efd66e0b",
+  "broker.py": "87796d63c23f537ceda3c058bebdc2b01e4fb9d2fee679983eb1ad132766f3bc",
   "chat-template.jinja": "3851f35c6ce1570957eadc46cbacdd1f531665869d786469a599e25a7ce7e148",
   "generate.py": "e6fd1623b30fd59a91966190b81c29da60bfd7e08b186ff5ddc5b20b336ce6bf",
   "objective.py": "f7c2d0523fd4cbb2b2fd1190066b7629c410737db942caba548493d067d62dec",
