@@ -1,0 +1,163 @@
+{
+ "chat_template": "{% for message in messages %}{% if message['role'] == 'user' %}{{ '<|im_start|>user\n' + message['content'] + '\n\nPlease reason step by step, and put your final answer within \\\\boxed{}<|im_end|>\n' }}{% elif message['role'] == 'assistant' %}{{ '<|im_start|>assistant\n' + message['content'] + '<|im_end|>\n' }}{% endif %}{% if loop.last and add_generation_prompt %}{{ '<|im_start|>assistant\n' }}{% endif %}{% endfor %}",
+ "chat_template_name": "qwen_instruct_user_boxed_math",
+ "dataset": "mnoukhov/deepscaler-10k-rlvr",
+ "dataset_revision": "15ed42da39102688b5191028d2b9602e68bddb34",
+ "dataset_sha256": "407820b08c0aef5630588269585ad12c25059b831f0cd46d7301a3274414a857",
+ "engine": {
+  "additional_config": {
+   "maxtext_config": {
+    "allow_split_physical_axes": true,
+    "dtype": "bfloat16",
+    "load_parameters_path": null,
+    "model_name": "qwen3.5-4b",
+    "scan_layers": false,
+    "weight_dtype": "bfloat16"
+   }
+  },
+  "dtype": "bfloat16",
+  "enable_chunked_prefill": true,
+  "enable_prefix_caching": false,
+  "generation_config": "vllm",
+  "gpu_memory_utilization": 0.9,
+  "hf_overrides": {
+   "architectures": [
+    "MaxTextForCausalLM"
+   ]
+  },
+  "kv_cache_dtype": "auto",
+  "max_model_len": 10240,
+  "max_num_batched_tokens": 4096,
+  "max_num_seqs": 32,
+  "model": "/home/rebecca/qwen35-grpo/model",
+  "seed": 1,
+  "tensor_parallel_size": 4
+ },
+ "eos_token_id": 248044,
+ "experiment": "qwen35-4b-base-deepscaler-grpo-20261009",
+ "max_model_len": 10240,
+ "max_new_tokens": 8192,
+ "max_prompt_tokens": 2048,
+ "model": "Qwen/Qwen3.5-4B-Base",
+ "model_note": "Text decoder only (32 layers, 3:1 Gated DeltaNet : gated full attention); the vision tower and the MTP head are not loaded",
+ "model_revision": "1001bb4d826a52d1f399e183466143f4da7b741b",
+ "num_fewshot": 0,
+ "paper": {
+  "arxiv": "2609.13443",
+  "deviations": [
+   "Model: Qwen/Qwen3.5-4B-Base instead of Qwen3-4B-Base (user request 2026-10-09)",
+   "Synchronous on-policy rollouts instead of 4 async steps (user choice 2026-10-09)",
+   "Prompts with all-correct or all-wrong groups are skipped and the next prompt is drawn until 8 mixed groups fill the batch (active sampling), as in the Qwen3-4B run",
+   "Truncated importance sampling (cap 2) corrects the vLLM/trainer probability mismatch"
+  ],
+  "setup": "Section 5 / Appendix D.2 / Table 5 GRPO baseline (N=8 prompts, K=16 completions); no NGU",
+  "title": "Learning to Solve Hard Problems in RL for LLMs by Never Giving Up"
+ },
+ "precision": {
+  "gdn_rollout_state": "float32 recurrent state, bfloat16 convolution history (vLLM cache)",
+  "kv_cache": "bfloat16",
+  "weights": "bfloat16 compute copy of FP32 masters"
+ },
+ "protocol_hash": "9051d255aed1ade3096bb3c806d3702c40b8e206e2c8492632c3fdb498ce9e21",
+ "reference_code_revision": "96e70fd001af0dc710136be66300b2b795f63bbb",
+ "samples_per_problem": 16,
+ "sampling": {
+  "frequency_penalty": 0,
+  "ignore_eos": false,
+  "logprobs": 1,
+  "max_tokens": 8192,
+  "min_p": 0,
+  "n": 1,
+  "presence_penalty": 0,
+  "repetition_penalty": 1,
+  "seed": null,
+  "stop": null,
+  "stop_token_ids": [],
+  "temperature": 1,
+  "top_k": -1,
+  "top_p": 1
+ },
+ "schema_version": 1,
+ "scorer_runtime": {
+  "antlr4-python3-runtime": "4.11.0",
+  "isolation": "dedicated scorer venv",
+  "sympy": "1.14.0"
+ },
+ "seed": 1,
+ "selection": "all 10000 in parquet order, shuffled once with seed",
+ "sources": {
+  "agent.py": "c83625632648310e510d0256dcdfc15bc0df141f89b5b1b09a55588cfbaaa419",
+  "broker.py": "3009b65a1e2e92db96adf4febb534ba791a5275c9a77a817dbde1af7efd66e0b",
+  "chat-template.jinja": "3851f35c6ce1570957eadc46cbacdd1f531665869d786469a599e25a7ce7e148",
+  "generate.py": "e6fd1623b30fd59a91966190b81c29da60bfd7e08b186ff5ddc5b20b336ce6bf",
+  "objective.py": "f7c2d0523fd4cbb2b2fd1190066b7629c410737db942caba548493d067d62dec",
+  "open_instruct/math_utils.py": "8d341b58106c7e782197165b04a3e1ee2c3e7c0debc7eeb54478269630223573",
+  "score.py": "7d9a6806cecf6740916570a70eeb8a459f5e8fa38326c9ac75f158ef9df535d2",
+  "score_batch.py": "94cb2380c89fd6a2a7c6e93727a87cb3479a6a7a50a5cbd8772d4e75be33eb82",
+  "topology.py": "4e191c9d0487bdeaf65bf0a9b09fa7baf4de28732c1fcaa1ff574b2e74a62571",
+  "update.py": "902350dce1cb1a5f57eaa7e0c8f8f2f66d7d0bc56e5bea768f135418872655ed"
+ },
+ "split": "train",
+ "stop_note": "Model EOS only (<|endoftext|>, 248044), as the reference base generator; no extra <|im_end|> stop",
+ "system_prompt": null,
+ "thinking_mode": "base model, no thinking prefix",
+ "tracking": {
+  "wandb_entity": "yec01764",
+  "wandb_project": "qwen35-deepscaler-grpo",
+  "wandb_run_prefix": "qwen35-4b-base-grpo"
+ },
+ "trainer": {
+  "allow_split_physical_axes": true,
+  "attention": "flash",
+  "base_output_directory": "/home/rebecca/qwen35-grpo/run/maxtext-output",
+  "dtype": "bfloat16",
+  "enable_checkpointing": false,
+  "enable_dropout": false,
+  "log_config": false,
+  "max_prefill_predict_length": 2048,
+  "max_target_length": 10240,
+  "model_name": "qwen3.5-4b",
+  "remat_policy": "full",
+  "run_name": "qwen35-4b-base-deepscaler-grpo",
+  "scan_layers": false,
+  "skip_jax_distributed_system": true,
+  "tokenizer_path": "/home/rebecca/qwen35-grpo/model",
+  "use_pathways": false,
+  "weight_dtype": "bfloat16"
+ },
+ "training": {
+  "accepted_prompt_groups": 8,
+  "active_sampling": true,
+  "advantage": "centered (reward minus group mean, no std division)",
+  "betas": [
+   0.9,
+   0.999
+  ],
+  "clip_high": 0.272,
+  "clip_low": 0.2,
+  "compute": "bfloat16",
+  "epsilon": 1e-08,
+  "global_batch": 128,
+  "gradients": "float32",
+  "kl_beta": 0,
+  "loss_aggregation": "sum over response tokens / total response tokens in the 128-completion batch",
+  "lr": 1e-06,
+  "lr_schedule": "constant",
+  "mask_truncated": false,
+  "master_weights": "float32",
+  "mode": "synchronous process-separated phases on one v6e-32",
+  "moments": "float32",
+  "no_stop_penalty": true,
+  "optimizer": "AdamW",
+  "responses_per_group": 16,
+  "reward": "binary verifier correctness",
+  "tis_cap": 2,
+  "training_steps": 1000,
+  "weight_decay": 0
+ },
+ "validation_guards": {
+  "max_first_token_logprob_difference": 2,
+  "max_mean_absolute_logprob_difference": 0.2
+ },
+ "verifier": "Reference MathVerifier flexible extraction (open-instruct 96e70fd0): boxed, Minerva, last LaTeX, full-output fallback; is_equiv or hendrycks_is_equiv"
+}
