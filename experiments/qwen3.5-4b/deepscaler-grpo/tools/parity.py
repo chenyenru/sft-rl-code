@@ -53,13 +53,16 @@ args = ['', str(Path(MAXTEXT_CONFIGS_DIR) / 'base.yml')] + [
 cfg = pyconfig.initialize(args, config_class=types.RLConfig)
 model, mesh = model_creation_utils.from_pretrained(cfg, wrap_with_tunix_adapter=False)
 model.eval()
+from flax import nnx
+graph, params, rest = nnx.split(model, nnx.Param, ...)
 
 
 @jax.jit
-def maxtext_logps(ids, targets):
+def maxtext_logps(params, rest, ids, targets):
+  m = nnx.merge(graph, params, rest)
   positions = jnp.arange(ids.shape[1], dtype=jnp.int32)[None]
   segments = jnp.ones_like(ids)
-  logits = model(decoder_input_tokens=ids, decoder_positions=positions, decoder_segment_ids=segments).astype(jnp.float32)
+  logits = m(decoder_input_tokens=ids, decoder_positions=positions, decoder_segment_ids=segments).astype(jnp.float32)
   return jnp.take_along_axis(jax.nn.log_softmax(logits), targets[..., None], axis=-1)[..., 0]
 
 
@@ -72,7 +75,7 @@ with jax.set_mesh(mesh), nn.logical_axis_rules(cfg.logical_axis_rules):
     n = len(s['ids']) - 1
     ids[0, :n] = s['ids'][:-1]
     targets[0, :n] = s['ids'][1:]
-    mt.append(np.asarray(maxtext_logps(ids, targets))[0, :n])
+    mt.append(np.asarray(maxtext_logps(params, rest, ids, targets))[0, :n])
 maxtext_seconds = time.time() - t0
 
 # HF transformers reference on CPU in FP32.
