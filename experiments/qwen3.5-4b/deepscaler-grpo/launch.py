@@ -419,6 +419,14 @@ def cmd_stop(args):
   """Stop coordinator and agents, confirm they are gone, and close the Jobman claim."""
   state = load_state(args)
   tag = state['run_id'][:8]
+  if state.get('claim') and not state.get('claim_closed') and claim_state(state) == 'LOST':
+    # Already closed (by an earlier stop or by Jobman's own capacity recovery).
+    state['claim_closed'] = time.time()
+    state.setdefault('stopped', dict(at=time.time(), reason=args.reason))
+    state.pop('running', None)
+    save_state(args, state)
+    print('claim already closed')
+    return
   if state.get('claim') and not state.get('claim_closed') and claimed_slice_gone(state):
     for attempt in range(25):
       jobman_observe(state, 'ABSENT', dict(phase='SLICE_GONE', reason=args.reason, tpu_name=state['tpu_name'],
