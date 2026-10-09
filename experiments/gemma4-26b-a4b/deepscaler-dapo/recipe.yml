@@ -98,6 +98,12 @@ local_sa_block_kv_dkv_compute: 256
 local_sa_block_q_dq: 256
 local_sa_block_kv_dq: 256
 local_sa_use_fused_bwd_kernel: false
+local_sa_q_layout: "HEAD_DIM_MINOR"   # not inherited from sa_*_layout in RL configs; omitting them broke attempt 88bff6ed
+local_sa_k_layout: "HEAD_DIM_MINOR"
+local_sa_v_layout: "HEAD_DIM_MINOR"
+local_sa_fuse_reciprocal: true
+local_sa_use_base2_exp: true
+local_use_splash_scheduler: false
 use_tokamax_splash: false
 
 ici_expert_parallelism: 1

@@ -81,6 +81,13 @@ def validate_config(config, training_devices, sampling_devices, region, layout):
       raise ValueError('Unvalidated fused attention backward kernel: ' + prefix)
   if config.get('use_tokamax_splash') is not False:
     raise ValueError('Unvalidated attention kernel family')
+  # Every model, attention, kernel, precision and sharding setting must equal the fp32 GSM8K production
+  # run's (attempt 88bff6ed crashed after an hour because the recipe omitted 6 sliding-window keys).
+  reference = json.loads((Path(__file__).parent / 'validated-gsm8k-settings.json').read_text())
+  differing = {k: (config.get(k), v) for k, v in reference['settings'].items()
+               if json.dumps(config.get(k), default=str) != json.dumps(v, default=str)}
+  if differing:
+    raise ValueError(f'Settings differ from the validated GSM8K run: {differing}')
 
 
 def main():
