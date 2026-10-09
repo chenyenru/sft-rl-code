@@ -50,6 +50,7 @@ CHECKPOINT = CHECKPOINT_ROOT + '/0/items'
 TPU_INFERENCE_SRC = Path('/home/rebecca/grpo-gsm8k-20260912/tpu_inference-0.0.0.post2.tar.gz')
 SSH_KEY = '/home/rebecca/.ssh/google_compute_engine'
 JOBMAN_PY = '/home/rebecca/.venvs/jobman-v4/bin/python'
+WANDB_CLI = '/home/rebecca/gemma4-26b-gsm8k-20260911/wandb-observer-venv/bin/wandb'  # 0.30, reads 0.28 offline runs
 WORKER_REL = 'experiments/qwen3.5-4b/deepscaler-grpo/worker'
 
 
@@ -440,7 +441,7 @@ def cmd_sync_wandb(args):
   subprocess.run(['tar', '-xf', str(local / 'latest.tar'), '-C', str(local)], check=True)
   runs = sorted((local / 'wandb').glob('offline-run-*'))
   for run in runs:
-    p = subprocess.run(['/home/rebecca/.venvs/jobman-v4/bin/wandb', 'sync', '--append', str(run)], capture_output=True,
+    p = subprocess.run([WANDB_CLI, 'sync', '--append', str(run)], capture_output=True,
                        text=True)
     print(run.name, p.returncode, (p.stdout + p.stderr).strip().splitlines()[-1:] if (p.stdout + p.stderr) else '')
 
