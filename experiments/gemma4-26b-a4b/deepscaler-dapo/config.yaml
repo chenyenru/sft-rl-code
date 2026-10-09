@@ -13,7 +13,7 @@ model:
   precision:
     master_weights: float32        # params, Adam moments and gradient accumulator
     compute: bfloat16              # bf16 weights could not absorb ~1e-6 updates (GSM8K GRPO, 2026-10-01)
-    rollout: bfloat16              # vLLM engine and KV cache
+    rollout: bfloat16              # vLLM engine and KV cache; fp16 is not practical on TPU, fp32 rollout would double vLLM memory
 
 data:
   dataset: agentica-org/DeepScaleR-Preview-Dataset
@@ -42,6 +42,13 @@ rollout:
   top_k: disabled
   stop_token_ids: [1, 105, 106]    # <eos>, <|turn>, <turn|>
   old_logprobs: sampler            # vLLM raw logprob of the sampled token = behaviour policy for every update in the step
+  sampler_trainer_mismatch:        # decided 2026-10-09: measure first, then the user decides on a correction
+    measure: >-
+      every rollout step, one extra trainer forward pass on the first mini-batch, before any update in that step,
+      when the trainer weights are exactly the sampling policy. Log mean, p99 and max |logprob gap|, the share of
+      tokens whose ratio is outside [1-0.2, 1+0.28], and the pg clip fractions.
+    correction: none until reviewed  # candidate: tunix sampler_is="token" (truncated IS, threshold 2.0); needs whole-step generation before the first update
+    why: bf16 vLLM and bf16-compute trainer use different kernels; MoE routing near-ties can flip, so a tail of tokens can carry ratio != 1 before any update
 
 reward:
   grader: deepscaler_grader.py     # rllm@0e2e68b9 rewards/math_utils/utils.py, verbatim
