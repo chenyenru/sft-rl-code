@@ -71,6 +71,7 @@ algorithm:
   dynamic_sampling:
     keep: groups with 1..15 of 16 correct
     max_rounds_per_rollout_call: 10   # as DAPO's verl recipe (10 generation batches)
+    extra_prompts_per_round: 8        # 2026-10-09 (user): replacement prompts generated with each mini-batch, one 256-sequence call per round
     replacement: stateless draw from the full filtered pool keyed by (seed, rollout step, call, round)
     replacement_seed: 20261008
     shortfall: pad with round-0 unmixed groups (zero advantage), logged as dapo/padded_groups   # keeps every update's shape fixed
@@ -80,7 +81,7 @@ batch:
   prompts_per_rollout_step: 16     # 256 trained responses per step (~800-1,000 generated with resampling); DAPO 512 prompts
   prompts_per_optimizer_update: 8  # 128 responses per update; 2 updates per step, the second off-policy; DAPO 32 prompts (16 updates)
   prompts_per_train_microbatch: 1  # 16 sequences x 9,216 tokens; 8 accumulation steps per update
-  rollout_call_prompts: 8          # tunix generates per mini-batch: vLLM calls of 128 sequences
+  rollout_call_prompts: 16         # mini-batch 8 + 8 extra replacement prompts: vLLM calls of 256 sequences (was 128)
   rollout_steps: 200               # first block = 400 optimizer updates, ~3,200 main prompts plus resamples; then decide whether to extend
 
 optimizer:

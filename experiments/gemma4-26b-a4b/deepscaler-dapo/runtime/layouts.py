@@ -12,14 +12,16 @@ TOTAL_TOKENS = PROMPT_TOKENS + RESPONSE_TOKENS
 KV_BUFFER = 256
 PROMPTS_PER_UPDATE = 8
 GENERATIONS = 16
+EXTRA_PROMPTS = 8  # dynamic-sampling replacement prompts generated with each mini-batch
 
 LAYOUTS = {
-    # 4 hosts x 4 chips, 95 GiB HBM per chip. New for this recipe (2026-10-09).
-    # Resident vLLM (offload=False): the fp32 actor + Adam state is ~26 GiB/chip and the
-    # bf16 rollout weights ~3.3 GiB/chip, leaving room for a 128-sequence KV cache.
-    # A rollout call is one mini-batch: 8 prompts x 16 samples = 128 sequences.
+    # 4 hosts x 4 chips, 95.7 GiB HBM per chip. New for this recipe (2026-10-09).
+    # Resident vLLM (offload=False). Measured 2026-10-09 (attempt 132385e6): 41.6 GiB/chip during
+    # rollout with a 128-sequence KV cache (~19 GiB). Decode is latency-bound (~4 steps/s at 128
+    # sequences), so a rollout call now holds the mini-batch plus EXTRA_PROMPTS replacement prompts:
+    # (8 + 8) x 16 = 256 sequences, KV ~38 GiB/chip; estimated training peak ~86 GiB/chip.
     'v5p-32': dict(zones=('us-east5-a',), hosts=4, devices=16, micro=1, fsdp=8, tp=2,
-                   rollout_ep=8, max_num_seqs=128, offload=False, kv_blocks=9472),
+                   rollout_ep=8, max_num_seqs=256, offload=False, kv_blocks=18944),
 }
 LAYOUT_KEYS = ('train_micro_batch_size', 'ici_fsdp_parallelism', 'ici_tensor_parallelism',
                'rollout_expert_parallelism', 'rollout_tensor_parallelism', 'max_num_seqs',

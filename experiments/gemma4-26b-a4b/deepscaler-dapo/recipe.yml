@@ -45,6 +45,7 @@ rl:
   dynamic_sampling: true
   dynamic_sampling_max_rounds: 10
   dynamic_sampling_seed: 20261008
+  dynamic_sampling_extra_prompts: 8   # generated with each mini-batch: one 256-sequence call per round
   overlong_buffer_length: 2048
   overlong_buffer_penalty: 1.0
   measure_sampler_mismatch: true
