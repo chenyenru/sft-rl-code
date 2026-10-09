@@ -187,7 +187,7 @@ def recover(args, state, identity, node_id, status, sv):
   if idle != ['IDLE'] * launch.HOSTS:
     status.update(phase='WAITING_FOR_IDLE_DEVICES', devices=idle)
     return status
-  launch.cmd_start(argparse.Namespace(**vars(args), shard=args.shard))
+  launch.cmd_start(args)
   state = launch.load_state(args)
   status.update(phase='STARTED', run_id=state.get('run_id'), from_step=state.get('start_point', {}).get('step'),
                 failures=sv.get('failures', 0))
