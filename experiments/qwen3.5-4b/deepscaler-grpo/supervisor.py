@@ -26,6 +26,8 @@ import traceback
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import launch  # pylint: disable=wrong-import-position
+sys.path.insert(0, str(HERE / 'worker'))
+from checkpoint_policy import bucket_due  # pylint: disable=wrong-import-position
 
 CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'launch.py'))).hexdigest()[:16]
 STALE_SECONDS = 45 * 60
@@ -144,6 +146,25 @@ def tick(args, sv):
     except Exception as e:  # tracking must never stop training
       status['wandb_error'] = str(e)[-300:]
 
+  redeploy = state.get('redeploy')
+  if redeploy and phase == 'STOPPED_AT_CHECKPOINT_BOUNDARY':
+    # Planned stop right after a bucket commit: not a failure. Restage HEAD and resume from that commit.
+    launch.cmd_stop(argparse.Namespace(**vars(args), reason='redeploy: ' + redeploy['reason'][:150]))
+    state = launch.load_state(args)
+    state.setdefault('redeploys', []).append(dict(redeploy, stopped_at=now, step=state.get('latest_durable_step')))
+    state.pop('redeploy', None)
+    state.update(staged_node=None, staged_node_id=None, setup_unit=None)
+    launch.save_state(args, state)
+    return recover(args, state, identity, node_id, status, sv)
+  if redeploy and not redeploy.get('stop_requested_at') and phase == 'ROLLOUT' and isinstance(step, int) \
+      and bucket_due(step + 1):
+    # The coordinator checks stop-after-step after each commit; asking during the rollout of a
+    # bucket step leaves the whole update (>5 min) before that commit, so the stop lands on it.
+    launch.ssh(f'touch {launch.RUN}/stop-after-step', worker=0, identity=identity)
+    redeploy.update(stop_requested_at=now, stop_after_step=step + 1)
+    launch.save_state(args, state)
+  if redeploy:
+    status['redeploy'] = redeploy
   if phase == 'COMPLETED':
     launch.cmd_stop(argparse.Namespace(**vars(args), reason='completed'))
     state = launch.load_state(args)

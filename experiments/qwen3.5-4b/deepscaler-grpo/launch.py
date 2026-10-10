@@ -488,6 +488,17 @@ def cmd_stop(args):
   print('stopped; claim closed' if state.get('claim_closed') else 'stopped')
 
 
+def cmd_redeploy(args):
+  """Ask the supervisor to stop at the next bucket commit, restage HEAD on the slice and resume."""
+  bundle_key()  # refuses an uncommitted tree
+  state = load_state(args)
+  if not state.get('running'):
+    raise SystemExit('No running placement; the next launch stages HEAD anyway.')
+  state['redeploy'] = dict(reason=args.reason, requested_at=time.time(), head=git('rev-parse', 'HEAD'))
+  save_state(args, state)
+  print('redeploy requested:', state['redeploy'])
+
+
 def cmd_sync_wandb(args):
   """Copy the offline W&B run from worker 0 and sync it with the controller's credentials."""
   local = Path(args.run_dir) / 'wandb-offline'
@@ -532,6 +543,8 @@ def main():
   p = sub.add_parser('status')
   p.add_argument('--chars', type=int, default=1500)
   p = sub.add_parser('stop')
+  p.add_argument('--reason', required=True)
+  p = sub.add_parser('redeploy')
   p.add_argument('--reason', required=True)
   args = parser.parse_args()
   Path(args.run_dir).mkdir(parents=True, exist_ok=True)

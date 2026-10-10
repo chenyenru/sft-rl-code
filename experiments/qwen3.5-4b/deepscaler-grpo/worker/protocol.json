@@ -42,13 +42,15 @@
  "eos_token_id": 248044,
  "experiment": "qwen35-4b-base-deepscaler-grpo-20261009",
  "lineage": {
-  "at": "2026-10-09",
+  "at": "2026-10-10",
   "changes": [
    "v5p-64 placement (fsdp 8 x tensor 4, 32-row microbatches: 4 per step instead of 16)",
-   "two 16-completion groups per host engine batch (max_num_seqs 32 unchanged); groups are still accepted strictly in cursor order"
+   "two 16-completion groups per host engine batch (max_num_seqs 32 unchanged); groups are still accepted strictly in cursor order",
+   "2026-10-10: trainer JAX persistent compilation cache shared in the regional bucket"
   ],
   "predecessor_protocol_hashes": [
-   "299a5af594ff3c76ba6fd5ba5fe6d21e33e95bf9b894e6c6310273a041982b5d"
+   "299a5af594ff3c76ba6fd5ba5fe6d21e33e95bf9b894e6c6310273a041982b5d",
+   "5be1b0b460f476f3020fc861ee5a4da9d6ac0731a54770844a85089c22a97bde"
   ]
  },
  "max_model_len": 10240,
@@ -74,7 +76,7 @@
   "kv_cache": "bfloat16",
   "weights": "bfloat16 compute copy of FP32 masters"
  },
- "protocol_hash": "5be1b0b460f476f3020fc861ee5a4da9d6ac0731a54770844a85089c22a97bde",
+ "protocol_hash": "31446571e8587cb7d6742539bc824a6b31f4a94490e9237ef98505dacd822fac",
  "reference_code_revision": "96e70fd001af0dc710136be66300b2b795f63bbb",
  "samples_per_problem": 16,
  "sampling": {
@@ -102,7 +104,7 @@
  "seed": 1,
  "selection": "all 10000 in parquet order, shuffled once with seed",
  "sources": {
-  "agent.py": "c83625632648310e510d0256dcdfc15bc0df141f89b5b1b09a55588cfbaaa419",
+  "agent.py": "996cc9a983b606b1e971722fab2c55d6621f4a5bbde518a6defc41ba3af38467",
   "broker.py": "87796d63c23f537ceda3c058bebdc2b01e4fb9d2fee679983eb1ad132766f3bc",
   "chat-template.jinja": "3851f35c6ce1570957eadc46cbacdd1f531665869d786469a599e25a7ce7e148",
   "generate.py": "1de539d48530b3da4cbc18d93a9dbe9a45a00e2ba8949f28cd010f06e05e9200",

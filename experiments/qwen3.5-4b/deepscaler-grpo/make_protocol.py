@@ -106,11 +106,13 @@ protocol = {
     # Durable checkpoints of these protocols may be resumed under this one: they differ only in
     # execution (placement, microbatch split, rollout concurrency), never in the training recipe.
     'lineage': {
-        'predecessor_protocol_hashes': ['299a5af594ff3c76ba6fd5ba5fe6d21e33e95bf9b894e6c6310273a041982b5d'],
+        'predecessor_protocol_hashes': ['299a5af594ff3c76ba6fd5ba5fe6d21e33e95bf9b894e6c6310273a041982b5d',
+                                        '5be1b0b460f476f3020fc861ee5a4da9d6ac0731a54770844a85089c22a97bde'],
         'changes': ['v5p-64 placement (fsdp 8 x tensor 4, 32-row microbatches: 4 per step instead of 16)',
                     'two 16-completion groups per host engine batch (max_num_seqs 32 unchanged); '
-                    'groups are still accepted strictly in cursor order'],
-        'at': '2026-10-09',
+                    'groups are still accepted strictly in cursor order',
+                    '2026-10-10: trainer JAX persistent compilation cache shared in the regional bucket'],
+        'at': '2026-10-10',
     },
     'sources': {name: hashlib.sha256((WORKER / name).read_bytes()).hexdigest() for name in SOURCES},
 }

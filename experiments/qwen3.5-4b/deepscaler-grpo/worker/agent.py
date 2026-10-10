@@ -25,6 +25,10 @@ while True:
  env.update(GRPO_WORKER=str(worker),PYTHONUNBUFFERED='1',JAX_PLATFORMS='tpu',MAXTEXT_ROOT=str(CODE.parents[3]/'third_party/maxtext'),NEW_MODEL_DESIGN='1',TOKENIZERS_PARALLELISM='false',HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',PYTHONPATH=str(CODE))
  for key in ['TPU_PROCESS_BOUNDS','TPU_CHIPS_PER_PROCESS_BOUNDS','TPU_VISIBLE_CHIPS','TPU_PROCESS_ADDRESSES','CLOUD_TPU_TASK_ID','JAX_COORDINATOR_ADDRESS','JAX_PROCESS_COUNT','JAX_PROCESS_INDEX']:env.pop(key,None)
  if kind=='rollout':env.update(TPU_PROCESS_BOUNDS='1,1,1',TPU_CHIPS_PER_PROCESS_BOUNDS='2,2,1',TPU_VISIBLE_CHIPS='0,1,2,3',ENABLE_DISTRIBUTED_INIT='0')
+ # Trainer programs are identical every step. JAX writes persistent-cache entries only from process 0,
+ # so the cache is shared in the run's regional bucket for all hosts to read (create-once objects, no
+ # listing). vLLM keeps its own per-host cache (~/.cache/vllm/xla_cache), already a single process.
+ if kind=='update':env.update(JAX_COMPILATION_CACHE_DIR='gs://'+json.loads((R/'imported.json').read_text())['bucket']+'/qwen35-deepscaler-grpo/jax-cache/trainer')
  script='generate.py' if kind=='rollout' else 'update.py'
  with (R/'worker.log').open('ab',buffering=0) as log:
   child=subprocess.Popen([str(T/'venv/bin/python'),'-u',str(CODE/script),str(step)],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
