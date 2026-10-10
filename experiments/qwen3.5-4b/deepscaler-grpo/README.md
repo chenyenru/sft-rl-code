@@ -12,7 +12,7 @@ Requested 2026-10-09: an RL-zero run of `Qwen/Qwen3.5-4B-Base` on DeepScaleR, fo
 arXiv 2609.13443 ("Learning to Solve Hard Problems in RL for LLMs by Never Giving Up", Section 5, Appendix D.2,
 Table 5). The user chose the paper's GRPO baseline (no NGU) and synchronous rollouts.
 
-- Jobman experiment: `qwen35-4b-base-deepscaler-grpo-20261009`; candidates in `launch.py` `RESOURCE_CANDIDATES`
+- Jobman experiment: `qwen35-4b-base-deepscaler-grpo-20261009`; candidate slots are the experiment's board assignment (`assigned_resource_ids` in the Jobman control-board registry), read by `launch.resource_candidates()`
   (v5p-64 `east5-v5p64-extra-20260915:0` in us-east5-a first, then the us-east5-b v6e-32 slots).
 - Protocol: [`worker/protocol.json`](worker/protocol.json), written by [`make_protocol.py`](make_protocol.py); its hash is the checkpoint lineage key.
 

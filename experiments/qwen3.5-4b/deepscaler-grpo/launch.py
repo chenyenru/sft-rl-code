@@ -37,9 +37,9 @@ PROJECT = 'vision-mix'
 # The us-east5-a v5p-64 comes first (user, 2026-10-09: run there; Gemma4 GRPO paused for it).
 # Then the v6e-32s: :3 is this experiment's board assignment; extra:0 is assigned to a paused
 # experiment, and :1/:4 to gemma4-26b-a4b-gsm8k-grpo-base-start-20260912-r1, so those come last.
-RESOURCE_CANDIDATES = ['east5-v5p64-extra-20260915:0', 'us-east5-v6e32-five-20260914:3', 'us-east5-b-v6e32-extra-20260915:0',
-                       'us-east5-v6e32-five-20260914:1', 'us-east5-v6e32-five-20260914:4']
-RESOURCE_ID = RESOURCE_CANDIDATES[0]  # replaced by launch-state.json's resource_id in load_state
+# User 2026-10-10: capacity stays requested; only its experiment association changes. So the candidate slots are this
+# experiment's board assignment (control-board.yaml assigned_resource_ids), read at each selection, in board order.
+RESOURCE_ID = 'east5-v5p64-extra-20260915:0'  # replaced by launch-state.json's resource_id in load_state
 ACCELERATORS = ('v5p-64', 'v6e-32')  # both 8 hosts x 4 chips; worker/topology.py sets the per-slice layout
 HOSTS = 8
 BASE = '/home/rebecca/qwen35-grpo'
@@ -79,6 +79,15 @@ def node(resource_id=None):
   return dict(identity, resource_id=resource_id)
 
 
+def resource_candidates():
+  """This experiment's board-assigned resource IDs (Jobman control-board registry), in board order."""
+  code = ('import json,sys;from jobman.database import Database;from jobman.board import default_registry_path,load_registry;'
+          'reg=load_registry(default_registry_path(Database()));'
+          'print(json.dumps(next(e.assigned_resource_ids for e in reg.experiments if e.id==sys.argv[1])))')
+  return json.loads(subprocess.run([JOBMAN_PY, '-c', code, EXPERIMENT_ID], check=True, capture_output=True,
+                                   text=True).stdout)
+
+
 def select_resource(args):
   """Bind the run to the first candidate slot that is READY with idle chips and no active claim."""
   global RESOURCE_ID
@@ -87,7 +96,7 @@ def select_resource(args):
           'if r["state"] in ("RUNNING","UNKNOWN","LAUNCHING")]))')
   claimed = set(json.loads(subprocess.run([JOBMAN_PY, '-c', code], check=True, capture_output=True,
                                           text=True).stdout))
-  for rid in RESOURCE_CANDIDATES:
+  for rid in resource_candidates():
     if rid in claimed:
       continue
     try:
