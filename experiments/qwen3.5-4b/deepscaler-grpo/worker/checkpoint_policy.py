@@ -4,7 +4,7 @@ import json, os, shutil
 LOCAL_ROOT=Path(os.environ.get('GRPO_RUN_DIR','/home/rebecca/qwen35-grpo/run'))/"ram-handoff"
 # Every 2 optimizer steps: ~17 min of exposure at the Qwen3-4B pace (~8.5 min/step), near the
 # 15-minute lost-progress target. Host tmpfs handoffs between steps are not durable.
-BUCKET_INTERVAL = 2
+BUCKET_INTERVAL = int(os.environ.get('GRPO_BUCKET_INTERVAL', 2))  # tools/resident_smoke.py sets it high: no bucket writes
 TOTAL_STEPS = 1000
 
 def bucket_due(step):
