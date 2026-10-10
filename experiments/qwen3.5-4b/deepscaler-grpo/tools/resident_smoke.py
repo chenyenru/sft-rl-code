@@ -130,9 +130,11 @@ def main():
   identity = dict(tpu_name=args.tpu, zone=args.zone, accelerator='v6e-8', resource_id=None)
   launch.node = lambda resource_id=None: identity  # the test slice, not a Jobman resource
   launch.HOSTS = 1
-  launch.cmd_stage(args)
   state = launch.load_state(args)
+  if state.get('bundle_key') != launch.bundle_key()[0] or state.get('staged_node') != args.tpu:
+    launch.cmd_stage(args)  # replaces the staged source tree, so only when it changed
   launch.cmd_setup(args)
+  state = launch.load_state(args)
   while True:
     status = launch.setup_status(state, identity)
     print(time.strftime('%H:%M:%S'), status, flush=True)
