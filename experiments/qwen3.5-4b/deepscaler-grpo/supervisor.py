@@ -80,7 +80,14 @@ def tick(args, sv):
     described = {}
   node_id = str(described.get('id'))
   ready = described.get('state') == 'READY' and described.get('health') in (None, 'HEALTHY')
-  status.update(tpu_name=identity['tpu_name'], node_id=node_id, tpu_state=described.get('state'))
+  status.update(tpu_name=identity['tpu_name'], node_id=node_id, tpu_state=described.get('state'),
+                tpu_health=described.get('health'))
+  if (not ready and described.get('state') == 'READY' and state.get('running')
+      and state.get('node_id') == node_id):
+    # Same READY instance with a health flag (e.g. UNHEALTHY_MAINTENANCE): keep supervising the run;
+    # the worker heartbeat/exit checks below decide whether it actually failed. Only new launches
+    # require a HEALTHY slice. (2026-10-10 04:23 a transient flag stopped a healthy step-7 update.)
+    ready = True
   if sv.get('node_id') != node_id:
     sv.update(node_id=node_id, failures=0)
   if not ready:
