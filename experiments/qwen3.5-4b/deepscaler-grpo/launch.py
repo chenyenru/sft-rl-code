@@ -379,6 +379,10 @@ def cmd_start(args):
               f'for b in $a/step-*/accepted-batch.json; do test -f $b && mkdir -p $(basename $(dirname $b)) && cp $b $(basename $(dirname $b))/; done; fi; '
               f'python3 -c "import json,sys;q=json.load(sys.stdin);'
               f'json.dump(q[\'claim\'],open(\'claim.json\',\'w\'));json.dump(q[\'imported\'],open(\'imported.json\',\'w\'))"; '
+              # Worker-local snapshots are usable only by the run that wrote them (local_usable checks the
+              # run id), so a new run drops earlier runs' ones; they used to fill the 160 GB tmpfs after a few
+              # restarts on one slice (No space left on device, 2026-10-11).
+              f'rm -rf {BASE}/run/ram-handoff/local-checkpoints/* {BASE}/run/ram-handoff/snapshot-*.pkl; '
               f'{py} {worker_dir}/ensure_handoff_storage.py | tail -1')
     return ssh(script, worker=w, stdin=payload, identity=identity).stdout.strip().splitlines()[-1]
   for w, line in enumerate(per_worker(prepare)):
