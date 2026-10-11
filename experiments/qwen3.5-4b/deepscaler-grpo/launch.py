@@ -491,12 +491,13 @@ def cmd_stop(args):
 def cmd_redeploy(args):
   """Ask the supervisor to stop at the next bucket commit, restage HEAD on the slice and resume."""
   bundle_key()  # refuses an uncommitted tree
-  state = load_state(args)
-  if not state.get('running'):
-    raise SystemExit('No running placement; the next launch stages HEAD anyway.')
-  state['redeploy'] = dict(reason=args.reason, requested_at=time.time(), head=git('rev-parse', 'HEAD'))
-  save_state(args, state)
-  print('redeploy requested:', state['redeploy'])
+  # A request file, not launch-state.json: the supervisor rewrites that every tick and would drop the edit.
+  request = dict(reason=args.reason, requested_at=time.time(), head=git('rev-parse', 'HEAD'))
+  path = Path(args.run_dir) / 'redeploy-request.json'
+  tmp = path.with_suffix('.tmp')
+  tmp.write_text(json.dumps(request, indent=2))
+  tmp.replace(path)
+  print('redeploy requested:', request)
 
 
 def cmd_sync_wandb(args):

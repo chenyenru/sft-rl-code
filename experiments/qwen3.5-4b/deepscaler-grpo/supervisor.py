@@ -72,6 +72,15 @@ def tick(args, sv):
   state = launch.load_state(args)
   now = time.time()
   status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid()), at=now, experiment=launch.EXPERIMENT_ID)
+  request = Path(args.run_dir) / 'redeploy-request.json'
+  if request.exists():
+    # launch.py redeploy: stop at the next bucket commit, or restage at the next launch if none is running.
+    if state.get('running'):
+      state.setdefault('redeploy', json.loads(request.read_text()))
+    else:
+      state.update(staged_node=None, staged_node_id=None, setup_unit=None)
+    launch.save_state(args, state)
+    request.unlink()
   if state.get('paused'):
     status.update(phase='PAUSED', reason=state['paused'])
     return status
