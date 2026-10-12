@@ -119,10 +119,13 @@ def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budg
       raise ValueError('MaxText SFT example fields missing')
     if 'fn' not in compiled:
       mesh = getattr(arrays[0].sharding, 'mesh', None)  # multi-host TPU: NamedSharding; replicate the small outputs
-      compiled['fn'] = jax.jit(make_stats_fn(num_tiles), static_argnums=0,
+      # The model structure (GraphDef) is fixed for the run: close over it. It is not hashable in flax 0.12, so it
+      # cannot be a static jit argument.
+      stats = make_stats_fn(num_tiles)
+      compiled['fn'] = jax.jit(functools.partial(stats, graphdef),
                                out_shardings=NamedSharding(mesh, P()) if mesh is not None else None)
     with jax.transfer_guard('allow'):
-      out = jax.device_get(compiled['fn'](graphdef, state, *arrays))
+      out = jax.device_get(compiled['fn'](state, *arrays))
     return out, int(np.prod(arrays[0].shape))
 
   def flush(update):

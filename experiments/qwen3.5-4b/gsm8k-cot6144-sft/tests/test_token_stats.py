@@ -96,3 +96,9 @@ def test_install_makes_no_jax_call(monkeypatch):
     monkeypatch.setattr(jax, name, forbidden)
   handle = token_stats.install(Trainer, output_dir='/nonexistent', num_tiles=4, microbatches_per_update=2, bucket='b', bucket_prefix='p')
   handle.drain()
+
+
+def test_graphdef_is_not_a_static_argument():
+  """flax 0.12.8 (the TPU runtime) GraphDefs are unhashable; the jitted stats function must close over it."""
+  src = (Path(__file__).resolve().parents[1] / 'worker' / 'token_stats.py').read_text()
+  assert 'static_argnums' not in src and 'functools.partial(stats, graphdef)' in src
