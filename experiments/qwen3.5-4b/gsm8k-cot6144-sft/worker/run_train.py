@@ -106,6 +106,8 @@ def checked_setup(mt_config, *args, **kwargs):
   assert jax.default_backend() == 'tpu' and jax.device_count() == LAYOUT['devices']
   assert jax.process_count() == LAYOUT['processes']
   assert int(mt_config.per_device_batch_size * jax.device_count()) == RECIPE['microbatch_rows']
+  # token_stats and the budget count only these rows, as MaxText's loss_fn does (filler rows follow when pdbs < 1).
+  assert mt_config.micro_batch_size_to_train_on == RECIPE['microbatch_rows'], mt_config.micro_batch_size_to_train_on
   values = mt_config.model_dump() if hasattr(mt_config, 'model_dump') else dict(mt_config.get_keys())
   (RUN / f'resolved-config-worker-{WORKER}.json').write_text(json.dumps(values, default=str, indent=1) + '\n')
   if os.environ.get('WANDB_MODE') != 'offline':
@@ -153,8 +155,9 @@ _uploader = token_stats.install(
     train_sft.MaxTextPeftTrainer, output_dir=RUN, num_tiles=16, microbatches_per_update=MPU, budget=_budget,
     n_active=RECIPE['budget']['n_active'], bucket=RECIPE['output']['bucket'],
     bucket_prefix=RECIPE['output']['base_output_directory'].removeprefix(f"gs://{RECIPE['output']['bucket']}/") + '/'
-                  + RECIPE['output']['run_name'] + '/token-distribution')
-maxtext_sft_budget.install(train_sft.MaxTextPeftTrainer, _budget, microbatches_per_update=MPU)
+                  + RECIPE['output']['run_name'] + '/token-distribution', train_rows=RECIPE['microbatch_rows'])
+maxtext_sft_budget.install(train_sft.MaxTextPeftTrainer, _budget, microbatches_per_update=MPU,
+                           train_rows=RECIPE['microbatch_rows'])
 original_train_model = train_sft.train_model
 
 

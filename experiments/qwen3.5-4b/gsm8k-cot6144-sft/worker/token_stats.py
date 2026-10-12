@@ -36,8 +36,11 @@ def _get(example, key):
   return example.get(key) if isinstance(example, dict) else getattr(example, key, None)
 
 
-def make_stats_fn(num_tiles):
+def make_stats_fn(num_tiles, train_rows=None):
   def stats(graphdef, state, inputs, positions, segments, targets, target_segments):
+    # Only the rows MaxText's loss_fn trains on (per_device_batch_size < 1 loads filler rows with targets -1).
+    inputs, positions, segments, targets, target_segments = (
+        x[:train_rows] for x in (inputs, positions, segments, targets, target_segments))
     model = nnx.merge(graphdef, state, copy=True)
     model(decoder_input_tokens=inputs, decoder_positions=positions, decoder_segment_ids=segments, enable_dropout=False,
           decoder_target_tokens=targets, decoder_target_mask=target_segments)
@@ -58,11 +61,13 @@ def make_stats_fn(num_tiles):
         body, None, (hidden.reshape(num_tiles, tile, width), targets.reshape(num_tiles, tile)))
     shape = (rows, length)
     loss_mask = target_segments != 0
-    real = segments != 0
+    # Unpacked MaxText SFT rows keep segmentation 1 over the padding: a row ends where its last loss target ends.
+    last = jnp.max(jnp.where(loss_mask, jnp.arange(length)[None, :], -1), axis=-1)
+    real = jnp.where(last >= 0, jnp.minimum(jnp.sum(segments != 0, axis=-1), jnp.minimum(last + 2, length)), 0)
+    completion = jnp.sum(loss_mask, axis=-1)
     return dict(target_logp=target.reshape(shape), entropy=entropy.reshape(shape), top_ids=top_ids.reshape(shape + (TOP_K,)),
                 top_logp=top_logp.reshape(shape + (TOP_K,)), targets=targets, loss_mask=loss_mask,
-                prompt_tokens=jnp.sum(real & ~loss_mask, axis=-1), completion_tokens=jnp.sum(loss_mask, axis=-1),
-                real_tokens=jnp.sum(real, axis=-1))
+                prompt_tokens=real - completion, completion_tokens=completion, real_tokens=real)
   return stats
 
 
@@ -94,7 +99,7 @@ class Uploader:
 
 
 def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budget=None, n_active=None,
-            bucket=None, bucket_prefix=None, is_writer=None):
+            bucket=None, bucket_prefix=None, is_writer=None, train_rows=None):
   output_dir = Path(output_dir)
   # Resolved at the first training step: no JAX call may run at install (import) time, because MaxText calls
   # jax.distributed.initialize() later and fails if the backend was already initialised.
@@ -121,12 +126,13 @@ def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budg
       mesh = getattr(arrays[0].sharding, 'mesh', None)  # multi-host TPU: NamedSharding; replicate the small outputs
       # The model structure (GraphDef) is fixed for the run: close over it. It is not hashable in flax 0.12, so it
       # cannot be a static jit argument.
-      stats = make_stats_fn(num_tiles)
+      stats = make_stats_fn(num_tiles, train_rows)
       compiled['fn'] = jax.jit(functools.partial(stats, graphdef),
                                out_shardings=NamedSharding(mesh, P()) if mesh is not None else None)
     with jax.transfer_guard('allow'):
       out = jax.device_get(compiled['fn'](state, *arrays))
-    return out, int(np.prod(arrays[0].shape))
+    rows = min(train_rows or arrays[0].shape[0], arrays[0].shape[0])
+    return out, rows * int(np.prod(arrays[0].shape[1:]))
 
   def flush(update):
     rows = {k: np.concatenate([p[k] for p in pending]) for k in pending[0]}

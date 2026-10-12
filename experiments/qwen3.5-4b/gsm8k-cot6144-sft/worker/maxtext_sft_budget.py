@@ -1,11 +1,15 @@
 """Budget instrumentation hooks for MaxText SFT (tunix PeftTrainer underneath).
 
-Observation only. Token counts are taken from the host-side batch passed to
-``_prepare_inputs`` (before sharding), using MaxText's own definitions:
-  real tokens   = inputs_segmentation != 0
+Observation only. Token counts are taken from the batch passed to ``_prepare_inputs``,
+over the rows MaxText trains on (``train_rows``: with per_device_batch_size < 1 MaxText
+loads one row per device and its loss_fn keeps only the first micro_batch_size_to_train_on
+rows; the rest are filler with targets -1), using MaxText's own definitions:
   output tokens = targets_segmentation != 0  (loss-bearing; == SFTTrainingHooks.get_total_weights)
+  real tokens   = per row, min(inputs_segmentation != 0, last loss position + 2): MaxText's
+                  unpacked SFT rows keep segmentation 1 over the padding, so a row's length is
+                  where its last loss-bearing target ends (inputs are tokens[:-1] shifted by one)
   input tokens  = real - output              (prompt / chat-template positions)
-  padded tokens = inputs.size                (no packing: every row is max_target_length)
+  padded tokens = train_rows x row length    (the shape the loss and model execute)
 They are attributed to the optimizer step when the jitted train step consumes the
 batch. Step boundaries come from the trainer's ``_train_steps`` counter, so the
 checkpoint save that follows a step is charged to that step. JAX dispatch is
@@ -28,42 +32,55 @@ def _get(example, key):
     return getattr(example, key, None)
 
 
-def _nonzero(x) -> int:
-    """Count non-zero entries without moving the array to the host.
+def _row_counts(seg, tseg, rows, xp):
+    """real and loss-bearing token counts over the first ``rows`` rows (xp: numpy or jax.numpy)."""
+    tseg = tseg[:rows]
+    loss = tseg != 0
+    length = tseg.shape[1]
+    positions = xp.arange(length)[None, :]
+    last = xp.max(xp.where(loss, positions, -1), axis=1)
+    seg_real = xp.sum(seg[:rows] != 0, axis=1) if seg is not None else xp.full(tseg.shape[0], length)
+    real = xp.where(last >= 0, xp.minimum(seg_real, xp.minimum(last + 2, length)), 0)
+    return xp.sum(real), xp.sum(loss)
 
-    MaxText hands the trainer global, multi-host sharded jax.Arrays (DataLoader.load_next_batch
-    device_puts the batch), so np.asarray would fail; count_nonzero yields a replicated scalar.
-    """
-    if isinstance(x, np.ndarray):
-        return int(np.count_nonzero(x))
+
+def _counts(seg, tseg, rows):
+    """Count on the host for numpy batches; for MaxText's global, multi-host sharded jax.Arrays
+    (DataLoader.load_next_batch device_puts the batch) count in a jitted reduction whose result is a
+    replicated scalar, so nothing is transferred but two integers."""
+    if isinstance(tseg, np.ndarray):
+        real, output = _row_counts(seg, tseg, rows, np)
+        return int(real), int(output)
     import jax  # noqa: PLC0415
     import jax.numpy as jnp  # noqa: PLC0415
     with jax.transfer_guard("allow"):
-        return int(jnp.count_nonzero(x))
+        real, output = jax.jit(functools.partial(_row_counts, rows=rows, xp=jnp))(seg, tseg)
+        return int(real), int(output)
 
 
-def batch_tokens(example) -> dict | None:
+def batch_tokens(example, train_rows: int | None = None) -> dict | None:
     inputs = _get(example, "inputs")
     if inputs is None:
         inputs = _get(example, "input_tokens")
     if inputs is None:
         return None
-    padded = int(np.prod(inputs.shape))
+    rows = min(train_rows or inputs.shape[0], inputs.shape[0])
+    padded = int(rows * int(np.prod(inputs.shape[1:])))
     seg = _get(example, "inputs_segmentation")
     tseg = _get(example, "targets_segmentation")
-    real = _nonzero(seg) if seg is not None else padded
-    if tseg is not None:
-        output = _nonzero(tseg)
-    else:
-        mask = _get(example, "completion_mask")
-        output = _nonzero(mask) if mask is not None else real
-    return {"real": real, "output": output, "input": real - output, "padded": padded,
-            "sequences": int(inputs.shape[0])}
+    if tseg is None:
+        tseg = _get(example, "completion_mask")
+    if tseg is None:
+        return {"real": padded, "output": padded, "input": 0, "padded": padded, "sequences": rows}
+    real, output = _counts(seg, tseg, rows)
+    return {"real": real, "output": output, "input": real - output, "padded": padded, "sequences": rows}
 
 
-def install(trainer_cls, budget: StepBudget, *, checkpoint_manager_cls=None, microbatches_per_update: int = 1):
+def install(trainer_cls, budget: StepBudget, *, checkpoint_manager_cls=None, microbatches_per_update: int = 1,
+            train_rows: int | None = None):
     """microbatches_per_update > 1 when the trainer counts microbatches as steps and accumulation happens
-    inside the optimizer (optax.MultiSteps): a budget record closes every that many trainer steps."""
+    inside the optimizer (optax.MultiSteps): a budget record closes every that many trainer steps.
+    train_rows: MaxText's micro_batch_size_to_train_on when per_device_batch_size < 1 pads the loaded batch."""
     n = budget.n_active
     pending = {}
     seen = {"step": None}
@@ -81,7 +98,7 @@ def install(trainer_cls, budget: StepBudget, *, checkpoint_manager_cls=None, mic
     @functools.wraps(prepare)
     def prepare_counted(self, example, *args, **kwargs):
         try:
-            counts = batch_tokens(example)
+            counts = batch_tokens(example, train_rows)
         except Exception as error:  # observation must never stop training
             print(f"BUDGET_METRICS_COUNT_ERROR {type(error).__name__}: {error}", flush=True)
             counts = None

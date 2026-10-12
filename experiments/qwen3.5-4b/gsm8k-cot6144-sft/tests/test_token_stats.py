@@ -102,3 +102,31 @@ def test_graphdef_is_not_a_static_argument():
   """flax 0.12.8 (the TPU runtime) GraphDefs are unhashable; the jitted stats function must close over it."""
   src = (Path(__file__).resolve().parents[1] / 'worker' / 'token_stats.py').read_text()
   assert 'static_argnums' not in src and 'functools.partial(stats, graphdef)' in src
+
+
+def maxtext_padded_batch():
+  """MaxText's layout with per_device_batch_size < 1: segmentation 1 over every position (no packing), loss
+  mask only on completions, and filler rows (targets -1, all positions marked) after the trained rows."""
+  b = batch()
+  rows, length = b['inputs'].shape
+  ones = jnp.ones((rows, length), jnp.int32)
+  filler = dict(inputs=jnp.zeros((2, length), jnp.int32), inputs_position=jnp.broadcast_to(jnp.arange(length), (2, length)),
+                inputs_segmentation=jnp.ones((2, length), jnp.int32), targets=-jnp.ones((2, length), jnp.int32),
+                targets_segmentation=jnp.ones((2, length), jnp.int32))
+  real = dict(b, inputs_segmentation=ones)
+  return {k: jnp.concatenate([real[k], filler[k]]) for k in real}
+
+
+def test_only_trained_rows_and_true_lengths():
+  sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'worker'))
+  import maxtext_sft_budget
+  model, b = Model(), maxtext_padded_batch()
+  graphdef, state = nnx.split(model)
+  out = token_stats.make_stats_fn(4, train_rows=4)(graphdef, state, *(b[k] for k in ('inputs', 'inputs_position', 'inputs_segmentation', 'targets', 'targets_segmentation')))
+  assert out['target_logp'].shape == (4, 8)
+  # last loss position + 2 (inputs are tokens[:-1]); rows 0 and 2 run to the end of the 8-token row
+  assert out['real_tokens'].tolist() == [8, 7, 8, 6] and out['completion_tokens'].tolist() == [6, 5, 4, 3]
+  assert out['prompt_tokens'].tolist() == [2, 2, 4, 3]
+  for arrays in (b, {k: np.asarray(v) for k, v in b.items()}):
+    counts = maxtext_sft_budget.batch_tokens(arrays, train_rows=4)
+    assert counts == dict(real=29, output=18, input=11, padded=32, sequences=4), counts
