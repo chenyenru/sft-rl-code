@@ -1,0 +1,72 @@
+"""Registration preflight for the Qwen3.5-4B GSM8K CoT SFT directory (CPU, no TPU, no network)."""
+import ast
+import hashlib
+import json
+import py_compile
+import shlex
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+RECIPE = json.loads((HERE / 'recipe.json').read_text())
+GEMMA = Path('/home/rebecca/gsm8k-distilled-6144-20260916/gemma/europe-v6e16-production/production.sh')
+INSTRUMENTATION = Path('/home/rebecca/gsm8k-budget-metrics-20261012/instrumentation')
+ARGS = dict(a.split('=', 1) for a in RECIPE['maxtext_args'])
+# Placement/accumulation mechanics that differ by design (recipe.json cross_family_differences); the global
+# batch (0.5 x 32 devices x 2 microbatches = 32 = 1 x 16 x 2) and the LR schedule length (233 updates) are equal.
+LAYOUT = {'model_name', 'ici_fsdp_parallelism', 'ici_tensor_parallelism', 'per_device_batch_size', 'gradient_accumulation_steps',
+          'steps', 'checkpoint_period', 'tokenizer_path', 'chat_template_path', 'hf_train_files', 'load_parameters_path',
+          'run_name', 'base_output_directory', 'convert_checkpoint_if_possible'}
+
+
+def gemma_args():
+  words = shlex.split(GEMMA.read_text().splitlines()[-1])
+  return dict(w.split('=', 1) for w in words if '=' in w and not w.startswith('/'))
+
+
+def test_hyperparameters_equal_the_gemma_production_run():
+  if not GEMMA.exists():
+    return
+  g = gemma_args()
+  for key, value in g.items():
+    if key in LAYOUT:
+      continue
+    assert key in ARGS, f'{key} missing from the Qwen recipe'
+    assert ARGS[key] == value, (key, ARGS[key], value)
+  assert float(ARGS['per_device_batch_size']) * 32 * RECIPE['microbatches_per_update'] == \
+         float(g['per_device_batch_size']) * 16 * int(g['gradient_accumulation_steps']) == RECIPE['global_batch_size']
+  assert int(ARGS['steps']) == RECIPE['trainer_steps'] == RECIPE['optimizer_updates'] * RECIPE['microbatches_per_update']
+  assert ARGS['learning_rate_schedule_steps'] == g['learning_rate_schedule_steps'] == str(RECIPE['optimizer_updates'])
+  assert int(ARGS['checkpoint_period']) == int(g['checkpoint_period']) * RECIPE['microbatches_per_update']
+
+
+def test_run_train_checks_match_recipe_args():
+  tree = ast.parse((HERE / 'worker/run_train.py').read_text())
+  call = next(n for n in ast.walk(tree) if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'EXPECTED').value
+  for kw in call.keywords:
+    if isinstance(kw.value, ast.Constant) and kw.arg in ARGS:
+      assert str(kw.value.value).lower() == ARGS[kw.arg].lower() or float(kw.value.value) == float(ARGS[kw.arg]), kw.arg
+
+
+def test_data_and_shared_files():
+  data = Path(RECIPE['train_jsonl'])
+  if data.exists():
+    assert hashlib.sha256(data.read_bytes()).hexdigest() == RECIPE['train_jsonl_sha256']
+    assert sum(1 for _ in data.open()) == RECIPE['training_rows']
+  assert (HERE / 'worker/chat-template.jinja').read_bytes() == (HERE.parent / 'gsm8k-grpo/worker/chat-template.jinja').read_bytes()
+  for name in ('budget_metrics.py', 'maxtext_sft_budget.py'):
+    if INSTRUMENTATION.exists():
+      assert (HERE / 'worker' / name).read_bytes() == (INSTRUMENTATION / name).read_bytes(), name
+  assert 'budget_metrics' in (HERE / 'worker/tracked_entry.py').read_text()
+
+
+def test_sources_compile():
+  for f in [HERE / 'launch.py', HERE / 'supervisor.py'] + list((HERE / 'worker').glob('*.py')):
+    py_compile.compile(str(f), doraise=True)
+
+
+def test_output_is_regional_and_never_hugging_face():
+  out = RECIPE['output']
+  assert out['base_output_directory'].startswith('gs://rebecca_east5/') and RECIPE['base_checkpoint'].startswith('gs://rebecca_east5/')
+  for f in [HERE / 'launch.py', HERE / 'supervisor.py', HERE / 'worker/run_train.py']:
+    text = f.read_text()
+    assert 'huggingface_hub' not in text and 'HfApi' not in text, f
