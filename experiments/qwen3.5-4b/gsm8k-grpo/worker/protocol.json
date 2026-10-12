@@ -1,0 +1,209 @@
+{
+ "budget": {
+  "flops": "6N per trained token, 2N per rollout/reference token; useful (real tokens) and padded (256 x 4096 rows)",
+  "n_active": 4205751296,
+  "n_active_note": "language-model params from the safetensors headers (dense; tied embedding counted once as LM head)"
+ },
+ "cross_family_differences": [
+  "model: Qwen/Qwen3.5-4B-Base (dense, 4.21e9 params incl. tied embedding) instead of google/gemma-4-26B-A4B (MoE, 3.82e9 active)",
+  "chat markup: <|im_start|>user ... <|im_end|> <|im_start|>assistant (Qwen) instead of <bos><|turn>user ... <turn|> <|turn>model (Gemma); identical user content",
+  "stop tokens: <|endoftext|>, <|im_start|>, <|im_end|> (248044-248046) instead of Gemma eos, <|turn>, <|turn|> (1, 105, 106)",
+  "execution: process-separated vLLM rollout / MaxText trainer phases per step (Qwen3.5 GRPO pipeline) instead of tunix RLCluster with resident weights",
+  "v6e-32 fallback layout uses 16-row microbatches (v5p-64: 64 rows = the Gemma 8-prompt microbatch)"
+ ],
+ "data": {
+  "order": "worker/data/gsm8k-order.json (233 x 32 row indices, the Gemma run's exact batches)",
+  "order_construction": "MaxText cc79eb8 train_rl.prepare_datasets: grain 0.2.18 MapDataset.shuffle(seed=42) of the parquet rows, filter rendered Gemma-4 prompts > 256 tokens (row 3331, 262 tokens), slice num_batches(234)*32 positions, batch 32 drop_remainder -> 233 batches",
+  "order_verification": "sha256 of the first 16 Gemma-rendered prompts (each x8) of batch 1 and batch 233 equals runtime-provenance.json prompt_sha256 of Gemma placements 5aeae43030ed and 3777db0cbc86",
+  "parquet": "gsm8k/main/train-00000-of-00001.parquet",
+  "parquet_sha256": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+  "rows": 7473,
+  "split": "train",
+  "subset": "main"
+ },
+ "dataset": "openai/gsm8k",
+ "dataset_revision": "740312add88f781978c0658806c59bc2815b9866",
+ "engine": {
+  "additional_config": {
+   "maxtext_config": {
+    "allow_split_physical_axes": true,
+    "dtype": "bfloat16",
+    "load_parameters_path": null,
+    "model_name": "qwen3.5-4b",
+    "mrope_section": [
+     11,
+     11,
+     10
+    ],
+    "scan_layers": false,
+    "use_mrope": true,
+    "weight_dtype": "bfloat16"
+   }
+  },
+  "dtype": "bfloat16",
+  "enable_chunked_prefill": true,
+  "enable_prefix_caching": false,
+  "generation_config": "vllm",
+  "gpu_memory_utilization": 0.9,
+  "hf_overrides": {
+   "architectures": [
+    "MaxTextForCausalLM"
+   ]
+  },
+  "kv_cache_dtype": "auto",
+  "max_model_len": 4096,
+  "max_num_batched_tokens": 4096,
+  "max_num_seqs": 32,
+  "model": "/home/rebecca/qwen35-gsm8k-grpo/model",
+  "seed": 1,
+  "tensor_parallel_size": 4
+ },
+ "experiment": "qwen35-4b-base-gsm8k-grpo-20261012",
+ "lineage": {
+  "predecessor_protocol_hashes": []
+ },
+ "max_model_len": 4096,
+ "max_new_tokens": 3840,
+ "max_prompt_tokens": 256,
+ "model": "Qwen/Qwen3.5-4B-Base",
+ "model_note": "Text decoder only (32 layers, 3:1 Gated DeltaNet : gated full attention); vision tower and MTP head not loaded",
+ "model_revision": "1001bb4d826a52d1f399e183466143f4da7b741b",
+ "precision": {
+  "gdn_rollout_state": "float32 recurrent state, bfloat16 convolution history (vLLM cache)",
+  "kv_cache": "bfloat16",
+  "weights": "bfloat16 compute copy of FP32 masters"
+ },
+ "prompt": {
+  "chat_template": "{%- for message in messages -%}{%- if message['role'] == 'user' -%}{{- '<|im_start|>user\\n' + message['content'] + '<|im_end|>\\n' -}}{%- elif message['role'] == 'assistant' -%}{{- '<|im_start|>assistant\\n' + message['content'] + '<|im_end|>\\n' -}}{%- else -%}{{- raise_exception('GSM8K accepts only user and assistant turns') -}}{%- endif -%}{%- endfor -%}{%- if add_generation_prompt -%}{{- '<|im_start|>assistant\\n' -}}{%- endif -%}",
+  "chat_template_name": "qwen_im_user_assistant_gsm8k",
+  "source": "MaxText cc79eb8 examples/chat_templates/gsm8k_rl_messages.json, as a single user turn",
+  "system_prompt": "You are given a math problem. Solve it carefully. Put your reasoning between {reasoning_start_token} and {reasoning_end_token}. Then put only the final numerical answer between {solution_start_token} and {solution_end_token}.",
+  "template": "{system_prompt}\n\n{question}",
+  "thinking_mode": "base model, no thinking prefix"
+ },
+ "protocol_hash": "281a30ad8442a48ade66aa8866a18d9a074772daa68d2b69c999c1ac84b3a956",
+ "reward": {
+  "answers": "MaxText process_data(openai/gsm8k): text after ####, duplicated, JSON-encoded",
+  "code": "worker/maxtext_cc79eb8 (byte-identical MaxText cc79eb8 utils_rl.py and math_verify_pool.py)",
+  "combination": "sum per completion (tunix SequenceRewardManager np.nansum)",
+  "config": {
+   "debug": false,
+   "penalty_incorrect_answer": 0.0,
+   "penalty_incorrect_format": 0.0,
+   "reasoning_end_token": "</reasoning>",
+   "reasoning_start_token": "<reasoning>",
+   "reasoning_start_token_in_prompt": false,
+   "reward_exact_answer": 1.0,
+   "reward_exact_format_match": 0.1,
+   "reward_partial_format_match": 0.0,
+   "reward_white_space_format_match": 1.0,
+   "solution_end_token": "</answer>",
+   "solution_start_token": "<answer>"
+  },
+  "functions": [
+   "match_format_exactly",
+   "match_format_approximately",
+   "check_numbers"
+  ]
+ },
+ "sampling": {
+  "frequency_penalty": 0.0,
+  "ignore_eos": false,
+  "logprobs": null,
+  "max_tokens": 3840,
+  "min_p": 0.0,
+  "n": 1,
+  "presence_penalty": 0.0,
+  "repetition_penalty": 1.0,
+  "seed": null,
+  "skip_special_tokens": true,
+  "stop": null,
+  "stop_token_ids": [
+   248044,
+   248045,
+   248046
+  ],
+  "temperature": 0.9,
+  "top_k": 50,
+  "top_p": 0.95
+ },
+ "schema_version": 1,
+ "seed": 42,
+ "source_recipe": {
+  "code": "MaxText cc79eb8b0172849875f9dd767946113dc9c40d28 + tunix c4ec573d29e4c3a3955b348256d464b119c8a6d1",
+  "effective_objective_evidence": "actor/train/pg_clipfrac == 0 and sampler_is/weight_mean == 1 at all 233 steps; no old-policy logps in the saved prepared batches",
+  "experiment": "gemma4-26b-a4b-gsm8k-grpo-stopturn4096-fp32-20261001",
+  "wandb": "https://wandb.ai/yec01764/gsm8k-grpo-maxtext-tunix/runs/gemma4-grpo-stopturn4096-fp32-v5p64-20261001-r1"
+ },
+ "sources": {
+  "agent.py": "908ca50f2a0d90d03cee9472c53a06a68b6041d44e3b651271fdaf620765898b",
+  "broker.py": "2dcfea3aa04f61c92cae55ef95a96fac20c4b1cf62c097679f39c58fad5bf593",
+  "budget_metrics.py": "7c250162f9e2d66688dd0a5a9f80bdaf90708bc4b52b43211770c3fc51fcd581",
+  "chat-template.jinja": "e58316015acdd25228498445866cfbb64e3515aa0c61c77ff13ea1d568b4ae66",
+  "data/gsm8k-order.json": "82be446749b1c7bbba12eb471d977c7752ca889b48cfde9cae518d9bcf054a2a",
+  "generate.py": "1b99ce13e5aa52c481f11370d2fb26a3f8bc0d8845d019ac3eb56840db90ad84",
+  "maxtext_cc79eb8/math_verify_pool.py": "6821254743cdb710cb0fa86393eb8f28ae4b48ffa0981af3eeba31bc9ad9cf98",
+  "maxtext_cc79eb8/utils_rl.py": "59ccd4878ec56e4ab18107ff7e81e49b83773a0325f7b68ae34d4fc542ffd15f",
+  "objective.py": "3eead1ed0e9f3a7f06e1e6454015c1d2d28e7aea948b22f17ffcb2e87689d262",
+  "rewards.py": "146fbc8fad97bd79f51ced74f3030f503fec0e68521a210a55a140ba546e3183",
+  "topology.py": "7cf7332f111d9bc3b3205daad690e66ea4e6837d88cda5f398cf180cda27e235",
+  "update.py": "ae98ffaf1c95309eafc6c36cddf100305706f517222c1c9b565c6ff3a3362534"
+ },
+ "tracking": {
+  "wandb_entity": "yec01764",
+  "wandb_project": "qwen35-gsm8k-grpo",
+  "wandb_run_prefix": "qwen35-4b-base-gsm8k-grpo"
+ },
+ "trainer": {
+  "allow_split_physical_axes": true,
+  "attention": "flash",
+  "base_output_directory": "/home/rebecca/qwen35-gsm8k-grpo/run/maxtext-output",
+  "dtype": "bfloat16",
+  "enable_checkpointing": false,
+  "enable_dropout": false,
+  "log_config": false,
+  "max_prefill_predict_length": 256,
+  "max_target_length": 4096,
+  "model_name": "qwen3.5-4b",
+  "remat_policy": "full",
+  "run_name": "qwen35-4b-base-gsm8k-grpo",
+  "scan_layers": false,
+  "skip_jax_distributed_system": true,
+  "tokenizer_path": "/home/rebecca/qwen35-gsm8k-grpo/model",
+  "use_pathways": false,
+  "weight_dtype": "bfloat16"
+ },
+ "training": {
+  "advantage": "(r - group mean) / (group std ddof=1 + 1e-6) (tunix \"grpo\")",
+  "betas": [
+   0.9,
+   0.99
+  ],
+  "completions_per_prompt": 8,
+  "compute": "bfloat16",
+  "epsilon": 0.2,
+  "epsilon_adam": 1e-08,
+  "global_batch": 256,
+  "gradient_clipping_threshold": 1.0,
+  "gradients": "float32",
+  "group_filtering": false,
+  "kl_beta": 0.05,
+  "kl_estimator": "tunix \"kl\": logp - ref_logp",
+  "logp_temperature": "policy and reference logits / 0.9 (tunix GRPOLearner sets algo temperature = rollout temperature)",
+  "loss_aggregation": "sequence-mean-token-mean over the 256 sequences",
+  "lr": 5e-07,
+  "lr_schedule": "warmup_cosine_decay_schedule(init 0, peak lr, warmup int(0.03*233)=6, decay 233, end 0)",
+  "lr_schedule_steps": 233,
+  "master_weights": "float32",
+  "mode": "synchronous process-separated phases on one 8-host slice (v5p-64, v6e-32 fallback)",
+  "moments": "float32",
+  "num_iterations": 1,
+  "old_policy_logps": "stop_gradient(current) (tunix with no stored old logps): ratio 1, clip inactive",
+  "optimizer": "optax.inject_hyperparams(chain(clip_by_global_norm, adamw)) (MaxText cc79eb8 utils_rl.get_optimizer)",
+  "prompts_per_step": 32,
+  "reference": "frozen base checkpoint (BF16)",
+  "training_steps": 233,
+  "warmup_steps_fraction": 0.03,
+  "weight_decay": 0.0
+ }
+}
