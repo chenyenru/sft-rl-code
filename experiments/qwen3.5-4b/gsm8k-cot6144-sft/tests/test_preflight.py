@@ -79,7 +79,8 @@ def test_layouts():
     assert t['accelerator'] == name and t['devices'] == t['processes'] * 4
     assert t['ici_fsdp_parallelism'] * t['ici_tensor_parallelism'] == t['devices']
     assert t['per_device_batch_size'] * t['devices'] == RECIPE['microbatch_rows'] == 16
-  assert not [a for a in RECIPE['maxtext_args'] if a.split('=', 1)[0] in ('ici_fsdp_parallelism', 'ici_tensor_parallelism', 'per_device_batch_size')]
+    assert ('sharding_tolerance' in t) == (t['ici_tensor_parallelism'] > 1) and t.get('sharding_tolerance', 0) <= 0.2
+  assert not [a for a in RECIPE['maxtext_args'] if a.split('=', 1)[0] in ('ici_fsdp_parallelism', 'ici_tensor_parallelism', 'per_device_batch_size', 'sharding_tolerance')]
 
 
 def test_launcher_candidates_and_token_distribution():

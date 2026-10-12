@@ -115,7 +115,9 @@
       "ici_fsdp_parallelism": 16,
       "ici_tensor_parallelism": 4,
       "per_device_batch_size": 0.25,
-      "note": "first choice (user 2026-10-12); 16 rows/microbatch over fsdp16 = 1 row per shard"
+      "note": "first choice (user 2026-10-12); 16 rows/microbatch over fsdp16 = 1 row per shard",
+      "sharding_tolerance": 0.2,
+      "sharding_tolerance_note": "MaxText has no tensor-axis rule for the Qwen3.5 gated-DeltaNet projections (in_proj_qkvz etc.), so with tp4 13.02% of parameters are replicated over the tensor axis (still fsdp-sharded); default 2% guard aborted the 2026-10-12 v6e-32 attempt. Memory guard only (~0.7 GB/chip); no effect on the computation."
     },
     "v6e-32": {
       "accelerator": "v6e-32",
@@ -124,7 +126,9 @@
       "ici_fsdp_parallelism": 8,
       "ici_tensor_parallelism": 4,
       "per_device_batch_size": 0.5,
-      "note": "fallback (user 2026-10-12): the paused Qwen3.5 DeepScaleR run's us-east5-b slots while it stays paused; 2 rows per fsdp shard of 6,144 tokens (that trainer fitted one 10,240-token row per shard)"
+      "note": "fallback (user 2026-10-12): the paused Qwen3.5 DeepScaleR run's us-east5-b slots while it stays paused; 2 rows per fsdp shard of 6,144 tokens (that trainer fitted one 10,240-token row per shard)",
+      "sharding_tolerance": 0.2,
+      "sharding_tolerance_note": "MaxText has no tensor-axis rule for the Qwen3.5 gated-DeltaNet projections (in_proj_qkvz etc.), so with tp4 13.02% of parameters are replicated over the tensor axis (still fsdp-sharded); default 2% guard aborted the 2026-10-12 v6e-32 attempt. Memory guard only (~0.7 GB/chip); no effect on the computation."
     },
     "v6e-16": {
       "accelerator": "v6e-16",
