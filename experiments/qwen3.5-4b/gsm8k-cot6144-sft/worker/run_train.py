@@ -122,7 +122,10 @@ def checked_setup(mt_config, *args, **kwargs):
   trainer, mesh = original_setup(mt_config, *args, **kwargs)
   if trainer.train_steps % MPU:
     raise RuntimeError('Restored mid-update; checkpoints are at update boundaries only')
-  print(f'SFT_SETUP_COMPLETE restored_microbatches={trainer.train_steps} recipe_hash={RECIPE_HASH}', flush=True)
+  # The restored optimizer step is checkpointed progress: the tracked status reports it, so an attempt that restores
+  # the final checkpoint (nothing left to train) completes at 233 instead of looking like a run with no progress.
+  print(f'SFT_SETUP_COMPLETE restored_microbatches={trainer.train_steps} restored optimizer_step={trainer.train_steps // MPU} '
+        f'recipe_hash={RECIPE_HASH}', flush=True)
   return trainer, mesh
 
 

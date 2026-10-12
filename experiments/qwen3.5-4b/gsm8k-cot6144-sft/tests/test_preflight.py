@@ -123,3 +123,12 @@ def test_loop_ends_at_trainer_steps_on_every_host():
   run_train = (HERE / 'worker/run_train.py').read_text()
   body = run_train[run_train.index('def resumed_load'):run_train.index('BaseDataHooks.load_next_train_batch = resumed_load')]
   assert "if ctx.train_steps >= RECIPE['trainer_steps']:" in body and body.index('>= RECIPE') < body.rindex('return original_load')
+
+
+def test_restored_step_reaches_tracked_status():
+  import re
+  pattern = re.compile(r"\boptimizer_step[=: ]+(\d+)\b", re.I)  # tracked_entry.py
+  assert pattern.pattern in (HERE / 'worker/tracked_entry.py').read_text().replace('\\\\', '\\')
+  line = 'SFT_SETUP_COMPLETE restored_microbatches=466 restored optimizer_step=233 recipe_hash=ab'
+  assert pattern.search(line).group(1) == '233'
+  assert "restored optimizer_step={trainer.train_steps // MPU}" in (HERE / 'worker/run_train.py').read_text()
