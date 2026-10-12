@@ -82,3 +82,17 @@ def test_one_npz_per_update_with_completion_tokens_only(tmp_path):
   assert z['top_ids'].shape[1] == 5 and z['row'].max() == 7
   lines = [json.loads(l) for l in (tmp_path / 'token-counts.jsonl').read_text().splitlines()]
   assert [l['update'] for l in lines] == [1, 2] and lines[0]['sequences'] == 8
+
+
+def test_install_makes_no_jax_call(monkeypatch):
+  """MaxText calls jax.distributed.initialize() after the patches are installed; install must not touch the backend."""
+  class Trainer:
+    def jit_train_and_eval_step(self):
+      return None, None
+
+  def forbidden(*_):
+    raise AssertionError('JAX backend touched at install time')
+  for name in ('process_index', 'process_count', 'devices', 'device_count', 'default_backend'):
+    monkeypatch.setattr(jax, name, forbidden)
+  handle = token_stats.install(Trainer, output_dir='/nonexistent', num_tiles=4, microbatches_per_update=2, bucket='b', bucket_prefix='p')
+  handle.drain()

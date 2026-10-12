@@ -277,6 +277,9 @@ def cmd_stop(args):
                                  worker=w, check=False, identity=node))
   if state.get('claim') and not state.get('claim_closed'):
     for attempt in range(25):
+      # A claim whose lease already expired is LOST and Jobman refuses further observations: it is closed.
+      if claim_state(state) == 'LOST':
+        break
       jobman('ABSENT', state, dict(phase='STOPPED', reason=args.reason, observation=attempt + 1))
       if claim_state(state) == 'LOST':
         break

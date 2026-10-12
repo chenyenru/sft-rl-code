@@ -96,8 +96,18 @@ class Uploader:
 def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budget=None, n_active=None,
             bucket=None, bucket_prefix=None, is_writer=None):
   output_dir = Path(output_dir)
-  writer = jax.process_index() == 0 if is_writer is None else is_writer
-  uploader = Uploader(bucket, bucket_prefix) if (writer and bucket) else None
+  # Resolved at the first training step: no JAX call may run at install (import) time, because MaxText calls
+  # jax.distributed.initialize() later and fails if the backend was already initialised.
+  lazy = dict(writer=None, uploader=None)
+  handle = _Handle(lazy)
+
+  def writer():
+    if lazy['writer'] is None:
+      lazy['writer'] = jax.process_index() == 0 if is_writer is None else is_writer
+      if lazy['writer'] and bucket:
+        lazy['uploader'] = Uploader(bucket, bucket_prefix)
+    return lazy['writer']
+
   pending = []
   compiled = {}
   failures = {'count': 0}
@@ -141,8 +151,8 @@ def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budg
     with (output_dir / 'token-counts.jsonl').open('a') as handle:
       handle.write(json.dumps(summary) + '\n')
     print('TOKEN_STATS ' + json.dumps({k: v for k, v in summary.items() if not isinstance(v, list)}), flush=True)
-    if uploader:
-      uploader.put(path)
+    if lazy['uploader']:
+      lazy['uploader'].put(path)
 
   jit_steps = trainer_cls.jit_train_and_eval_step
 
@@ -161,7 +171,7 @@ def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budg
         if budget is not None and n_active:
           budget.add_flops(tokenstats_forward=2.0 * n_active * padded)
           budget.count(tokenstats_microbatches=1)
-        if writer:
+        if writer():
           pending.append(out)
           # The update completes with this microbatch when the trainer's counter reaches a multiple.
           if completes:
@@ -179,7 +189,18 @@ def install(trainer_cls, *, output_dir, num_tiles, microbatches_per_update, budg
     return step_with_stats, eval_step
 
   trainer_cls.jit_train_and_eval_step = jit_with_stats
-  return uploader
+  return handle
+
+
+class _Handle:
+  """Returned by install(): drain() waits for the uploads of the process that writes (a no-op elsewhere)."""
+
+  def __init__(self, lazy):
+    self.lazy = lazy
+
+  def drain(self, timeout=600):
+    if self.lazy['uploader']:
+      self.lazy['uploader'].drain(timeout)
 
 
 class _null:
