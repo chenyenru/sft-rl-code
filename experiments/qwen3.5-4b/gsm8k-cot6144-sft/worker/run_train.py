@@ -79,6 +79,13 @@ def resumed_load(self, ctx):
         raise RuntimeError('Dataset exhausted before the restored data position')
     print(f'SFT_DATA_RESUMED skipped_microbatches={ctx.iter_steps}', flush=True)
     self._sft_resume_done = True
+  # tunix loads the next batch before its max_steps check. With per_device_batch_size < 1 only some hosts read
+  # real data: after the last step they hit StopIteration while the filler hosts load one more batch (device
+  # work the others never issue), and the final checkpoint barrier then aborted the slice
+  # (SLICE_FAILURE_SW_INJECT_ERROR, twice on 2026-10-12). End the loop on every host at the same point instead.
+  if ctx.train_steps >= RECIPE['trainer_steps']:
+    print(f'SFT_DATA_END trainer_steps={ctx.train_steps}', flush=True)
+    return None
   return original_load(self, ctx)
 
 

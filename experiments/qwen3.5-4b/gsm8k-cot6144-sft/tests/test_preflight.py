@@ -117,3 +117,9 @@ def test_europe_site_launcher():
   assert RECIPE['sites']['europe-west4']['candidates'] == ['europe-west4-v6e16-extra-20260915:0']
   assert 'ensure_base_checkpoint' in (HERE / 'supervisor.py').read_text()
   assert 'import site_config' in (HERE / 'worker/run_train.py').read_text()
+
+
+def test_loop_ends_at_trainer_steps_on_every_host():
+  run_train = (HERE / 'worker/run_train.py').read_text()
+  body = run_train[run_train.index('def resumed_load'):run_train.index('BaseDataHooks.load_next_train_batch = resumed_load')]
+  assert "if ctx.train_steps >= RECIPE['trainer_steps']:" in body and body.index('>= RECIPE') < body.rindex('return original_load')
