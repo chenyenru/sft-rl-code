@@ -26,10 +26,12 @@ EXPERIMENT_ID = 'qwen35-4b-base-gsm8k-cot6144-sft-20261012'
 # User 2026-10-12: run on v6e-64. us-east5-b only (the base checkpoint, data and bucket are in us-east5). The queue
 # us-east5-b-v6e64-one-20261012 was requested the same day; the machine slot is the other unreserved east5 v6e-64.
 CANDIDATES = ['us-east5-b-v6e64-one-20261012:0', 'us-east5-v6e-64-machine:0']
+# User 2026-10-12: fall back to the paused Qwen3.5 DeepScaleR run's us-east5-b v6e-32 slots (its board assignment,
+# read at each selection) only while that run's Jobman lifecycle is PAUSED. Its reservation is left in place.
+FALLBACK_OWNER = 'qwen35-4b-base-deepscaler-grpo-20261009'
 RESOURCE_ID = CANDIDATES[0]
 RECIPE = json.loads((HERE / 'recipe.json').read_text())
-rl.HOSTS = RECIPE['topology']['processes']
-rl.ACCELERATORS = (RECIPE['topology']['accelerator'],)
+rl.ACCELERATORS = tuple(RECIPE['layouts'])
 rl.EXPERIMENT_ID = EXPERIMENT_ID
 RUN = rl.BASE + '/sft-run'
 DATA = rl.BASE + '/data/gsm8k-distilled/train.jsonl'
@@ -53,7 +55,31 @@ def save_state(args, state):
 
 
 def identity(resource_id=None):
-  return rl.node(resource_id or RESOURCE_ID)
+  node = rl.node(resource_id or RESOURCE_ID)
+  rl.HOSTS = RECIPE['layouts'][node['accelerator']]['processes']  # 16 hosts on v6e-64, 8 on v6e-32
+  return node
+
+
+def jobman_value(sql, *params):
+  code = ('import sys,json;from jobman.database import Database;db=Database()\n'
+          'with db.transaction() as c:r=c.execute(sys.argv[1],tuple(sys.argv[2:])).fetchone()\n'
+          'print(json.dumps(r[0] if r else None))')
+  return json.loads(subprocess.run([rl.JOBMAN_PY, '-c', code, sql, *params], check=True, capture_output=True, text=True).stdout)
+
+
+def fallback_active():
+  return jobman_value('SELECT lifecycle FROM experiment_states WHERE experiment_id=?', FALLBACK_OWNER) == 'PAUSED'
+
+
+def candidates():
+  """v6e-64 slots first, then the paused DeepScaleR run's v6e-32 slots (board order) while it stays paused."""
+  if not fallback_active():
+    return list(CANDIDATES)
+  code = ('import json,sys;from jobman.database import Database;from jobman.board import default_registry_path,load_registry;'
+          'reg=load_registry(default_registry_path(Database()));'
+          'print(json.dumps(next(e.assigned_resource_ids for e in reg.experiments if e.id==sys.argv[1])))')
+  fallback = json.loads(subprocess.run([rl.JOBMAN_PY, '-c', code, FALLBACK_OWNER], check=True, capture_output=True, text=True).stdout)
+  return list(CANDIDATES) + [r for r in fallback if r not in CANDIDATES]
 
 
 def reserved_for_other(resource_id):
@@ -66,14 +92,15 @@ def reserved_for_other(resource_id):
                             'import staging_reservations;print(json.dumps(staging_reservations.reservations()))'],
                            check=True, capture_output=True, text=True).stdout
   held = json.loads(central).get(row.get('tpu_name'))
-  return [x for x in (owner, held) if x and x != EXPERIMENT_ID]
+  allowed = {EXPERIMENT_ID} | ({FALLBACK_OWNER} if fallback_active() else set())
+  return [x for x in (owner, held) if x and x not in allowed]
 
 
 def cmd_select(args):
   """Bind the first candidate that is READY, healthy, unreserved, unclaimed and has idle chips."""
   global RESOURCE_ID
   claimed = {r['resource_id'] for r in claim_rows()}
-  for rid in CANDIDATES:
+  for rid in candidates():
     try:
       node = identity(rid)
       described = rl.describe(node)
@@ -104,7 +131,7 @@ def cmd_claim(args, node=None, described=None):
   state['shard'] = SHARD
   claim = rl.jobman_claim(state, node, f'Qwen3.5-4B GSM8K CoT SFT on {node["tpu_name"]} (claimed before staging)')
   state.update(claim=claim, run_id=claim['run_id'], tpu_name=node['tpu_name'], zone=node['zone'], node_id=str(described.get('id')),
-               claimed_at=time.time())
+               accelerator=node['accelerator'], claimed_at=time.time())
   state.pop('claim_closed', None)
   save_state(args, state)
   jobman('RUNNING', state, dict(phase='STAGING', tracking=dict(root=RUN, wandb_project=RECIPE['tracking']['wandb_project'])))
@@ -165,7 +192,10 @@ def maxtext_command(state, worker):
   src = state['src']
   py = f'{rl.RUNTIME}/venv/bin/python'
   out = RECIPE['output']
-  args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + RECIPE['maxtext_args'] + [
+  layout = RECIPE['layouts'][state['accelerator']]
+  placement = [f'ici_fsdp_parallelism={layout["ici_fsdp_parallelism"]}', f'ici_tensor_parallelism={layout["ici_tensor_parallelism"]}',
+               f'per_device_batch_size={layout["per_device_batch_size"]}']
+  args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + RECIPE['maxtext_args'] + placement + [
       f'tokenizer_path={rl.BASE}/model', f'chat_template_path={src}/{WORKER_REL}/chat-template.jinja',
       f'hf_train_files={DATA}', f'load_parameters_path={RECIPE["base_checkpoint"]}',
       f'base_output_directory={out["base_output_directory"]}', f'run_name={out["run_name"]}',
@@ -195,6 +225,7 @@ def cmd_start(args):
   env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
              HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=f'{state["src"]}/{WORKER_REL}', WANDB_MODE='offline',
              WANDB_SILENT='true', WANDB_DIR=RUN, SFT_DATA=DATA, SFT_RUN_DIR=RUN, SFT_RUN_ID=claim['run_id'],
+             SFT_ACCELERATOR=state['accelerator'],
              MAXTEXT_ROOT=f'{state["src"]}/third_party/maxtext')
   tag = claim['run_id'][:8]
 

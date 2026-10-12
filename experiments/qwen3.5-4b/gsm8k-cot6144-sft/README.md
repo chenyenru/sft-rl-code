@@ -5,7 +5,7 @@ Requested 2026-10-12: SFT of Qwen3.5-4B-Base with the recipe of the Gemma 4 26B-
 compute-budget metrics and the token distribution saved, for the cross-family budget comparison
 (`/home/rebecca/gsm8k-budget-metrics-20261012/BUDGET.md`). Placement (user): a us-east5-b **v6e-64**.
 The candidates are the spot queue `us-east5-b-v6e64-one-20261012`, then the `us-east5-v6e-64-machine` slot.
-It does not wait for the GRPO run in `../gsm8k-grpo`. The supervisor claims the slice before staging, because the spot queue releases idle capacity after 30 minutes.
+If neither is available, it falls back to the paused Qwen3.5 DeepScaleR run's us-east5-b **v6e-32** slots (user, 2026-10-12). This applies only while that run's Jobman lifecycle is PAUSED, and its reservations stay in place. The v6e-32 layout is fsdp8 x tensor4 with the same 16-row microbatches. A checkpoint from one layout resumes on the other. It does not wait for the GRPO run in `../gsm8k-grpo`. The supervisor claims the slice before staging, because the spot queue releases idle capacity after 30 minutes.
 
 - Jobman experiment `qwen35-4b-base-gsm8k-cot6144-sft-20261012`; supervisor `qwen35-gsm8k-sft-supervisor.service`;
   run dir `/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-20261012`; W&B `yec01764/qwen35-gsm8k-cot6144-sft`.

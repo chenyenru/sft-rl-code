@@ -1,6 +1,7 @@
 """Controller-side supervisor for the Qwen3.5-4B GSM8K CoT SFT (user unit qwen35-gsm8k-sft-supervisor.service).
 
-User 2026-10-12: run on a us-east5-b v6e-64. Each tick: pick a READY, healthy, unreserved, unclaimed candidate with
+User 2026-10-12: run on a us-east5-b v6e-64, falling back to the paused DeepScaleR run's us-east5-b v6e-32 slots.
+Each tick: pick a READY, healthy, unreserved, unclaimed candidate with
 idle chips and claim it at once (the spot queue releases idle capacity after 30 minutes); under the claim, stage
 (bundle + data) when the instance changed, set up, start; then observe the tracked host status files, heartbeat
 Jobman with the measured optimizer step, sync W&B, and recover failed, stale or preempted attempts (MaxText resumes
@@ -104,8 +105,8 @@ def tick(args, sv):
       return status
     node, described = launch.cmd_select(args)
     if node is None:
-      status.update(phase='WAITING_FOR_CAPACITY', candidates=launch.CANDIDATES,
-                    reason='no candidate v6e-64 is READY, healthy, unreserved, unclaimed and idle')
+      status.update(phase='WAITING_FOR_CAPACITY', candidates=launch.candidates(),
+                    reason='no candidate (v6e-64, then the paused DeepScaleR v6e-32 slots) is READY, healthy, unreserved, unclaimed and idle')
       return status
     state = launch.cmd_claim(args, node, described)
     status.update(tpu_name=node['tpu_name'], node_id=state['node_id'])

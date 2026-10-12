@@ -27,6 +27,7 @@ assert hashlib.sha256(DATA.read_bytes()).hexdigest() == RECIPE['train_jsonl_sha2
 TEMPLATE = ROOT / 'chat-template.jinja'
 assert TEMPLATE.is_file()  # MaxText silently falls back to the tokenizer's template when the path is missing
 MPU = RECIPE['microbatches_per_update']
+LAYOUT = RECIPE['layouts'][os.environ['SFT_ACCELERATOR']]  # set by the launcher from the claimed slice
 UPDATES = RECIPE['optimizer_updates']
 
 from absl import app  # noqa: E402
@@ -84,8 +85,8 @@ BaseDataHooks.load_next_train_batch = resumed_load
 EXPECTED = dict(enable_data_shuffling=True, data_shuffle_seed=42, num_epoch=1, gradient_accumulation_steps=1,
                 gradient_clipping_threshold=0.0, max_target_length=RECIPE['max_length'], enable_dropout=False,
                 dropout_rate=0.0, steps=RECIPE['trainer_steps'], learning_rate_schedule_steps=UPDATES, packing=False,
-                sft_train_on_completion_only=True, per_device_batch_size=RECIPE['topology']['per_device_batch_size'],
-                ici_fsdp_parallelism=RECIPE['topology']['ici_fsdp_parallelism'], ici_tensor_parallelism=RECIPE['topology']['ici_tensor_parallelism'], num_vocab_tiling=16, learning_rate=RECIPE['learning_rate'],
+                sft_train_on_completion_only=True, per_device_batch_size=LAYOUT['per_device_batch_size'],
+                ici_fsdp_parallelism=LAYOUT['ici_fsdp_parallelism'], ici_tensor_parallelism=LAYOUT['ici_tensor_parallelism'], num_vocab_tiling=16, learning_rate=RECIPE['learning_rate'],
                 warmup_steps_fraction=0.05, learning_rate_final_fraction=0.1, adam_b1=0.9, adam_b2=0.95, adam_eps=1e-8,
                 adam_weight_decay=0.1)
 original_setup = train_sft.setup_trainer_state
@@ -100,8 +101,8 @@ def checked_setup(mt_config, *args, **kwargs):
     assert 'bfloat16' in str(getattr(mt_config, key)), (key, getattr(mt_config, key))
   assert str(getattr(mt_config, 'lr_schedule_type', 'cosine')).lower().endswith('cosine')
   assert getattr(mt_config, 'max_seq_token_per_tpu', None) is None
-  assert jax.default_backend() == 'tpu' and jax.device_count() == RECIPE['topology']['devices']
-  assert jax.process_count() == RECIPE['topology']['processes']
+  assert jax.default_backend() == 'tpu' and jax.device_count() == LAYOUT['devices']
+  assert jax.process_count() == LAYOUT['processes']
   assert int(mt_config.per_device_batch_size * jax.device_count()) == RECIPE['microbatch_rows']
   values = mt_config.model_dump() if hasattr(mt_config, 'model_dump') else dict(mt_config.get_keys())
   (RUN / f'resolved-config-worker-{WORKER}.json').write_text(json.dumps(values, default=str, indent=1) + '\n')
@@ -139,8 +140,8 @@ BaseTrainingHooks.on_train_step_end = progress
 # Compute budget (gsm8k-budget-metrics-20261012), installed after every other patch: one record per optimizer
 # update (two microbatches), tokens from MaxText's segmentation masks, FLOPs 6N per token with N = 4.21e9.
 _budget = budget_metrics.StepBudget(
-    run_id=os.environ.get('SFT_RUN_ID', 'unknown'), arm='sft', accelerator=RECIPE['topology']['accelerator'],
-    chips=RECIPE['topology']['devices'], n_active=RECIPE['budget']['n_active'], output_dir=RUN, total_steps=UPDATES,
+    run_id=os.environ.get('SFT_RUN_ID', 'unknown'), arm='sft', accelerator=LAYOUT['accelerator'],
+    chips=LAYOUT['devices'], n_active=RECIPE['budget']['n_active'], output_dir=RUN, total_steps=UPDATES,
     state_path=RUN / f'budget-cumulative-worker-{WORKER}.json')
 _budget.cumulative['run_id'] = os.environ.get('SFT_RUN_ID', 'unknown')
 _budget.start_attempt()

@@ -48,26 +48,15 @@
   "weight_dtype": "bfloat16",
   "mu_dtype": "bfloat16"
  },
- "topology": {
-  "accelerator": "v6e-64",
-  "devices": 64,
-  "processes": 16,
-  "ici_fsdp_parallelism": 16,
-  "ici_tensor_parallelism": 4,
-  "per_device_batch_size": 0.25,
-  "note": "User 2026-10-12: run on v6e-64 (us-east5-b spot queue us-east5-b-v6e64-one-20261012). 16 rows/microbatch over fsdp16 = 1 row per shard, tensor 4 as the Qwen3.5 trainer layout (248k vocabulary)."
- },
  "cross_family_differences": [
   "model: Qwen3.5-4B-Base (dense, 4.21e9 params) instead of gemma-4-26B-A4B (MoE, 3.82e9 active)",
   "chat markup: Qwen <|im_start|>/<|im_end|> turns instead of Gemma <bos><|turn>/<turn|>; identical question/answer text",
-  "placement: v6e-64 fsdp16 x tensor4 with 16-row microbatches (Gemma: v6e-16 fsdp16, 16-row microbatches; same chip type); which 16 of a step's 32 rows share a microbatch follows the 16-host data split instead of the 4-host one"
+  "placement: v6e-64 fsdp16 x tensor4 (or the v6e-32 fallback, fsdp8 x tensor4), 16-row microbatches in both (Gemma: v6e-16 fsdp16, 16-row microbatches; same chip type); which 16 of a step's 32 rows share a microbatch follows the host data split"
  ],
  "maxtext_args": [
   "model_name=qwen3.5-4b",
   "use_multimodal=false",
   "scan_layers=false",
-  "ici_fsdp_parallelism=16",
-  "ici_tensor_parallelism=4",
   "dtype=bfloat16",
   "weight_dtype=bfloat16",
   "mu_dtype=bfloat16",
@@ -76,7 +65,6 @@
   "num_vocab_tiling=16",
   "enable_dropout=false",
   "dropout_rate=0.0",
-  "per_device_batch_size=0.25",
   "gradient_accumulation_steps=1",
   "steps=466",
   "learning_rate_schedule_steps=233",
@@ -118,5 +106,25 @@
   "bucket": "rebecca_east5",
   "base_output_directory": "gs://rebecca_east5/qwen35-gsm8k-cot6144-sft",
   "run_name": "qwen35-4b-gsm8k-cot6144-sft-r1"
+ },
+ "layouts": {
+  "v6e-64": {
+   "accelerator": "v6e-64",
+   "devices": 64,
+   "processes": 16,
+   "ici_fsdp_parallelism": 16,
+   "ici_tensor_parallelism": 4,
+   "per_device_batch_size": 0.25,
+   "note": "first choice (user 2026-10-12); 16 rows/microbatch over fsdp16 = 1 row per shard"
+  },
+  "v6e-32": {
+   "accelerator": "v6e-32",
+   "devices": 32,
+   "processes": 8,
+   "ici_fsdp_parallelism": 8,
+   "ici_tensor_parallelism": 4,
+   "per_device_batch_size": 0.5,
+   "note": "fallback (user 2026-10-12): the paused Qwen3.5 DeepScaleR run's us-east5-b slots while it stays paused; 2 rows per fsdp shard of 6,144 tokens (that trainer fitted one 10,240-token row per shard)"
+  }
  }
 }
