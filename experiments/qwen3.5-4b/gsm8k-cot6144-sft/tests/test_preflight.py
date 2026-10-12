@@ -74,7 +74,7 @@ def test_output_is_regional_and_never_hugging_face():
 
 
 def test_layouts():
-  assert list(RECIPE['layouts']) == ['v6e-64', 'v6e-32']  # v6e-64 first; v6e-32 fallback
+  assert list(RECIPE['layouts']) == ['v6e-64', 'v6e-32', 'v6e-16']  # us-east5: v6e-64, v6e-32 fallback; europe-west4 site: v6e-16
   for name, t in RECIPE['layouts'].items():
     assert t['accelerator'] == name and t['devices'] == t['processes'] * 4
     assert t['ici_fsdp_parallelism'] * t['ici_tensor_parallelism'] == t['devices']
@@ -88,3 +88,31 @@ def test_launcher_candidates_and_token_distribution():
   assert "FALLBACK_OWNER = 'qwen35-4b-base-deepscaler-grpo-20261009'" in text and "== 'PAUSED'" in text
   run_train = (HERE / 'worker/run_train.py').read_text()
   assert run_train.index('token_stats.install(') < run_train.index('maxtext_sft_budget.install(')
+
+
+def test_sites_override_placement_only():
+  import sys
+  sys.path.insert(0, str(HERE / 'worker'))
+  import site_config
+  base = site_config.load(HERE / 'recipe.json', '')
+  assert 'site' not in base and base['output']['bucket'] == 'rebecca_east5'
+  for name, overrides in RECIPE['sites'].items():
+    assert set(overrides) <= site_config.SITE_KEYS
+    site = site_config.load(HERE / 'recipe.json', name)
+    region = overrides['region']
+    bucket = site['output']['bucket']
+    assert site['base_checkpoint'].startswith(f'gs://{bucket}/') and site['output']['base_output_directory'].startswith(f'gs://{bucket}/')
+    assert bucket.replace('_', '-').endswith(region.replace('us-', '')) or region.replace('-', '_') in bucket
+    assert site['output']['run_name'] != base['output']['run_name'] and site['experiment'] != 'qwen35-4b-base-gsm8k-cot6144-sft-20261012'
+    assert site['base_checkpoint'].endswith('/base-maxtext-1001bb4d/0/items')  # same HF revision as us-east5
+    for key in set(base) - site_config.SITE_KEYS - {'output', 'tracking', 'sites'}:
+      assert site[key] == base[key], key
+    assert site['tracking']['wandb_project'] == base['tracking']['wandb_project']
+
+
+def test_europe_site_launcher():
+  text = (HERE / 'launch.py').read_text()
+  assert "SFT_SITE=SITE or ''" in text and 'def ensure_base_checkpoint' in text
+  assert RECIPE['sites']['europe-west4']['candidates'] == ['europe-west4-v6e16-extra-20260915:0']
+  assert 'ensure_base_checkpoint' in (HERE / 'supervisor.py').read_text()
+  assert 'import site_config' in (HERE / 'worker/run_train.py').read_text()

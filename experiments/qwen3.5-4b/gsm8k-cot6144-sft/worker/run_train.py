@@ -18,7 +18,9 @@ from pathlib import Path
 import optax
 
 ROOT = Path(__file__).resolve().parent
-RECIPE = json.loads((ROOT.parent / 'recipe.json').read_text())
+sys.path.insert(0, str(ROOT))
+import site_config  # noqa: E402
+RECIPE = site_config.load(ROOT.parent / 'recipe.json')  # env SFT_SITE selects the placement site
 RECIPE_HASH = hashlib.sha256((ROOT.parent / 'recipe.json').read_bytes()).hexdigest()
 DATA = Path(os.environ['SFT_DATA'])
 RUN = Path(os.environ['SFT_RUN_DIR'])

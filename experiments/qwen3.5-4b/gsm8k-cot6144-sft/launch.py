@@ -11,8 +11,10 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import shlex
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -22,6 +24,10 @@ _spec = importlib.util.spec_from_file_location('qwen35_gsm8k_grpo_launch', HERE.
 rl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rl)
 
+sys.path.insert(0, str(HERE / 'worker'))
+import site_config  # noqa: E402  pylint: disable=wrong-import-position
+
+SITE = os.environ.get('SFT_SITE') or None
 EXPERIMENT_ID = 'qwen35-4b-base-gsm8k-cot6144-sft-20261012'
 # User 2026-10-12: run on v6e-64. us-east5-b only (the base checkpoint, data and bucket are in us-east5). The queue
 # us-east5-b-v6e64-one-20261012 was requested the same day; the machine slot is the other unreserved east5 v6e-64.
@@ -29,8 +35,13 @@ CANDIDATES = ['us-east5-b-v6e64-one-20261012:0', 'us-east5-v6e-64-machine:0']
 # User 2026-10-12: fall back to the paused Qwen3.5 DeepScaleR run's us-east5-b v6e-32 slots (its board assignment,
 # read at each selection) only while that run's Jobman lifecycle is PAUSED. Its reservation is left in place.
 FALLBACK_OWNER = 'qwen35-4b-base-deepscaler-grpo-20261009'
+RECIPE = site_config.load(HERE / 'recipe.json', SITE or '')
+RUN_DIR = '/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-20261012'
+if SITE:
+  # User 2026-10-12: separate run per site (env SFT_SITE), e.g. europe-west4 on the v6e-16 taken from the paused Gemma
+  # base-start run. Only its own candidates; no DeepScaleR fallback.
+  EXPERIMENT_ID, CANDIDATES, FALLBACK_OWNER, RUN_DIR = RECIPE['experiment'], list(RECIPE['candidates']), None, RECIPE['run_dir']
 RESOURCE_ID = CANDIDATES[0]
-RECIPE = json.loads((HERE / 'recipe.json').read_text())
 rl.ACCELERATORS = tuple(RECIPE['layouts'])
 rl.EXPERIMENT_ID = EXPERIMENT_ID
 RUN = rl.BASE + '/sft-run'
@@ -68,7 +79,7 @@ def jobman_value(sql, *params):
 
 
 def fallback_active():
-  return jobman_value('SELECT lifecycle FROM experiment_states WHERE experiment_id=?', FALLBACK_OWNER) == 'PAUSED'
+  return FALLBACK_OWNER is not None and jobman_value('SELECT lifecycle FROM experiment_states WHERE experiment_id=?', FALLBACK_OWNER) == 'PAUSED'
 
 
 def candidates():
@@ -129,7 +140,7 @@ def cmd_claim(args, node=None, described=None):
     raise SystemExit('Another active claim holds the slice.')
   rl.RESOURCE_ID = RESOURCE_ID
   state['shard'] = SHARD
-  claim = rl.jobman_claim(state, node, f'Qwen3.5-4B GSM8K CoT SFT on {node["tpu_name"]} (claimed before staging)')
+  claim = rl.jobman_claim(state, node, f'Qwen3.5-4B GSM8K CoT SFT{" (" + SITE + ")" if SITE else ""} on {node["tpu_name"]} (claimed before staging)')
   state.update(claim=claim, run_id=claim['run_id'], tpu_name=node['tpu_name'], zone=node['zone'], node_id=str(described.get('id')),
                accelerator=node['accelerator'], claimed_at=time.time())
   state.pop('claim_closed', None)
@@ -166,6 +177,45 @@ def cmd_setup(args):
 def setup_status(state, node=None):
   rl.RESOURCE_ID = RESOURCE_ID
   return rl.setup_status(state, node)
+
+
+def object_exists(uri):
+  return subprocess.run(['gcloud', 'storage', 'objects', 'describe', uri, '--format=value(name)'], capture_output=True).returncode == 0
+
+
+def bucket_region(bucket):
+  return subprocess.run(['gcloud', 'storage', 'buckets', 'describe', f'gs://{bucket}', '--format=value(location)'],
+                        check=True, capture_output=True, text=True).stdout.strip().lower()
+
+
+def ensure_base_checkpoint(state, node):
+  """None once the region-local base checkpoint exists; otherwise start (once) its conversion on worker 0 and say so.
+
+  A site whose region has no Qwen3.5-4B MaxText checkpoint converts it there from the pinned HF revision that runtime
+  setup downloaded, with the converter and arguments that produced the us-east5 one (../gsm8k-grpo/launch.py
+  cmd_convert). Nothing is copied across regions. Non-blocking: the supervisor polls it under the held claim."""
+  items = RECIPE['base_checkpoint']
+  if object_exists(items + '/_METADATA'):
+    return None
+  bucket = items.removeprefix('gs://').split('/', 1)[0]
+  if bucket_region(bucket) != node['zone'].rsplit('-', 1)[0]:
+    raise SystemExit(f'{items} is not in the slice region {node["zone"]}')  # never convert into another region
+  root = items.removesuffix('/0/items')
+  unit = f'qwen35g-sft-convert-{state["bundle_key"][:8]}'
+  log = f'{RUN}/convert-base.log'
+  probe = rl.ssh(f'systemctl is-active {unit}; tail -2 {log} 2>/dev/null', worker=0, check=False, identity=node).stdout
+  if probe.startswith(('active', 'activating')):
+    return 'CONVERTING_BASE_CHECKPOINT ' + probe.strip().splitlines()[-1][:160]
+  py = f'{rl.RUNTIME}/venv/bin/python'
+  command = [py, '-m', 'maxtext.checkpoint_conversion.to_maxtext', 'src/maxtext/configs/base.yml',
+             'model_name=qwen3.5-4b', 'scan_layers=false', f'base_output_directory={root}',
+             'hardware=cpu', 'skip_jax_distributed_system=true', f'--hf_model_path={rl.BASE}/model',
+             '--lazy_load_tensors=true', '--save_dtype=bfloat16']
+  env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='cpu', TOKENIZERS_PARALLELISM='false',
+             HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+  rl.ssh(f'mkdir -p {RUN}; ' + rl.systemd_run(unit, command, env, log, f'{state["src"]}/third_party/maxtext'), worker=0, identity=node)
+  state.setdefault('base_conversions', []).append(dict(at=time.time(), unit=unit, node_id=state.get('node_id'), previous=probe.strip()[-300:]))
+  return 'BASE_CONVERSION_STARTED ' + unit
 
 
 def claim_rows():
@@ -225,7 +275,7 @@ def cmd_start(args):
   env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
              HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=f'{state["src"]}/{WORKER_REL}', WANDB_MODE='offline',
              WANDB_SILENT='true', WANDB_DIR=RUN, SFT_DATA=DATA, SFT_RUN_DIR=RUN, SFT_RUN_ID=claim['run_id'],
-             SFT_ACCELERATOR=state['accelerator'],
+             SFT_ACCELERATOR=state['accelerator'], SFT_SITE=SITE or '',
              MAXTEXT_ROOT=f'{state["src"]}/third_party/maxtext')
   tag = claim['run_id'][:8]
 
@@ -354,7 +404,7 @@ def cmd_sync_wandb(args):
 
 def main():
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  parser.add_argument('--run-dir', default='/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-20261012')
+  parser.add_argument('--run-dir', default=RUN_DIR)
   parser.add_argument('--tmp', default='/tmp')
   sub = parser.add_subparsers(dest='cmd', required=True)
   for name in ('select', 'claim', 'stage', 'setup', 'start', 'status', 'collect', 'sync-wandb'):

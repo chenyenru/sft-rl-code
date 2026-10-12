@@ -81,6 +81,11 @@ def prepare_and_start(args, state, node, node_id, status, sv):
   if any(not s.startswith('READY') for s in setup):
     status.update(phase='SETTING_UP', setup=[x[:60] for x in setup])
     return status
+  converting = launch.ensure_base_checkpoint(state, node)
+  if converting:
+    launch.save_state(args, state)
+    status.update(phase='CONVERTING_BASE_CHECKPOINT', reason=converting, base_checkpoint=launch.RECIPE['base_checkpoint'])
+    return status
   launch.cmd_start(args)
   state = launch.load_state(args)
   status.update(phase='STARTED', run_id=state.get('run_id'), failures=sv.get('failures', 0))
@@ -90,7 +95,7 @@ def prepare_and_start(args, state, node, node_id, status, sv):
 def tick(args, sv):
   state = launch.load_state(args)
   now = time.time()
-  status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid()), at=now, experiment=launch.EXPERIMENT_ID)
+  status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid()), at=now, experiment=launch.EXPERIMENT_ID, site=launch.SITE)
   if state.get('completed'):
     status.update(phase='COMPLETED', final_checkpoint=state.get('final_checkpoint'), outputs=state.get('outputs'))
     return status
@@ -106,7 +111,7 @@ def tick(args, sv):
     node, described = launch.cmd_select(args)
     if node is None:
       status.update(phase='WAITING_FOR_CAPACITY', candidates=launch.candidates(),
-                    reason='no candidate (v6e-64, then the paused DeepScaleR v6e-32 slots) is READY, healthy, unreserved, unclaimed and idle')
+                    reason=f'no candidate ({", ".join(launch.candidates())}) is READY, healthy, unreserved, unclaimed and idle')
       return status
     state = launch.cmd_claim(args, node, described)
     status.update(tpu_name=node['tpu_name'], node_id=state['node_id'])
@@ -165,7 +170,7 @@ def tick(args, sv):
       state.update(completed=now, final_checkpoint=uri, outputs=receipt)
       state.pop('running', None)
       launch.save_state(args, state)
-      lifecycle('COMPLETED', f'233 updates; final checkpoint {uri}; outputs {receipt["bucket"]}; token distribution '
+      lifecycle('COMPLETED', f'{launch.SITE or "us-east5"}: 233 updates; final checkpoint {uri}; outputs {receipt["bucket"]}; token distribution '
                              f'{receipt["token_distribution_files"]}/{receipt["expected_updates"]} files at {receipt["token_distribution_prefix"]}')
       status.update(phase='COMPLETED', final_checkpoint=uri, outputs=receipt)
       return status
@@ -182,7 +187,7 @@ def tick(args, sv):
 
 def main():
   parser = argparse.ArgumentParser()
-  parser.add_argument('--run-dir', default='/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-20261012')
+  parser.add_argument('--run-dir', default=launch.RUN_DIR)
   parser.add_argument('--tmp', default='/tmp')
   args = parser.parse_args()
   Path(args.run_dir).mkdir(parents=True, exist_ok=True)

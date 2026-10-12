@@ -1,130 +1,160 @@
 {
- "schema_version": 1,
- "experiment": "qwen35-4b-base-gsm8k-cot6144-sft-20261012",
- "source_recipe": {
-  "experiment": "gemma4-26b-a4b-gsm8k-synthetic-cot6144-sft-20260916",
-  "launch": "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/europe-v6e16-production/production.sh + run_train.py (MaxText cc79eb8, tunix c4ec573d)",
-  "wandb": "https://wandb.ai/yec01764/gemma4-gsm8k-distilled-sft/runs/gemma4-cot6144-europe-v6e16-production-20260918-r1"
- },
- "model": "Qwen/Qwen3.5-4B-Base",
- "model_revision": "1001bb4d826a52d1f399e183466143f4da7b741b",
- "base_checkpoint": "gs://rebecca_east5/afterpretraining/qwen3.5-4b/base-maxtext-1001bb4d/0/items",
- "dataset": "camel-ai/gsm8k_distilled",
- "dataset_revision": "8bcb2469f88500aa997f70624aad7db76c2a1021",
- "train_jsonl": "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/train.jsonl",
- "train_jsonl_sha256": "51cefb46cf9f3ceee0fa23ad7e5cfd9ba0dd0a23b9b6fefd1e97607c94a02ef9",
- "training_rows": 7456,
- "batch_padding_duplicates": 1,
- "qwen_rendered_tokens": {
-  "max": 5409,
-  "mean": 1330.7,
-  "over_max_length": 0,
-  "prompt_total": 504284,
-  "completion_total": 9417198
- },
- "max_length": 6144,
- "epochs": 1,
- "data_shuffle_seed": 42,
- "shuffle_buffer_rows": 7456,
- "packing": false,
- "assistant_only_loss": true,
- "global_batch_size": 32,
- "optimizer_updates": 233,
- "microbatch_rows": 16,
- "microbatches_per_update": 2,
- "trainer_steps": 466,
- "gradient_accumulation_implementation": "optax.MultiSteps(chain(clip_by_global_norm(1.0), adamw), every_k_schedule=2, use_grad_mean=True), as the Gemma run; the trainer counts microbatches (MaxText gradient_accumulation_steps=1), so checkpoints are at microbatches 160/320/466 = updates 80/160/233",
- "learning_rate": 1e-05,
- "lr_schedule": "MaxText create_learning_rate_schedule: cosine, warmup 0.05, final fraction 0.1, over 233 updates (schedule evaluated on the inner AdamW count)",
- "adam": {
-  "b1": 0.9,
-  "b2": 0.95,
-  "eps": 1e-08,
-  "weight_decay": 0.1
- },
- "gradient_clipping_threshold": 1.0,
- "precision": {
-  "dtype": "bfloat16",
-  "weight_dtype": "bfloat16",
-  "mu_dtype": "bfloat16"
- },
- "cross_family_differences": [
-  "model: Qwen3.5-4B-Base (dense, 4.21e9 params) instead of gemma-4-26B-A4B (MoE, 3.82e9 active)",
-  "chat markup: Qwen <|im_start|>/<|im_end|> turns instead of Gemma <bos><|turn>/<turn|>; identical question/answer text",
-  "placement: v6e-64 fsdp16 x tensor4 (or the v6e-32 fallback, fsdp8 x tensor4), 16-row microbatches in both (Gemma: v6e-16 fsdp16, 16-row microbatches; same chip type); which 16 of a step's 32 rows share a microbatch follows the host data split"
- ],
- "maxtext_args": [
-  "model_name=qwen3.5-4b",
-  "use_multimodal=false",
-  "scan_layers=false",
-  "dtype=bfloat16",
-  "weight_dtype=bfloat16",
-  "mu_dtype=bfloat16",
-  "attention=flash",
-  "remat_policy=full",
-  "num_vocab_tiling=16",
-  "enable_dropout=false",
-  "dropout_rate=0.0",
-  "gradient_accumulation_steps=1",
-  "steps=466",
-  "learning_rate_schedule_steps=233",
-  "learning_rate=1e-5",
-  "lr_schedule_type=cosine",
-  "learning_rate_final_fraction=0.1",
-  "warmup_steps_fraction=0.05",
-  "opt_type=adamw",
-  "adam_b1=0.9",
-  "adam_b2=0.95",
-  "adam_eps=1e-8",
-  "adam_weight_decay=0.1",
-  "max_target_length=6144",
-  "gradient_clipping_threshold=0.0",
-  "hf_path=json",
-  "train_split=train",
-  "train_data_columns=[question,answer]",
-  "sft_train_on_completion_only=true",
-  "packing=false",
-  "num_epoch=1",
-  "enable_data_shuffling=true",
-  "data_shuffle_seed=42",
-  "eval_interval=-1",
-  "checkpoint_period=160",
-  "save_checkpoint_on_completion=true",
-  "async_checkpointing=false",
-  "grain_worker_count=0",
-  "convert_checkpoint_if_possible=false"
- ],
- "budget": {
-  "n_active": 4205751296
- },
- "tracking": {
-  "wandb_entity": "yec01764",
-  "wandb_project": "qwen35-gsm8k-cot6144-sft",
-  "wandb_run_name": "qwen35-4b-gsm8k-cot6144-sft-r1"
- },
- "output": {
-  "bucket": "rebecca_east5",
-  "base_output_directory": "gs://rebecca_east5/qwen35-gsm8k-cot6144-sft",
-  "run_name": "qwen35-4b-gsm8k-cot6144-sft-r1"
- },
- "layouts": {
-  "v6e-64": {
-   "accelerator": "v6e-64",
-   "devices": 64,
-   "processes": 16,
-   "ici_fsdp_parallelism": 16,
-   "ici_tensor_parallelism": 4,
-   "per_device_batch_size": 0.25,
-   "note": "first choice (user 2026-10-12); 16 rows/microbatch over fsdp16 = 1 row per shard"
+  "schema_version": 1,
+  "experiment": "qwen35-4b-base-gsm8k-cot6144-sft-20261012",
+  "source_recipe": {
+    "experiment": "gemma4-26b-a4b-gsm8k-synthetic-cot6144-sft-20260916",
+    "launch": "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/europe-v6e16-production/production.sh + run_train.py (MaxText cc79eb8, tunix c4ec573d)",
+    "wandb": "https://wandb.ai/yec01764/gemma4-gsm8k-distilled-sft/runs/gemma4-cot6144-europe-v6e16-production-20260918-r1"
   },
-  "v6e-32": {
-   "accelerator": "v6e-32",
-   "devices": 32,
-   "processes": 8,
-   "ici_fsdp_parallelism": 8,
-   "ici_tensor_parallelism": 4,
-   "per_device_batch_size": 0.5,
-   "note": "fallback (user 2026-10-12): the paused Qwen3.5 DeepScaleR run's us-east5-b slots while it stays paused; 2 rows per fsdp shard of 6,144 tokens (that trainer fitted one 10,240-token row per shard)"
+  "model": "Qwen/Qwen3.5-4B-Base",
+  "model_revision": "1001bb4d826a52d1f399e183466143f4da7b741b",
+  "base_checkpoint": "gs://rebecca_east5/afterpretraining/qwen3.5-4b/base-maxtext-1001bb4d/0/items",
+  "dataset": "camel-ai/gsm8k_distilled",
+  "dataset_revision": "8bcb2469f88500aa997f70624aad7db76c2a1021",
+  "train_jsonl": "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/train.jsonl",
+  "train_jsonl_sha256": "51cefb46cf9f3ceee0fa23ad7e5cfd9ba0dd0a23b9b6fefd1e97607c94a02ef9",
+  "training_rows": 7456,
+  "batch_padding_duplicates": 1,
+  "qwen_rendered_tokens": {
+    "max": 5409,
+    "mean": 1330.7,
+    "over_max_length": 0,
+    "prompt_total": 504284,
+    "completion_total": 9417198
+  },
+  "max_length": 6144,
+  "epochs": 1,
+  "data_shuffle_seed": 42,
+  "shuffle_buffer_rows": 7456,
+  "packing": false,
+  "assistant_only_loss": true,
+  "global_batch_size": 32,
+  "optimizer_updates": 233,
+  "microbatch_rows": 16,
+  "microbatches_per_update": 2,
+  "trainer_steps": 466,
+  "gradient_accumulation_implementation": "optax.MultiSteps(chain(clip_by_global_norm(1.0), adamw), every_k_schedule=2, use_grad_mean=True), as the Gemma run; the trainer counts microbatches (MaxText gradient_accumulation_steps=1), so checkpoints are at microbatches 160/320/466 = updates 80/160/233",
+  "learning_rate": 1e-05,
+  "lr_schedule": "MaxText create_learning_rate_schedule: cosine, warmup 0.05, final fraction 0.1, over 233 updates (schedule evaluated on the inner AdamW count)",
+  "adam": {
+    "b1": 0.9,
+    "b2": 0.95,
+    "eps": 1e-08,
+    "weight_decay": 0.1
+  },
+  "gradient_clipping_threshold": 1.0,
+  "precision": {
+    "dtype": "bfloat16",
+    "weight_dtype": "bfloat16",
+    "mu_dtype": "bfloat16"
+  },
+  "cross_family_differences": [
+    "model: Qwen3.5-4B-Base (dense, 4.21e9 params) instead of gemma-4-26B-A4B (MoE, 3.82e9 active)",
+    "chat markup: Qwen <|im_start|>/<|im_end|> turns instead of Gemma <bos><|turn>/<turn|>; identical question/answer text",
+    "placement: v6e-64 fsdp16 x tensor4 (or the v6e-32 fallback, fsdp8 x tensor4), 16-row microbatches in both (Gemma: v6e-16 fsdp16, 16-row microbatches; same chip type); which 16 of a step's 32 rows share a microbatch follows the host data split"
+  ],
+  "maxtext_args": [
+    "model_name=qwen3.5-4b",
+    "use_multimodal=false",
+    "scan_layers=false",
+    "dtype=bfloat16",
+    "weight_dtype=bfloat16",
+    "mu_dtype=bfloat16",
+    "attention=flash",
+    "remat_policy=full",
+    "num_vocab_tiling=16",
+    "enable_dropout=false",
+    "dropout_rate=0.0",
+    "gradient_accumulation_steps=1",
+    "steps=466",
+    "learning_rate_schedule_steps=233",
+    "learning_rate=1e-5",
+    "lr_schedule_type=cosine",
+    "learning_rate_final_fraction=0.1",
+    "warmup_steps_fraction=0.05",
+    "opt_type=adamw",
+    "adam_b1=0.9",
+    "adam_b2=0.95",
+    "adam_eps=1e-8",
+    "adam_weight_decay=0.1",
+    "max_target_length=6144",
+    "gradient_clipping_threshold=0.0",
+    "hf_path=json",
+    "train_split=train",
+    "train_data_columns=[question,answer]",
+    "sft_train_on_completion_only=true",
+    "packing=false",
+    "num_epoch=1",
+    "enable_data_shuffling=true",
+    "data_shuffle_seed=42",
+    "eval_interval=-1",
+    "checkpoint_period=160",
+    "save_checkpoint_on_completion=true",
+    "async_checkpointing=false",
+    "grain_worker_count=0",
+    "convert_checkpoint_if_possible=false"
+  ],
+  "budget": {
+    "n_active": 4205751296
+  },
+  "tracking": {
+    "wandb_entity": "yec01764",
+    "wandb_project": "qwen35-gsm8k-cot6144-sft",
+    "wandb_run_name": "qwen35-4b-gsm8k-cot6144-sft-r1"
+  },
+  "output": {
+    "bucket": "rebecca_east5",
+    "base_output_directory": "gs://rebecca_east5/qwen35-gsm8k-cot6144-sft",
+    "run_name": "qwen35-4b-gsm8k-cot6144-sft-r1"
+  },
+  "layouts": {
+    "v6e-64": {
+      "accelerator": "v6e-64",
+      "devices": 64,
+      "processes": 16,
+      "ici_fsdp_parallelism": 16,
+      "ici_tensor_parallelism": 4,
+      "per_device_batch_size": 0.25,
+      "note": "first choice (user 2026-10-12); 16 rows/microbatch over fsdp16 = 1 row per shard"
+    },
+    "v6e-32": {
+      "accelerator": "v6e-32",
+      "devices": 32,
+      "processes": 8,
+      "ici_fsdp_parallelism": 8,
+      "ici_tensor_parallelism": 4,
+      "per_device_batch_size": 0.5,
+      "note": "fallback (user 2026-10-12): the paused Qwen3.5 DeepScaleR run's us-east5-b slots while it stays paused; 2 rows per fsdp shard of 6,144 tokens (that trainer fitted one 10,240-token row per shard)"
+    },
+    "v6e-16": {
+      "accelerator": "v6e-16",
+      "devices": 16,
+      "processes": 4,
+      "ici_fsdp_parallelism": 16,
+      "ici_tensor_parallelism": 1,
+      "per_device_batch_size": 1.0,
+      "note": "europe-west4 site (user 2026-10-12): the Gemma cot6144 run's own v6e-16 layout (fsdp16, 1 row of 6,144 per chip); same 16-row microbatches"
+    }
+  },
+  "sites": {
+    "europe-west4": {
+      "region": "europe-west4",
+      "experiment": "qwen35-4b-base-gsm8k-cot6144-sft-euw4-20261012",
+      "title": "Qwen3.5-4B-Base \u00b7 GSM8K synthetic-CoT SFT 6144 \u00b7 Gemma 4 cot6144 recipe mirror \u00b7 budget-instrumented \u00b7 europe-west4 v6e-16 (separate run)",
+      "candidates": [
+        "europe-west4-v6e16-extra-20260915:0"
+      ],
+      "run_dir": "/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-euw4-20261012",
+      "base_checkpoint": "gs://rebecca_europe_west4/afterpretraining/qwen3.5-4b/base-maxtext-1001bb4d/0/items",
+      "output": {
+        "bucket": "rebecca_europe_west4",
+        "base_output_directory": "gs://rebecca_europe_west4/qwen35-gsm8k-cot6144-sft",
+        "run_name": "qwen35-4b-gsm8k-cot6144-sft-euw4-r1"
+      },
+      "tracking": {
+        "wandb_run_name": "qwen35-4b-gsm8k-cot6144-sft-euw4-r1"
+      },
+      "note": "User 2026-10-12: a separate training run in europe-west4 on the v6e-16 slot taken from the paused Gemma base-start run. Base checkpoint converted inside europe-west4 from Qwen/Qwen3.5-4B-Base@1001bb4d with the same converter as us-east5 (never copied across regions)."
+    }
   }
- }
 }
