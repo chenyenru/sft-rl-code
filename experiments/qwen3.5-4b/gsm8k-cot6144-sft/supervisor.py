@@ -68,7 +68,9 @@ def collect_failure(args, state, node, reason):
 def prepare_and_start(args, state, node, node_id, status, sv):
   """Under a held claim: stage (bundle + data) when the instance changed, set up the runtime, start."""
   launch.jobman('RUNNING', state, dict(phase='STAGING', observed_at=time.time(), node_id=node_id))
-  if state.get('staged_node_id') != node_id or state.get('data_staged_node_id') != node_id:
+  # Restage when the instance changed or the committed code moved on (a fix must reach a slice it was claimed on).
+  if (state.get('staged_node_id') != node_id or state.get('data_staged_node_id') != node_id
+      or state.get('bundle_key') != rl.bundle_key()[0]):
     launch.cmd_stage(args)
     state = launch.load_state(args)
     state.update(staged_node_id=node_id, data_staged_node_id=node_id)

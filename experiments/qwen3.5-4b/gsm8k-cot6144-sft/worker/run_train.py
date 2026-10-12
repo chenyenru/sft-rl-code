@@ -100,7 +100,7 @@ def checked_setup(mt_config, *args, **kwargs):
     if not (math.isclose(actual, expected) if isinstance(expected, float) else actual == expected):
       raise ValueError(f'{key}={actual!r}, recipe {expected!r}')
   for key in ('dtype', 'weight_dtype', 'mu_dtype'):
-    assert 'bfloat16' in str(getattr(mt_config, key)), (key, getattr(mt_config, key))
+    assert 'bfloat16' in str(getattr(mt_config, key)).lower(), (key, getattr(mt_config, key))  # str(DType.BFLOAT16) is upper case
   assert str(getattr(mt_config, 'lr_schedule_type', 'cosine')).lower().endswith('cosine')
   assert getattr(mt_config, 'max_seq_token_per_tpu', None) is None
   assert jax.default_backend() == 'tpu' and jax.device_count() == LAYOUT['devices']
