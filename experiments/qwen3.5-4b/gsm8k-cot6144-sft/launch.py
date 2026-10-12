@@ -8,16 +8,18 @@ Jobman claim and one tracked MaxText train_sft process per host (tracked_entry.p
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import shlex
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / 'gsm8k-grpo'))
-import launch as rl  # pylint: disable=wrong-import-position
+# The GRPO launcher is also named launch.py: load it under its own module name.
+_spec = importlib.util.spec_from_file_location('qwen35_gsm8k_grpo_launch', HERE.parent / 'gsm8k-grpo' / 'launch.py')
+rl = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rl)
 
 EXPERIMENT_ID = 'qwen35-4b-base-gsm8k-cot6144-sft-20261012'
 RL_EXPERIMENT_ID = 'qwen35-4b-base-gsm8k-grpo-20261012'
