@@ -1,0 +1,84 @@
+"""token_stats.py on CPU with a tiny NNX model exposing MaxText's vocab-tiling interface."""
+import json
+import sys
+import types
+from pathlib import Path
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from flax import nnx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'worker'))
+import token_stats  # noqa: E402
+
+V, E = 11, 6
+
+
+class Decoder(nnx.Module):
+  def __init__(self, rngs):
+    self.embed = nnx.Embed(V, E, rngs=rngs)
+    self.head = nnx.Linear(E, V, rngs=rngs)
+
+  def __call__(self, tokens):
+    hidden = jnp.tanh(self.embed(tokens))
+    self.sow(nnx.Intermediate, 'hidden_states', hidden)
+    return hidden
+
+
+class Model(nnx.Module):
+  def __init__(self):
+    self.decoder = Decoder(nnx.Rngs(0))
+
+  def __call__(self, decoder_input_tokens, decoder_positions, decoder_segment_ids, enable_dropout, **_):
+    self.decoder(decoder_input_tokens)
+    return None  # vocab tiling in train mode: no logits
+
+  def logits_from_hidden_states_for_vocab_tiling(self, hidden, deterministic, model_mode):
+    return self.decoder.head(hidden)
+
+
+def batch(seed=0, rows=4, length=8):
+  rng = np.random.default_rng(seed)
+  ids = rng.integers(0, V, (rows, length)).astype(np.int32)
+  seg = (np.arange(length)[None] < np.array([8, 6, 7, 5])[:, None]).astype(np.int32)
+  tseg = seg * (np.arange(length)[None] >= np.array([2, 1, 3, 2])[:, None])
+  return dict(inputs=jnp.asarray(ids), inputs_position=jnp.broadcast_to(jnp.arange(length), (rows, length)),
+              inputs_segmentation=jnp.asarray(seg), targets=jnp.asarray(np.roll(ids, -1, axis=1)), targets_segmentation=jnp.asarray(tseg))
+
+
+def test_tiled_stats_equal_full_softmax():
+  model, b = Model(), batch()
+  graphdef, state = nnx.split(model)
+  out = token_stats.make_stats_fn(4)(graphdef, state, *(b[k] for k in ('inputs', 'inputs_position', 'inputs_segmentation', 'targets', 'targets_segmentation')))
+  logp = jax.nn.log_softmax(model.decoder.head(jnp.tanh(model.decoder.embed(b['inputs']))), axis=-1)
+  np.testing.assert_allclose(out['target_logp'], jnp.take_along_axis(logp, b['targets'][..., None], -1)[..., 0], rtol=1e-5, atol=1e-6)
+  np.testing.assert_allclose(out['entropy'], -(jnp.exp(logp) * logp).sum(-1), rtol=1e-5, atol=1e-6)
+  np.testing.assert_array_equal(out['top_ids'][..., 0], logp.argmax(-1))
+  assert out['completion_tokens'].tolist() == [6, 5, 4, 3] and out['prompt_tokens'].tolist() == [2, 1, 3, 2]
+
+
+def test_one_npz_per_update_with_completion_tokens_only(tmp_path):
+  class Trainer:
+    def __init__(self):
+      self.model, self._train_steps = Model(), 0
+
+    def jit_train_and_eval_step(self):
+      def train_step(example, is_update_step=None):
+        return 'loss'
+      return train_step, None
+
+  token_stats.install(Trainer, output_dir=tmp_path, num_tiles=4, microbatches_per_update=2, is_writer=True)
+  trainer = Trainer()
+  step, _ = trainer.jit_train_and_eval_step()
+  for m in range(4):
+    assert step(batch(m)) == 'loss'
+    trainer._train_steps += 1
+  files = sorted((tmp_path / 'token-distribution').glob('*.npz'))
+  assert [f.name for f in files] == ['update-00001.npz', 'update-00002.npz']
+  z = np.load(files[0])
+  assert z['completion_tokens'].tolist() == [6, 5, 4, 3] * 2 and len(z['target_logp']) == 36 == z['top_ids'].shape[0]
+  assert z['top_ids'].shape[1] == 5 and z['row'].max() == 7
+  lines = [json.loads(l) for l in (tmp_path / 'token-counts.jsonl').read_text().splitlines()]
+  assert [l['update'] for l in lines] == [1, 2] and lines[0]['sequences'] == 8

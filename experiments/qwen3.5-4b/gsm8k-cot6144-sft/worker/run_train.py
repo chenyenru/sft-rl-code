@@ -36,6 +36,7 @@ from maxtext.trainers.post_train.hooks import BaseDataHooks, BaseTrainingHooks  
 from maxtext.trainers.post_train.sft import train_sft  # noqa: E402
 import budget_metrics  # noqa: E402
 import maxtext_sft_budget  # noqa: E402
+import token_stats  # noqa: E402
 
 original_get_optimizer = train_sft.optimizers.get_optimizer
 
@@ -83,8 +84,8 @@ BaseDataHooks.load_next_train_batch = resumed_load
 EXPECTED = dict(enable_data_shuffling=True, data_shuffle_seed=42, num_epoch=1, gradient_accumulation_steps=1,
                 gradient_clipping_threshold=0.0, max_target_length=RECIPE['max_length'], enable_dropout=False,
                 dropout_rate=0.0, steps=RECIPE['trainer_steps'], learning_rate_schedule_steps=UPDATES, packing=False,
-                sft_train_on_completion_only=True, per_device_batch_size=0.5, ici_fsdp_parallelism=8,
-                ici_tensor_parallelism=4, num_vocab_tiling=16, learning_rate=RECIPE['learning_rate'],
+                sft_train_on_completion_only=True, per_device_batch_size=RECIPE['topology']['per_device_batch_size'],
+                ici_fsdp_parallelism=RECIPE['topology']['ici_fsdp_parallelism'], ici_tensor_parallelism=RECIPE['topology']['ici_tensor_parallelism'], num_vocab_tiling=16, learning_rate=RECIPE['learning_rate'],
                 warmup_steps_fraction=0.05, learning_rate_final_fraction=0.1, adam_b1=0.9, adam_b2=0.95, adam_eps=1e-8,
                 adam_weight_decay=0.1)
 original_setup = train_sft.setup_trainer_state
@@ -143,7 +144,26 @@ _budget = budget_metrics.StepBudget(
     state_path=RUN / f'budget-cumulative-worker-{WORKER}.json')
 _budget.cumulative['run_id'] = os.environ.get('SFT_RUN_ID', 'unknown')
 _budget.start_attempt()
+# Token distribution per update (user 2026-10-12): installed before the budget wrapper so its extra forward pass
+# is timed as the budget 'scoring' phase inside the step.
+_uploader = token_stats.install(
+    train_sft.MaxTextPeftTrainer, output_dir=RUN, num_tiles=16, microbatches_per_update=MPU, budget=_budget,
+    n_active=RECIPE['budget']['n_active'], bucket=RECIPE['output']['bucket'],
+    bucket_prefix=RECIPE['output']['base_output_directory'].removeprefix(f"gs://{RECIPE['output']['bucket']}/") + '/'
+                  + RECIPE['output']['run_name'] + '/token-distribution')
 maxtext_sft_budget.install(train_sft.MaxTextPeftTrainer, _budget, microbatches_per_update=MPU)
+original_train_model = train_sft.train_model
+
+
+def train_and_drain(mt_config, trainer, mesh):
+  result = original_train_model(mt_config, trainer, mesh)
+  if _uploader:
+    _uploader.drain()
+    print('TOKEN_STATS_UPLOADS_DRAINED', flush=True)
+  return result
+
+
+train_sft.train_model = train_and_drain
 
 if __name__ == '__main__':
   app.run(train_sft.main)

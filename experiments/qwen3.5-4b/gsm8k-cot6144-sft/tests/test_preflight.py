@@ -32,7 +32,7 @@ def test_hyperparameters_equal_the_gemma_production_run():
       continue
     assert key in ARGS, f'{key} missing from the Qwen recipe'
     assert ARGS[key] == value, (key, ARGS[key], value)
-  assert float(ARGS['per_device_batch_size']) * 32 * RECIPE['microbatches_per_update'] == \
+  assert float(ARGS['per_device_batch_size']) * RECIPE['topology']['devices'] * RECIPE['microbatches_per_update'] == \
          float(g['per_device_batch_size']) * 16 * int(g['gradient_accumulation_steps']) == RECIPE['global_batch_size']
   assert int(ARGS['steps']) == RECIPE['trainer_steps'] == RECIPE['optimizer_updates'] * RECIPE['microbatches_per_update']
   assert ARGS['learning_rate_schedule_steps'] == g['learning_rate_schedule_steps'] == str(RECIPE['optimizer_updates'])
@@ -67,6 +67,23 @@ def test_sources_compile():
 def test_output_is_regional_and_never_hugging_face():
   out = RECIPE['output']
   assert out['base_output_directory'].startswith('gs://rebecca_east5/') and RECIPE['base_checkpoint'].startswith('gs://rebecca_east5/')
-  for f in [HERE / 'launch.py', HERE / 'supervisor.py', HERE / 'worker/run_train.py']:
+  for f in [HERE / 'launch.py', HERE / 'supervisor.py', HERE / 'worker/run_train.py', HERE / 'worker/token_stats.py']:
     text = f.read_text()
     assert 'huggingface_hub' not in text and 'HfApi' not in text, f
+
+
+def test_v6e64_layout():
+  t = RECIPE['topology']
+  assert t['accelerator'] == 'v6e-64' and t['devices'] == 64 and t['processes'] == 16
+  assert t['ici_fsdp_parallelism'] * t['ici_tensor_parallelism'] == t['devices']
+  assert t['per_device_batch_size'] * t['devices'] == RECIPE['microbatch_rows'] == 16
+  assert ARGS['ici_fsdp_parallelism'] == str(t['ici_fsdp_parallelism']) and ARGS['per_device_batch_size'] == str(t['per_device_batch_size'])
+  rows_per_shard = RECIPE['microbatch_rows'] / t['ici_fsdp_parallelism']
+  assert rows_per_shard == 1  # one 6144-token row per fsdp shard, as the v6e-32 Qwen3.5 trainer fitted 10,240-token rows
+
+
+def test_launcher_targets_east5_v6e64_and_token_distribution():
+  text = (HERE / 'launch.py').read_text()
+  assert "CANDIDATES = ['us-east5-b-v6e64-one-20261012:0', 'us-east5-v6e-64-machine:0']" in text
+  run_train = (HERE / 'worker/run_train.py').read_text()
+  assert run_train.index('token_stats.install(') < run_train.index('maxtext_sft_budget.install(')

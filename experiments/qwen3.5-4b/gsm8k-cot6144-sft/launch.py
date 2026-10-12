@@ -1,10 +1,11 @@
-"""Stage and run the Qwen3.5-4B GSM8K synthetic-CoT SFT (Gemma cot6144 recipe mirror) on the us-east5-a v5p-64.
+"""Stage and run the Qwen3.5-4B GSM8K synthetic-CoT SFT (Gemma cot6144 recipe mirror) on a us-east5-b v6e-64.
 
 Reuses the GSM8K GRPO launcher (../gsm8k-grpo/launch.py) for bundle staging, runtime setup, TPU identity and
-SSH: same repository bundle, same pinned runtime, same slice. Adds the training data copy (hash-checked), the
-Jobman claim and one tracked MaxText train_sft process per host (tracked_entry.py: local log + atomic status).
+SSH (same repository bundle and pinned runtime; 16 hosts here). Adds the training data copy (hash-checked), the
+Jobman claim (taken before staging: the spot queue releases idle capacity after 30 minutes), one tracked MaxText
+train_sft process per host (tracked_entry.py: local log + atomic status), and output collection.
 
-  launch.py stage | setup | start | status | stop --reason R | sync-wandb
+  launch.py claim | stage | setup | start | status | collect | stop --reason R | sync-wandb
 """
 import argparse
 import hashlib
@@ -22,9 +23,14 @@ rl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rl)
 
 EXPERIMENT_ID = 'qwen35-4b-base-gsm8k-cot6144-sft-20261012'
-RL_EXPERIMENT_ID = 'qwen35-4b-base-gsm8k-grpo-20261012'
-RESOURCE_ID = 'east5-v5p64-extra-20260915:0'
+# User 2026-10-12: run on v6e-64. us-east5-b only (the base checkpoint, data and bucket are in us-east5). The queue
+# us-east5-b-v6e64-one-20261012 was requested the same day; the machine slot is the other unreserved east5 v6e-64.
+CANDIDATES = ['us-east5-b-v6e64-one-20261012:0', 'us-east5-v6e-64-machine:0']
+RESOURCE_ID = CANDIDATES[0]
 RECIPE = json.loads((HERE / 'recipe.json').read_text())
+rl.HOSTS = RECIPE['topology']['processes']
+rl.ACCELERATORS = (RECIPE['topology']['accelerator'],)
+rl.EXPERIMENT_ID = EXPERIMENT_ID
 RUN = rl.BASE + '/sft-run'
 DATA = rl.BASE + '/data/gsm8k-distilled/train.jsonl'
 WORKER_REL = 'experiments/qwen3.5-4b/gsm8k-cot6144-sft/worker'
@@ -32,8 +38,11 @@ SHARD = 'production'
 
 
 def load_state(args):
+  global RESOURCE_ID
   p = Path(args.run_dir) / 'launch-state.json'
-  return json.loads(p.read_text()) if p.exists() else {}
+  state = json.loads(p.read_text()) if p.exists() else {}
+  RESOURCE_ID = rl.RESOURCE_ID = state.get('resource_id') or RESOURCE_ID
+  return state
 
 
 def save_state(args, state):
@@ -43,15 +52,63 @@ def save_state(args, state):
   t.replace(p)
 
 
-def identity():
-  return rl.node(RESOURCE_ID)
+def identity(resource_id=None):
+  return rl.node(resource_id or RESOURCE_ID)
 
 
-def rl_lifecycle():
-  code = ('import sys;from jobman.database import Database;db=Database()\n'
-          'with db.transaction() as c:r=c.execute("SELECT lifecycle FROM experiment_states WHERE experiment_id=?",(sys.argv[1],)).fetchone()\n'
-          'print(r[0] if r else "")')
-  return subprocess.run([rl.JOBMAN_PY, '-c', code, RL_EXPERIMENT_ID], check=True, capture_output=True, text=True).stdout.strip()
+def reserved_for_other(resource_id):
+  """Board reservation or central capacity reservation naming another experiment (fail closed)."""
+  import urllib.request  # pylint: disable=import-outside-toplevel
+  with urllib.request.urlopen('http://127.0.0.1:8787/api/snapshot', timeout=25) as r:
+    row = next(x for x in json.load(r)['resources'] if x['resource_id'] == resource_id)
+  owner = (row.get('reservation') or {}).get('experiment_id')
+  central = subprocess.run([rl.JOBMAN_PY, '-c', 'import sys,json;sys.path.insert(0,"/home/rebecca/controller/central-recovery-20260920");'
+                            'import staging_reservations;print(json.dumps(staging_reservations.reservations()))'],
+                           check=True, capture_output=True, text=True).stdout
+  held = json.loads(central).get(row.get('tpu_name'))
+  return [x for x in (owner, held) if x and x != EXPERIMENT_ID]
+
+
+def cmd_select(args):
+  """Bind the first candidate that is READY, healthy, unreserved, unclaimed and has idle chips."""
+  global RESOURCE_ID
+  claimed = {r['resource_id'] for r in claim_rows()}
+  for rid in CANDIDATES:
+    try:
+      node = identity(rid)
+      described = rl.describe(node)
+      if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY') or rid in claimed:
+        continue
+      if reserved_for_other(rid) or rl.devices_idle(node) != ['IDLE'] * rl.HOSTS:
+        continue
+    except (SystemExit, subprocess.CalledProcessError, RuntimeError, subprocess.TimeoutExpired, StopIteration):
+      continue
+    state = load_state(args)
+    if state.get('resource_id') != rid:
+      state.update(resource_id=rid, staged_node_id=None, data_staged_node_id=None, setup_unit=None)
+    save_state(args, state)
+    RESOURCE_ID = rl.RESOURCE_ID = rid
+    return node, described
+  return None, None
+
+
+def cmd_claim(args, node=None, described=None):
+  state = load_state(args)
+  if state.get('claim') and not state.get('claim_closed'):
+    return state
+  node = node or identity()
+  described = described or rl.describe(node)
+  if any(r['resource_id'] == RESOURCE_ID for r in claim_rows()):
+    raise SystemExit('Another active claim holds the slice.')
+  rl.RESOURCE_ID = RESOURCE_ID
+  state['shard'] = SHARD
+  claim = rl.jobman_claim(state, node, f'Qwen3.5-4B GSM8K CoT SFT on {node["tpu_name"]} (claimed before staging)')
+  state.update(claim=claim, run_id=claim['run_id'], tpu_name=node['tpu_name'], zone=node['zone'], node_id=str(described.get('id')),
+               claimed_at=time.time())
+  state.pop('claim_closed', None)
+  save_state(args, state)
+  jobman('RUNNING', state, dict(phase='STAGING', tracking=dict(root=RUN, wandb_project=RECIPE['tracking']['wandb_project'])))
+  return state
 
 
 def cmd_stage(args):
@@ -123,8 +180,8 @@ def cmd_start(args):
   state = load_state(args)
   if state.get('running'):
     raise SystemExit('Already started; use status/stop.')
-  if rl_lifecycle() != 'COMPLETED':
-    raise SystemExit(f'{RL_EXPERIMENT_ID} has not completed; the SFT runs after it on this slice (user 2026-10-12).')
+  if not state.get('claim') or state.get('claim_closed'):
+    raise SystemExit('Claim the slice first (launch.py claim).')
   node = identity()
   if any(not s.startswith('READY') for s in setup_status(state, node)):
     raise SystemExit('Runtime setup is not READY on every host.')
@@ -132,15 +189,9 @@ def cmd_start(args):
   idle = rl.devices_idle(node)
   if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY') or idle != ['IDLE'] * rl.HOSTS:
     raise SystemExit(f'Slice not launchable: {described.get("state")} {described.get("health")} {idle}')
-  if any(r['resource_id'] == RESOURCE_ID for r in claim_rows()):
-    raise SystemExit('Another active claim holds the slice.')
-  rl.RESOURCE_ID = RESOURCE_ID
-  rl.EXPERIMENT_ID = EXPERIMENT_ID  # jobman_claim reads these module globals
-  state['shard'] = SHARD
-  claim = rl.jobman_claim(state, node, f'Qwen3.5-4B GSM8K CoT SFT on {node["tpu_name"]}; bundle {state["src"]}')
-  state.update(claim=claim, run_id=claim['run_id'], tpu_name=node['tpu_name'], zone=node['zone'], node_id=str(described.get('id')))
-  state.pop('claim_closed', None)
-  save_state(args, state)
+  if str(described.get('id')) != state.get('node_id'):
+    raise SystemExit('The claimed TPU instance was replaced; close the claim and claim again.')
+  claim = state['claim']
   env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
              HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=f'{state["src"]}/{WORKER_REL}', WANDB_MODE='offline',
              WANDB_SILENT='true', WANDB_DIR=RUN, SFT_DATA=DATA, SFT_RUN_DIR=RUN, SFT_RUN_ID=claim['run_id'],
@@ -208,6 +259,47 @@ def cmd_stop(args):
   print('stopped')
 
 
+OUTPUT_FILES = ('sft-worker.log', 'sft-worker-status.json', 'sft-unit.log', 'budget-metrics.jsonl', 'budget-cumulative-worker-*.json',
+                'token-counts.jsonl', 'resolved-config-worker-*.json', 'progress-worker-*.json')
+
+
+def cmd_collect(args):
+  """Copy every host's logs, status, budget records and token counts to the controller and the regional bucket.
+
+  The per-update token-distribution .npz files are uploaded by JAX process 0 during training; this records how
+  many are in the bucket (one listing of that prefix)."""
+  state = load_state(args)
+  node = identity()
+  dest = Path(args.run_dir) / 'outputs' / state['run_id']
+  for w in range(rl.HOSTS):
+    tar = dest / f'worker-{w:02d}.tar'
+    tar.parent.mkdir(parents=True, exist_ok=True)
+    with tar.open('wb') as f:
+      subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', node['tpu_name'], f'--project={rl.PROJECT}', f'--zone={node["zone"]}',
+                      f'--worker={w}', f'--ssh-key-file={rl.SSH_KEY}', '--quiet',
+                      '--command=cd ' + RUN + ' && tar -cf - --ignore-failed-read $(ls -d ' + ' '.join(OUTPUT_FILES) + ' 2>/dev/null)'],
+                     stdout=f, timeout=900, check=False)
+    out = dest / f'worker-{w:02d}'
+    out.mkdir(exist_ok=True)
+    if tar.stat().st_size:
+      subprocess.run(['tar', '-xf', str(tar), '-C', str(out)], check=True)
+    tar.unlink()
+  o = RECIPE['output']
+  prefix = f'{o["base_output_directory"]}/{o["run_name"]}'
+  location = subprocess.run(['gcloud', 'storage', 'buckets', 'describe', f'gs://{o["bucket"]}', '--format=value(location)'],
+                            check=True, capture_output=True, text=True).stdout.strip().lower()
+  assert location == node['zone'].rsplit('-', 1)[0], (location, node['zone'])  # never copy across regions
+  subprocess.run(['gcloud', 'storage', 'cp', '-r', str(dest), f'{prefix}/run-outputs/'], check=True, capture_output=True, timeout=1800)
+  listing = subprocess.run(['gcloud', 'storage', 'ls', f'{prefix}/token-distribution/'], capture_output=True, text=True)
+  npz = sorted(l for l in listing.stdout.split() if l.endswith('.npz'))
+  receipt = dict(at=time.time(), run_id=state['run_id'], local=str(dest), bucket=f'{prefix}/run-outputs/{dest.name}',
+                 token_distribution_prefix=f'{prefix}/token-distribution/', token_distribution_files=len(npz),
+                 expected_updates=RECIPE['optimizer_updates'])
+  (dest / 'collect-receipt.json').write_text(json.dumps(receipt, indent=1))
+  print(json.dumps(receipt))
+  return receipt
+
+
 def cmd_sync_wandb(args):
   """W&B runs offline on JAX process 0 (any host); copy every host's offline runs and sync them."""
   node = identity()
@@ -231,7 +323,7 @@ def main():
   parser.add_argument('--run-dir', default='/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-20261012')
   parser.add_argument('--tmp', default='/tmp')
   sub = parser.add_subparsers(dest='cmd', required=True)
-  for name in ('stage', 'setup', 'start', 'status', 'sync-wandb'):
+  for name in ('select', 'claim', 'stage', 'setup', 'start', 'status', 'collect', 'sync-wandb'):
     sub.add_parser(name)
   p = sub.add_parser('stop')
   p.add_argument('--reason', required=True)

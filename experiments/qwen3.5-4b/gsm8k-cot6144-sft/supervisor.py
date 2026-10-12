@@ -1,9 +1,10 @@
 """Controller-side supervisor for the Qwen3.5-4B GSM8K CoT SFT (user unit qwen35-gsm8k-sft-supervisor.service).
 
-Order (user 2026-10-12): runs on the us-east5-a v5p-64 after qwen35-4b-base-gsm8k-grpo-20261012 completes.
-Each tick: wait for that run, then for a READY slice with idle chips and no active claim; stage + set up when the
-TPU instance changed; start; then observe the tracked host status files, heartbeat Jobman with the measured
-optimizer step, sync W&B, and recover failed or stale attempts (MaxText resumes from the bucket checkpoints).
+User 2026-10-12: run on a us-east5-b v6e-64. Each tick: pick a READY, healthy, unreserved, unclaimed candidate with
+idle chips and claim it at once (the spot queue releases idle capacity after 30 minutes); under the claim, stage
+(bundle + data) when the instance changed, set up, start; then observe the tracked host status files, heartbeat
+Jobman with the measured optimizer step, sync W&B, and recover failed, stale or preempted attempts (MaxText resumes
+from the bucket checkpoints). On completion: verify the final checkpoint, collect outputs, close the claim.
 Failures without progress are counted per TPU instance and never stop recovery unless JOBMAN_RETRY_LIMIT is set.
 Status: <run-dir>/supervisor-status.json (atomic).
 """
@@ -63,14 +64,9 @@ def collect_failure(args, state, node, reason):
     (dest / f'worker-{w}.log').write_text(p.stdout)
 
 
-def launchable(args, state, node, node_id, status, sv):
-  limit = os.environ.get('JOBMAN_RETRY_LIMIT')
-  if limit and sv.get('failures', 0) >= int(limit):
-    status.update(phase='BLOCKED_RETRY_LIMIT', failures=sv['failures'])
-    return status
-  if any(r['resource_id'] == launch.RESOURCE_ID for r in launch.claim_rows()):
-    status.update(phase='WAITING_FOR_SLICE_RELEASE', reason='an active Jobman claim holds the slice')
-    return status
+def prepare_and_start(args, state, node, node_id, status, sv):
+  """Under a held claim: stage (bundle + data) when the instance changed, set up the runtime, start."""
+  launch.jobman('RUNNING', state, dict(phase='STAGING', observed_at=time.time(), node_id=node_id))
   if state.get('staged_node_id') != node_id or state.get('data_staged_node_id') != node_id:
     launch.cmd_stage(args)
     state = launch.load_state(args)
@@ -82,10 +78,7 @@ def launchable(args, state, node, node_id, status, sv):
     status.update(phase='SETTING_UP')
     return status
   if any(not s.startswith('READY') for s in setup):
-    status.update(phase='SETTING_UP', setup=setup)
-    return status
-  if rl.devices_idle(node) != ['IDLE'] * rl.HOSTS:
-    status.update(phase='WAITING_FOR_IDLE_DEVICES')
+    status.update(phase='SETTING_UP', setup=[x[:60] for x in setup])
     return status
   launch.cmd_start(args)
   state = launch.load_state(args)
@@ -98,33 +91,42 @@ def tick(args, sv):
   now = time.time()
   status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid()), at=now, experiment=launch.EXPERIMENT_ID)
   if state.get('completed'):
-    status.update(phase='COMPLETED', final_checkpoint=state.get('final_checkpoint'))
+    status.update(phase='COMPLETED', final_checkpoint=state.get('final_checkpoint'), outputs=state.get('outputs'))
     return status
   if state.get('paused'):
     status.update(phase='PAUSED', reason=state['paused'])
     return status
-  if not state.get('running') and launch.rl_lifecycle() != 'COMPLETED':
-    status.update(phase='WAITING_FOR_RL_RUN', reason=f'{launch.RL_EXPERIMENT_ID} has not completed (user order: RL first, then this SFT)')
-    return status
+  held = state.get('claim') and not state.get('claim_closed')
+  if not held:
+    limit = os.environ.get('JOBMAN_RETRY_LIMIT')
+    if limit and sv.get('failures', 0) >= int(limit):
+      status.update(phase='BLOCKED_RETRY_LIMIT', failures=sv['failures'])
+      return status
+    node, described = launch.cmd_select(args)
+    if node is None:
+      status.update(phase='WAITING_FOR_CAPACITY', candidates=launch.CANDIDATES,
+                    reason='no candidate v6e-64 is READY, healthy, unreserved, unclaimed and idle')
+      return status
+    state = launch.cmd_claim(args, node, described)
+    status.update(tpu_name=node['tpu_name'], node_id=state['node_id'])
+    return prepare_and_start(args, state, node, state['node_id'], status, sv)
+
   node = launch.identity()
   try:
     described = rl.describe(node)
   except subprocess.CalledProcessError:
     described = {}
   node_id = str(described.get('id'))
-  ready = described.get('state') == 'READY' and described.get('health') in (None, 'HEALTHY')
-  status.update(tpu_name=node['tpu_name'], node_id=node_id, tpu_state=described.get('state'))
+  status.update(tpu_name=node['tpu_name'], node_id=node_id, tpu_state=described.get('state'), resource_id=launch.RESOURCE_ID)
   if sv.get('node_id') != node_id:
     sv.update(node_id=node_id, failures=0)
-  if state.get('running') and (state.get('node_id') != node_id or (not ready and described.get('state') != 'READY')):
-    record_failure(sv, f'slice {state.get("tpu_name")} gone or replaced ({described.get("state")})')
+  if node_id != state.get('node_id') or described.get('state') != 'READY':
+    record_failure(sv, f'claimed slice {state.get("tpu_name")} gone or replaced ({described.get("state")})')
     launch.cmd_stop(argparse.Namespace(**vars(args), reason='slice preempted, deleted or replaced'))
-    state = launch.load_state(args)
+    status.update(phase='PENDING_RECOVERY', reason='claimed slice gone; claim closed, will claim again')
+    return status
   if not state.get('running'):
-    if not ready:
-      status.update(phase='WAITING_FOR_CAPACITY', reason=f'{node["tpu_name"]} is {described.get("state")}')
-      return status
-    return launchable(args, state, node, node_id, status, sv)
+    return prepare_and_start(args, state, node, node_id, status, sv)
 
   hosts = launch.read_status(state, node)
   steps = [int((h or {}).get('optimizer_step') or 0) for h in hosts]
@@ -153,16 +155,18 @@ def tick(args, sv):
   if finished and step >= launch.RECIPE['optimizer_updates']:
     uri = final_checkpoint_exists()
     if uri:
+      receipt = launch.cmd_collect(args)
       try:
         launch.cmd_sync_wandb(args)
       except Exception as e:
         status['wandb_error'] = str(e)[-300:]
-      launch.jobman('SUCCEEDED', state, dict(phase='TRAINING_COMPLETE', optimizer_step=step, checkpoint=uri), output_uri=uri)
-      state.update(completed=now, final_checkpoint=uri)
+      launch.jobman('SUCCEEDED', state, dict(phase='TRAINING_COMPLETE', optimizer_step=step, checkpoint=uri, outputs=receipt), output_uri=uri)
+      state.update(completed=now, final_checkpoint=uri, outputs=receipt)
       state.pop('running', None)
       launch.save_state(args, state)
-      lifecycle('COMPLETED', f'233 updates; final checkpoint {uri}; budget records in {launch.RUN}/budget-metrics.jsonl and W&B budget/*')
-      status.update(phase='COMPLETED', final_checkpoint=uri)
+      lifecycle('COMPLETED', f'233 updates; final checkpoint {uri}; outputs {receipt["bucket"]}; token distribution '
+                             f'{receipt["token_distribution_files"]}/{receipt["expected_updates"]} files at {receipt["token_distribution_prefix"]}')
+      status.update(phase='COMPLETED', final_checkpoint=uri, outputs=receipt)
       return status
   failed = any(h and h.get('state') == 'FAILED' for h in hosts) or (finished and step < launch.RECIPE['optimizer_updates'])
   stale = now - last_log > STALE_SECONDS

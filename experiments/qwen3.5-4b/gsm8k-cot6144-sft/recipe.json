@@ -49,23 +49,24 @@
   "mu_dtype": "bfloat16"
  },
  "topology": {
-  "accelerator": "v5p-64",
-  "devices": 32,
-  "processes": 8,
-  "ici_fsdp_parallelism": 8,
+  "accelerator": "v6e-64",
+  "devices": 64,
+  "processes": 16,
+  "ici_fsdp_parallelism": 16,
   "ici_tensor_parallelism": 4,
-  "per_device_batch_size": 0.5
+  "per_device_batch_size": 0.25,
+  "note": "User 2026-10-12: run on v6e-64 (us-east5-b spot queue us-east5-b-v6e64-one-20261012). 16 rows/microbatch over fsdp16 = 1 row per shard, tensor 4 as the Qwen3.5 trainer layout (248k vocabulary)."
  },
  "cross_family_differences": [
   "model: Qwen3.5-4B-Base (dense, 4.21e9 params) instead of gemma-4-26B-A4B (MoE, 3.82e9 active)",
   "chat markup: Qwen <|im_start|>/<|im_end|> turns instead of Gemma <bos><|turn>/<turn|>; identical question/answer text",
-  "placement: v5p-64 fsdp8 x tensor4 (the Qwen3.5 trainer layout; 248k vocabulary) with 16-row microbatches instead of v6e-16 fsdp16 with 16-row microbatches; which 16 of a step's 32 rows share a microbatch follows the 8-host data split instead of the 4-host one"
+  "placement: v6e-64 fsdp16 x tensor4 with 16-row microbatches (Gemma: v6e-16 fsdp16, 16-row microbatches; same chip type); which 16 of a step's 32 rows share a microbatch follows the 16-host data split instead of the 4-host one"
  ],
  "maxtext_args": [
   "model_name=qwen3.5-4b",
   "use_multimodal=false",
   "scan_layers=false",
-  "ici_fsdp_parallelism=8",
+  "ici_fsdp_parallelism=16",
   "ici_tensor_parallelism=4",
   "dtype=bfloat16",
   "weight_dtype=bfloat16",
@@ -75,7 +76,7 @@
   "num_vocab_tiling=16",
   "enable_dropout=false",
   "dropout_rate=0.0",
-  "per_device_batch_size=0.5",
+  "per_device_batch_size=0.25",
   "gradient_accumulation_steps=1",
   "steps=466",
   "learning_rate_schedule_steps=233",
