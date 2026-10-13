@@ -84,3 +84,14 @@ def test_every_protocol_source_is_committed():
                                check=True).stdout.split())
   missing = [n for n in P['sources'] if f'worker/{n}' not in tracked]
   assert not missing, missing
+
+
+def test_from_pretrained_return_convention():
+  """MaxText from_pretrained returns (model, mesh) without a mesh argument and the model alone with one."""
+  import ast
+  tree = ast.parse((WORKER / 'update.py').read_text())
+  for node in ast.walk(tree):
+    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and getattr(node.value.func, 'attr', '') == 'from_pretrained':
+      has_mesh = any(k.arg == 'mesh' for k in node.value.keywords)
+      unpacks = isinstance(node.targets[0], ast.Tuple)
+      assert unpacks != has_mesh, ast.unparse(node)

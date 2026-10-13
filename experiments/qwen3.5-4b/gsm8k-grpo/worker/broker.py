@@ -131,7 +131,7 @@ def main():
   cached=json.loads(batch_path.read_text()) if batch_path.exists() else None
   # A kept batch is reused only for the same step, data cursor and protocol; otherwise it is set aside.
   if cached and not (cached['step']==step and cached['start_cursor']==state['next_cursor'] and len(cached['batch']['groups'])==GROUPS
-                     and cached['batch']['protocol_hash']==p['protocol_hash']):
+                     and cached['batch']['protocol_hash'] in {p['protocol_hash'],*p['lineage']['predecessor_protocol_hashes']}):
    batch_path.replace(batch_path.with_name('accepted-batch.stale-'+str(int(time.time()))+'.json'));cached=None
   detail={}
   if cached:

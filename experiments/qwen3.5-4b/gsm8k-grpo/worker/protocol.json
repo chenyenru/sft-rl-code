@@ -60,7 +60,11 @@
  },
  "experiment": "qwen35-4b-base-gsm8k-grpo-20261012",
  "lineage": {
-  "predecessor_protocol_hashes": []
+  "predecessor_protocol_hashes": [
+   "281a30ad8442a48ade66aa8866a18d9a074772daa68d2b69c999c1ac84b3a956",
+   "da65942afc9cae2dedc0830965b3045ccdb350b5563184e1d281d1a047894034",
+   "eda59dc892b52ec25781ea9c6b26384aad6f8a66506ed6ac68c9bbb0092c0f7b"
+  ]
  },
  "max_model_len": 4096,
  "max_new_tokens": 3840,
@@ -81,7 +85,7 @@
   "template": "{system_prompt}\n\n{question}",
   "thinking_mode": "base model, no thinking prefix"
  },
- "protocol_hash": "da65942afc9cae2dedc0830965b3045ccdb350b5563184e1d281d1a047894034",
+ "protocol_hash": "258f1c184fa0f23732315a09634e29b9fcd446a3c7e430df254a4d163e68d510",
  "reward": {
   "answers": "MaxText process_data(openai/gsm8k): text after ####, duplicated, JSON-encoded",
   "code": "worker/maxtext_cc79eb8 (byte-identical MaxText cc79eb8 utils_rl.py and math_verify_pool.py)",
@@ -137,7 +141,7 @@
  },
  "sources": {
   "agent.py": "908ca50f2a0d90d03cee9472c53a06a68b6041d44e3b651271fdaf620765898b",
-  "broker.py": "2dcfea3aa04f61c92cae55ef95a96fac20c4b1cf62c097679f39c58fad5bf593",
+  "broker.py": "7c2d31d24d1c55592d9223be1d5de1ccd57f3e986be68f2d2fb11b703fb88f8f",
   "budget_metrics.py": "7c250162f9e2d66688dd0a5a9f80bdaf90708bc4b52b43211770c3fc51fcd581",
   "chat-template.jinja": "e58316015acdd25228498445866cfbb64e3515aa0c61c77ff13ea1d568b4ae66",
   "data/gsm8k-order.json": "82be446749b1c7bbba12eb471d977c7752ca889b48cfde9cae518d9bcf054a2a",
@@ -147,7 +151,7 @@
   "objective.py": "3eead1ed0e9f3a7f06e1e6454015c1d2d28e7aea948b22f17ffcb2e87689d262",
   "rewards.py": "146fbc8fad97bd79f51ced74f3030f503fec0e68521a210a55a140ba546e3183",
   "topology.py": "7cf7332f111d9bc3b3205daad690e66ea4e6837d88cda5f398cf180cda27e235",
-  "update.py": "2dc7118236c47768fafd5f2e45a7fd28f0bf04dc96fab873610eb18304b9e3cd"
+  "update.py": "e6c971aa866335b1969d421d16edb4cf4ebfb1b54956928df2e74d134f1d1f41"
  },
  "tracking": {
   "wandb_entity": "yec01764",

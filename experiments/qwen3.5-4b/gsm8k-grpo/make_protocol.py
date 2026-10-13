@@ -114,7 +114,12 @@ protocol = {
     'tracking': {'wandb_entity': 'yec01764', 'wandb_project': 'qwen35-gsm8k-grpo', 'wandb_run_prefix': 'qwen35-4b-base-gsm8k-grpo'},
     'precision': {'weights': 'bfloat16 compute copy of FP32 masters', 'kv_cache': 'bfloat16',
                   'gdn_rollout_state': 'float32 recurrent state, bfloat16 convolution history (vLLM cache)'},
-    'lineage': {'predecessor_protocol_hashes': []},
+    # Predecessors differ only in worker/update.py (reference-model loading, 2026-10-13) and in broker.py/update.py
+    # accepting this lineage: rollout, data order, rewards, template, objective and hyperparameters are identical, so
+    # a rollout batch or durable checkpoint from them is valid here.
+    'lineage': {'predecessor_protocol_hashes': ['281a30ad8442a48ade66aa8866a18d9a074772daa68d2b69c999c1ac84b3a956',
+                                                'da65942afc9cae2dedc0830965b3045ccdb350b5563184e1d281d1a047894034',
+                                                'eda59dc892b52ec25781ea9c6b26384aad6f8a66506ed6ac68c9bbb0092c0f7b']},
     'sources': {name: hashlib.sha256((WORKER / name).read_bytes()).hexdigest() for name in SOURCES},
 }
 protocol['protocol_hash'] = hashlib.sha256(

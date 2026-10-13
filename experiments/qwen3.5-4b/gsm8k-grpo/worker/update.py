@@ -37,7 +37,7 @@ params=jax.tree.map(lambda a:a.astype(jnp.float32),params)
 # weight onto fsdp_transpose twice (DuplicateSpecError at the first update, 2026-10-13).
 t=time.time();phase('REFERENCE_LOADING',optimizer_step=step)
 ref_cfg=pyconfig.initialize(args_for(state['reference_weights']),config_class=types.RLConfig)
-ref_model,_=model_creation_utils.from_pretrained(ref_cfg,mesh=mesh,wrap_with_tunix_adapter=False)
+ref_model=model_creation_utils.from_pretrained(ref_cfg,mesh=mesh,wrap_with_tunix_adapter=False)  # given a mesh, MaxText returns the model only
 ref_model.eval()
 ref_graph,ref_params,ref_rest=nnx.split(ref_model,nnx.Param,...)
 ref_params=jax.tree.map(lambda a:a.astype(jnp.bfloat16),ref_params)
@@ -92,7 +92,7 @@ with jax.set_mesh(mesh),nn.logical_axis_rules(cfg.logical_axis_rules):
  grad=jax.jit(jax.value_and_grad(objective,has_aux=True))
 
  groups=batch['groups'];assert len(groups)==tr['prompts_per_step'] and all(len(g['completions'])==COMPLETIONS for g in groups)
- assert batch['protocol_hash']==p['protocol_hash']
+ assert batch['protocol_hash'] in {p['protocol_hash'],*p['lineage']['predecessor_protocol_hashes']}  # rollout-identical lineage
  flat=[]
  for g in groups:
   adv=advantages([c['reward'] for c in g['completions']],COMPLETIONS)
