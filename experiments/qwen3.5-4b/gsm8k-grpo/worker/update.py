@@ -32,6 +32,17 @@ graph,params,rest=nnx.split(model,nnx.Param,...)
 # FP32 master weights, moments and gradients; BF16 compute copy (as the Gemma run).
 params=jax.tree.map(lambda a:a.astype(jnp.float32),params)
 
+# Frozen reference policy: the base model (BF16), as tunix's reference role in the Gemma run. Loaded like the
+# policy, outside the set_mesh/logical_axis_rules block below: inside it MaxText's abstract Qwen3.5 model maps a
+# weight onto fsdp_transpose twice (DuplicateSpecError at the first update, 2026-10-13).
+t=time.time();phase('REFERENCE_LOADING',optimizer_step=step)
+ref_cfg=pyconfig.initialize(args_for(state['reference_weights']),config_class=types.RLConfig)
+ref_model,_=model_creation_utils.from_pretrained(ref_cfg,mesh=mesh,wrap_with_tunix_adapter=False)
+ref_model.eval()
+ref_graph,ref_params,ref_rest=nnx.split(ref_model,nnx.Param,...)
+ref_params=jax.tree.map(lambda a:a.astype(jnp.bfloat16),ref_params)
+jax.block_until_ready(ref_params);timing['reference_load_s']=time.time()-t
+
 # MaxText cc79eb8 utils_rl.get_optimizer for RL: warmup_cosine_decay 0 -> lr over int(0.03 * 233) steps,
 # cosine to 0 at 233 (learning_rate_final_fraction is not used by the RL optimizer), wrapped with
 # inject_hyperparams; clip_by_global_norm(1.0) then adamw(b1, b2, weight_decay; eps default 1e-8).
@@ -67,14 +78,6 @@ with jax.set_mesh(mesh),nn.logical_axis_rules(cfg.logical_axis_rules):
  timing['restore_s']=time.time()-t
  phase('OPTIMIZER_RESTORED',optimizer_step=step,source=state['training'])
 
- # Frozen reference policy: the base model (BF16), as tunix's reference role in the Gemma run.
- t=time.time();phase('REFERENCE_LOADING',optimizer_step=step)
- ref_cfg=pyconfig.initialize(args_for(state['reference_weights']),config_class=types.RLConfig)
- ref_model,_=model_creation_utils.from_pretrained(ref_cfg,mesh=mesh,wrap_with_tunix_adapter=False)
- ref_model.eval()
- ref_graph,ref_params,ref_rest=nnx.split(ref_model,nnx.Param,...)
- ref_params=jax.tree.map(lambda a:a.astype(jnp.bfloat16),ref_params)
- jax.block_until_ready(ref_params);timing['reference_load_s']=time.time()-t
 
  temperature=p['sampling']['temperature']
  def logits(g,ps,state,ids,positions,segments):
