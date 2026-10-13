@@ -216,7 +216,9 @@ def recover(args, state, identity, node_id, status, sv):
   if limit and sv.get('failures', 0) >= int(limit):
     status.update(phase='BLOCKED_RETRY_LIMIT', failures=sv['failures'])
     return status
-  if state.get('staged_node') != identity['tpu_name'] or state.get('staged_node_id') != node_id:
+  # Restage when the instance changed or the committed code moved on (a fix must reach a slice it was claimed on).
+  if (state.get('staged_node') != identity['tpu_name'] or state.get('staged_node_id') != node_id
+      or state.get('bundle_key') != launch.bundle_key()[0]):
     launch.cmd_stage(args)
     state = launch.load_state(args)
     state['staged_node_id'] = node_id

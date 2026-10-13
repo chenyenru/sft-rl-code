@@ -74,3 +74,13 @@ def test_checkpoint_policy():
   import checkpoint_policy as c  # pylint: disable=import-outside-toplevel
   assert c.TOTAL_STEPS == 233 and c.bucket_due(4) and c.bucket_due(233) and not c.bucket_due(5)
   assert c.prunable_steps([4, 8, 12, 16, 233]) == [4, 8, 12]
+
+
+def test_every_protocol_source_is_committed():
+  """Hosts receive `git archive HEAD`: an ignored or untracked worker file is missing there (2026-10-13: the
+  repo .gitignore `data/` kept worker/data/gsm8k-order.json out of the bundle and every rollout failed)."""
+  import subprocess
+  tracked = set(subprocess.run(['git', 'ls-files', '--', 'worker'], cwd=HERE, capture_output=True, text=True,
+                               check=True).stdout.split())
+  missing = [n for n in P['sources'] if f'worker/{n}' not in tracked]
+  assert not missing, missing
