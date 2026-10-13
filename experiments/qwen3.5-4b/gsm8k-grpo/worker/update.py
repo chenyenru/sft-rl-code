@@ -81,7 +81,9 @@ with jax.set_mesh(mesh),nn.logical_axis_rules(cfg.logical_axis_rules):
 
  temperature=p['sampling']['temperature']
  def logits(g,ps,state,ids,positions,segments):
-  m=nnx.merge(g,jax.tree.map(lambda x:x.astype(jnp.bfloat16),ps),state)
+  # Fresh leaves for the non-parameter state (as the DeepScaleR update): merging the outer Variables lets the model's
+  # RNG counter be mutated across trace levels (flax TraceContextError at the first reference scoring).
+  m=nnx.merge(g,jax.tree.map(lambda x:x.astype(jnp.bfloat16),ps),jax.tree.map(lambda x:x,state))
   return m(decoder_input_tokens=ids,decoder_positions=positions,decoder_segment_ids=segments)
  input_sharding=NamedSharding(mesh,P(('data','fsdp'),None))
  row_sharding=NamedSharding(mesh,P(('data','fsdp')))
