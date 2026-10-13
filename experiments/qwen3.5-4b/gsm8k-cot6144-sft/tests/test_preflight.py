@@ -132,3 +132,11 @@ def test_restored_step_reaches_tracked_status():
   line = 'SFT_SETUP_COMPLETE restored_microbatches=466 restored optimizer_step=233 recipe_hash=ab'
   assert pattern.search(line).group(1) == '233'
   assert "restored optimizer_step={trainer.train_steps // MPU}" in (HERE / 'worker/run_train.py').read_text()
+
+
+def test_completion_passes_checksum_and_survives_a_lost_claim():
+  sup = (HERE / 'supervisor.py').read_text()
+  assert "output_checksum=state['completion_ready']['checksum']" in sup
+  assert sup.index("state['completion_ready'] = dict(") < sup.index("launch.jobman('SUCCEEDED'")
+  assert "if state.get('completion_ready') and not held:" in sup
+  assert '"output_checksum":q["checksum"]' in (HERE / 'launch.py').read_text()

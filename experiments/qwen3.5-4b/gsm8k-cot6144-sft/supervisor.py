@@ -94,6 +94,19 @@ def prepare_and_start(args, state, node, node_id, status, sv):
   return status
 
 
+def finalize(args, state, status, jobman_run_id):
+  done = state['completion_ready']
+  receipt = done['receipt']
+  state.update(completed=time.time(), final_checkpoint=done['uri'], outputs=receipt, claim_closed=state.get('claim_closed') or time.time())
+  state.pop('running', None)
+  launch.save_state(args, state)
+  lifecycle('COMPLETED', f'{launch.SITE or "us-east5"}: 233 updates; final checkpoint {done["uri"]} ({done["checksum"]}); outputs '
+                         f'{receipt["bucket"]}; token distribution {receipt["token_distribution_files"]}/{receipt["expected_updates"]} '
+                         f'files at {receipt["token_distribution_prefix"]}; Jobman run {jobman_run_id}')
+  status.update(phase='COMPLETED', final_checkpoint=done['uri'], outputs=receipt)
+  return status
+
+
 def tick(args, sv):
   state = launch.load_state(args)
   now = time.time()
@@ -105,6 +118,8 @@ def tick(args, sv):
     status.update(phase='PAUSED', reason=state['paused'])
     return status
   held = state.get('claim') and not state.get('claim_closed')
+  if state.get('completion_ready') and not held:
+    return finalize(args, state, status, launch.finalize_recorded_completion(state)['run_id'])
   if not held:
     limit = os.environ.get('JOBMAN_RETRY_LIMIT')
     if limit and sv.get('failures', 0) >= int(limit):
@@ -168,14 +183,13 @@ def tick(args, sv):
         launch.cmd_sync_wandb(args)
       except Exception as e:
         status['wandb_error'] = str(e)[-300:]
-      launch.jobman('SUCCEEDED', state, dict(phase='TRAINING_COMPLETE', optimizer_step=step, checkpoint=uri, outputs=receipt), output_uri=uri)
-      state.update(completed=now, final_checkpoint=uri, outputs=receipt)
-      state.pop('running', None)
+      # Durable before Jobman: if the claim or slice is lost now, the next tick closes the record without a slice.
+      state['completion_ready'] = dict(uri=uri, checksum=launch.checkpoint_checksum(uri + '/_CHECKPOINT_METADATA'),
+                                       receipt=receipt, run_id=state['run_id'], at=now)
       launch.save_state(args, state)
-      lifecycle('COMPLETED', f'{launch.SITE or "us-east5"}: 233 updates; final checkpoint {uri}; outputs {receipt["bucket"]}; token distribution '
-                             f'{receipt["token_distribution_files"]}/{receipt["expected_updates"]} files at {receipt["token_distribution_prefix"]}')
-      status.update(phase='COMPLETED', final_checkpoint=uri, outputs=receipt)
-      return status
+      launch.jobman('SUCCEEDED', state, dict(phase='TRAINING_COMPLETE', optimizer_step=step, checkpoint=uri, outputs=receipt),
+                    output_uri=uri, output_checksum=state['completion_ready']['checksum'])
+      return finalize(args, state, status, state['run_id'])
   failed = any(h and h.get('state') == 'FAILED' for h in hosts) or (finished and step < launch.RECIPE['optimizer_updates'])
   stale = now - last_log > STALE_SECONDS
   if failed or stale:

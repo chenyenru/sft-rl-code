@@ -225,12 +225,57 @@ def claim_rows():
   return json.loads(subprocess.run([rl.JOBMAN_PY, '-c', code], check=True, capture_output=True, text=True).stdout)
 
 
-def jobman(state_name, state, detail, output_uri=None):
+def jobman(state_name, state, detail, output_uri=None, output_checksum=None):
+  """Observe the held claim. Jobman accepts SUCCEEDED only with a durable output URI and its checksum."""
   code = ('import json,sys;from jobman.database import Database;from jobman.external import ExternalRuns;'
           'q=json.loads(sys.stdin.read());S=ExternalRuns(Database());'
-          'S.observe(q["token"],q["state"],detail=json.dumps(q["detail"]),**({"output_uri":q["uri"]} if q.get("uri") else {}))')
-  subprocess.run([rl.JOBMAN_PY, '-c', code], check=True, capture_output=True, text=True,
-                 input=json.dumps(dict(token=state['claim']['claim_token'], state=state_name, detail=detail, uri=output_uri)))
+          'S.observe(q["token"],q["state"],detail=json.dumps(q["detail"]),'
+          '**({"output_uri":q["uri"],"output_checksum":q["checksum"]} if q.get("uri") else {}))')
+  p = subprocess.run([rl.JOBMAN_PY, '-c', code], capture_output=True, text=True,
+                     input=json.dumps(dict(token=state['claim']['claim_token'], state=state_name, detail=detail, uri=output_uri,
+                                           checksum=output_checksum)))
+  if p.returncode:
+    raise RuntimeError(f'Jobman observe {state_name} failed: {p.stderr[-600:]}')
+
+
+def checkpoint_checksum(metadata_uri):
+  """sha256 of the final checkpoint's _CHECKPOINT_METADATA (one small object read)."""
+  data = subprocess.run(['gcloud', 'storage', 'cat', metadata_uri], check=True, capture_output=True).stdout
+  return 'sha256:' + hashlib.sha256(data).hexdigest()
+
+
+def finalize_recorded_completion(state):
+  """Close the Jobman record from a completion already verified and collected by an earlier attempt whose slice
+  (and claim) were lost before Jobman accepted it. Bookkeeping only: claims the run's slot record, observes
+  SUCCEEDED with the checkpoint URI and checksum at once; nothing runs on a TPU."""
+  done = state['completion_ready']
+  code = r'''
+import json, sys
+from jobman.database import Database
+from jobman.external import ExternalRuns
+q = json.loads(sys.stdin.read())
+DB = Database(); STORE = ExternalRuns(DB)
+active = {'RUNNING', 'UNKNOWN', 'LAUNCHING'}
+for r in STORE.rows():
+    if r['resource_id'] == q['rid'] and r['state'] in active:
+        raise SystemExit('Active claim on the slot: %s %s' % (r['experiment_id'], r['state']))
+DB.register_experiment_shards(q['experiment'], [q['shard']])
+c = STORE.claim(q['experiment'], q['shard'], q['rid'])
+STORE.observe(c['claim_token'], 'SUCCEEDED', detail=json.dumps(q['detail']), output_uri=q['uri'], output_checksum=q['checksum'])
+print(json.dumps(dict(run_id=c['run_id'])))
+'''
+  q = dict(rid=state['resource_id'], experiment=EXPERIMENT_ID, shard=SHARD, uri=done['uri'], checksum=done['checksum'],
+           detail=dict(phase='TRAINING_COMPLETE', optimizer_step=RECIPE['optimizer_updates'], checkpoint=done['uri'],
+                       outputs=done['receipt'], verified_by_run_id=done['run_id'],
+                       note='completion verified and collected by run ' + done['run_id'] + '; its slice was lost before Jobman accepted it'))
+  p = subprocess.run([rl.JOBMAN_PY, '-c', code], input=json.dumps(q), capture_output=True, text=True)
+  if p.returncode:
+    raise RuntimeError('Jobman completion failed: ' + p.stderr[-1500:])
+  return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+
+
 
 
 def claim_state(state):
