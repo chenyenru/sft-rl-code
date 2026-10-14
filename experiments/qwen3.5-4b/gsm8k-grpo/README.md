@@ -46,5 +46,7 @@ checkpoint = host snapshot + bucket save; other = remainder), prompt/completion 
 As the DeepScaleR port: `launch.py stage | setup | start | status | stop | sync-wandb` from the controller; the
 supervisor stages, sets up, starts and recovers automatically from the latest durable checkpoint. Host code under
 `/home/rebecca/qwen35-gsm8k-grpo/src/<bundle>`, run state under `/home/rebecca/qwen35-gsm8k-grpo/run`. Durable
-full state (~57 GB) to `gs://rebecca_east5/qwen35-gsm8k-grpo/<run_id>/step-XXXXX` every 4 steps and at 233,
-keeping the newest 2 plus the final step. Nothing is ever published to Hugging Face.
+full state (52 GB, 194 objects per commit) to `gs://rebecca_east5/qwen35-gsm8k-grpo/<run_id>/step-XXXXX` every
+optimizer step (was every 4 until 2026-10-14: measured steps are ~17-18 min, so 4 steps exposed ~70 min against the
+15-min lost-progress target; a bucket save adds ~40 s/step), keeping the newest 2 plus the final step. Every step is
+also snapshotted to host tmpfs (`run/ram-handoff`), which is a non-durable same-host handoff only. Nothing is ever published to Hugging Face.
