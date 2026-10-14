@@ -2,10 +2,10 @@
 from pathlib import Path
 import json, os, shutil
 LOCAL_ROOT=Path(os.environ.get('GRPO_RUN_DIR','/home/rebecca/qwen35-gsm8k-grpo/run'))/"ram-handoff"
-# GSM8K steps are short (256 completions of <= 3,840 tokens; ~3-4 min/step expected, dominated by the
-# per-step engine/trainer restarts): every 4 optimizer steps keeps exposure near the 15-minute
-# lost-progress target. Host tmpfs handoffs between steps are not durable.
-BUCKET_INTERVAL = 4
+# Measured steps take ~17-18 min on v5p-64 (run 46e26f6d, steps 66-87), not the ~3-4 min first assumed, so
+# every optimizer step goes to the bucket to stay near the 15-minute lost-progress target (was 4 until
+# 2026-10-14; a bucket save adds ~40 s/step, ~194 objects / 52 GB per commit). Host tmpfs handoffs are not durable.
+BUCKET_INTERVAL = 1
 TOTAL_STEPS = 233
 
 def bucket_due(step):

@@ -72,7 +72,9 @@ def test_sources_compile_and_no_deepscaler_leftovers():
 
 def test_checkpoint_policy():
   import checkpoint_policy as c  # pylint: disable=import-outside-toplevel
-  assert c.TOTAL_STEPS == 233 and c.bucket_due(4) and c.bucket_due(233) and not c.bucket_due(5)
+  assert c.TOTAL_STEPS == 233 and c.BUCKET_INTERVAL == 1
+  assert c.bucket_due(1) and c.bucket_due(5) and c.bucket_due(233) and not c.bucket_due(0)
+  assert c.next_bucket_step(88) == 89 and c.next_bucket_step(232) == 233 and c.next_bucket_step(233) is None
   assert c.prunable_steps([4, 8, 12, 16, 233]) == [4, 8, 12]
 
 
