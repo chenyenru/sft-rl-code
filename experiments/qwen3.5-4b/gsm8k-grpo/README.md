@@ -50,3 +50,13 @@ full state (52 GB, 194 objects per commit) to `gs://rebecca_east5/qwen35-gsm8k-g
 optimizer step (was every 4 until 2026-10-14: measured steps are ~17-18 min, so 4 steps exposed ~70 min against the
 15-min lost-progress target; a bucket save adds ~40 s/step), keeping the newest 2 plus the final step. Every step is
 also snapshotted to host tmpfs (`run/ram-handoff`), which is a non-durable same-host handoff only. Nothing is ever published to Hugging Face.
+
+Cross-attempt retention ([`retention.py`](retention.py), supervisor, since 2026-10-16): each restart attempt writes to
+a new `<run_id>` folder that the in-run pruning never sees. The supervisor records every attempt's restore point
+create-once (`<run-dir>/checkpoint-retention/attempts/<run_id>.json`, mirrored to `<run_id>/RESTORE_POINT.json`)
+and, once that attempt's coordinator reports a step past it, marks it verified (`verified/`, `START_VERIFIED.json`).
+Each new verification then deletes closed attempts' step folders except the latest two verified checkpoints,
+everything newer than the latest verified one, the running attempt's start point and pinned steps
+(`deletions.jsonl`, supervisor log). Nothing is deleted with fewer than two verified checkpoints, and a supervisor restart
+deletes nothing; `retention.py plan` dry-runs and `retention.py apply` runs a pass by hand. Restore points before
+2026-10-16 were backfilled from supervisor logs and launch-state backups (`source` names the evidence).
