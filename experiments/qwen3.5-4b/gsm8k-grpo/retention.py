@@ -13,6 +13,9 @@ preemption used to leave ~55 GB behind. This module:
   (the in-run KEEP_EVERY multiples and final step, plus "<run_id>/<step>" entries in pins.json). Nothing is
   deleted while fewer than two verified checkpoints exist in the bucket.
 
+Only a verification the supervisor observes triggers a cleanup (retried after errors): restarting the supervisor or
+backfilling records with the CLI deletes nothing; `retention.py apply` runs one pass by hand.
+
 Earlier attempts are this experiment's closed (LOST) Jobman claims. Each one's own folder is listed once with a
 delimiter (never the bucket or the prefix) and the result is cached in state.json; deletes are per step prefix.
 Every deletion is appended to deletions.jsonl. Usage: retention.py --run-dir DIR {plan,apply,record,verify}.
@@ -57,7 +60,6 @@ class Retention:
     self.keep_every, self.total_steps, self.log = keep_every, total_steps, log
     self.state_path = self.root / 'state.json'
     self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {}
-    self.state['pending'] = True  # one pass per supervisor start picks up anything missed or backfilled
     self.location_checked = False
 
   def save(self):
@@ -98,18 +100,18 @@ class Retention:
     return json.loads(path.read_text())
 
   def record_verified(self, run_id, observed_step, evidence):
-    """The attempt's start point produced optimizer progress: it is a verified checkpoint."""
+    """The attempt's start point produced optimizer progress: it is a verified checkpoint. True if new."""
     attempt = json.loads((self.root / 'attempts' / f'{run_id}.json').read_text())
     sp = attempt['start_point']
     assert observed_step > sp['step'], (observed_step, sp)
     path = self.root / 'verified' / f'{run_id}.json'
     value = dict(run_id=run_id, checkpoint=dict(run_id=sp['run_id'], step=sp['step']), observed_step=observed_step,
                  verified_at=time.time(), evidence=evidence)
-    if create_once(path, value):
+    created = create_once(path, value)
+    if created:
       self.log(f'RETENTION verified {sp["run_id"]}/step-{sp["step"]}: attempt {run_id} reached step {observed_step}')
-      self.state['pending'] = True
-      self.save()
     self.mirror(path, run_id, 'START_VERIFIED.json')
+    return created
 
   def observe(self, launch_state, coordinator):
     """Supervisor hook: record the running attempt's restore point and verify it once it makes progress."""
@@ -121,6 +123,8 @@ class Retention:
     step = (coordinator or {}).get('step')
     if (coordinator or {}).get('run_id') == run_id and isinstance(step, int) and step > sp['step'] \
         and not (self.root / 'verified' / f'{run_id}.json').exists():
+      self.state['pending'] = True  # saved before the record, so a crash in between still cleans up
+      self.save()
       self.record_verified(run_id, step, 'coordinator-status.json step of the same run')
 
   def verified(self):

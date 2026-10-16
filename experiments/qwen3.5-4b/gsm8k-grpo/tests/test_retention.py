@@ -70,12 +70,16 @@ def test_attempt_lifecycle(tmp_path, monkeypatch):
   state = dict(run_id=E, start_point=dict(run_id=A, step=64))
   r.observe(state, dict(run_id=E, step=64))  # no progress yet: nothing verified
   assert not (tmp_path / 'checkpoint-retention/verified' / f'{E}.json').exists()
-  assert r.maybe_run(state)['deleted'] == [f'{B}/step-00052']  # verified B/54 and C/42; 62 and 64 are newer
-  assert bucket == {A: [62, 64], B: [54], C: [42]}
+  assert r.maybe_run(state) is None and not [c for c in calls if c[0] == 'ls']  # backfills alone delete nothing
+  # By hand: verified B/54 and C/42 are kept, 62 and 64 are newer than the latest verified step.
+  assert r.apply(state, dry_run=True)['delete'] == [(B, 52)]
   listings = [c for c in calls if c[0] == 'ls']
   assert sorted(c[1] for c in listings) == sorted(f'gs://b/p/{x}/' for x in (A, B, C, D))  # E is running
+  r = Retention(tmp_path, 'b', 'p', 'exp', 'py', 50, 1000, log=lambda m: None)  # supervisor restart
+  monkeypatch.setattr(r, 'claims', lambda: [[A, 'LOST'], [B, 'LOST'], [C, 'LOST'], [D, 'LOST'], [E, 'RUNNING']])
+  assert r.maybe_run(state) is None and bucket == {A: [62, 64], B: [52, 54], C: [42]}
   r.observe(state, dict(run_id=E, step=65))
-  assert r.state['pending'] and r.maybe_run(state)['deleted'] == [f'{A}/step-00062', f'{C}/step-00042']
+  assert r.state['pending'] and r.maybe_run(state)['deleted'] == [f'{A}/step-00062', f'{B}/step-00052', f'{C}/step-00042']
   assert bucket == {A: [64], B: [54], C: []} and not r.state['pending']
   assert len((tmp_path / 'checkpoint-retention/deletions.jsonl').read_text().splitlines()) == 3
   assert len([c for c in calls if c[0] == 'ls']) == len(listings)  # closed attempts are listed once
