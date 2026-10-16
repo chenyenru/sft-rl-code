@@ -36,8 +36,10 @@ PROJECT = 'vision-mix'
 # selection, in board order. User 2026-10-12: this run takes priority on the us-east5-a v5p-64 reserved for the
 # Qwen3.5 DeepScaleR run (that run is paused while this one runs); same hardware as the Gemma 4 run it mirrors.
 RESOURCE_ID = 'east5-v5p64-extra-20260915:0'  # replaced by launch-state.json's resource_id in load_state
-ACCELERATORS = ('v5p-64', 'v6e-32')  # both 8 hosts x 4 chips; worker/topology.py sets the per-slice layout
-HOSTS = 8
+# 4 chips per host on every slice; worker/topology.py sets the per-slice layout. v5p-32 and v6e-64 added 2026-10-16
+# (user: v5p-64 replacement stuck in WAITING_FOR_RESOURCES at step 212) with the same 256-sequence batch.
+HOSTS_BY_ACCELERATOR = {'v5p-64': 8, 'v6e-32': 8, 'v5p-32': 4, 'v6e-64': 16}
+ACCELERATORS = tuple(HOSTS_BY_ACCELERATOR)
 BASE = '/home/rebecca/qwen35-gsm8k-grpo'
 RUNTIME = BASE + '/runtime'
 RUN = BASE + '/run'
@@ -100,7 +102,7 @@ def select_resource(args):
       described = describe(identity)
       if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY'):
         continue
-      if devices_idle(identity) != ['IDLE'] * HOSTS:
+      if devices_idle(identity) != ['IDLE'] * hosts(identity):
         continue
     except (SystemExit, subprocess.CalledProcessError, RuntimeError, subprocess.TimeoutExpired):
       continue
@@ -125,9 +127,14 @@ def ssh(command, worker='all', timeout=900, check=True, stdin=None, identity=Non
   return p
 
 
-def per_worker(fn):
-  with concurrent.futures.ThreadPoolExecutor(HOSTS) as ex:
-    return list(ex.map(fn, range(HOSTS)))
+def hosts(identity=None):
+  return HOSTS_BY_ACCELERATOR[(identity or node())['accelerator']]
+
+
+def per_worker(fn, identity=None):
+  n = hosts(identity)
+  with concurrent.futures.ThreadPoolExecutor(n) as ex:
+    return list(ex.map(fn, range(n)))
 
 
 def describe(identity):
@@ -139,7 +146,7 @@ def describe(identity):
 def devices_idle(identity):
   code = ('d=$(ls /dev/vfio | grep -E "^[0-9]+$" | sed "s|^|/dev/vfio/|"); '
           'if sudo -n fuser $d >/dev/null 2>&1; then echo BUSY; else echo IDLE; fi')
-  return per_worker(lambda w: ssh(code, worker=w, identity=identity).stdout.strip().splitlines()[-1])
+  return per_worker(lambda w: ssh(code, worker=w, identity=identity).stdout.strip().splitlines()[-1], identity)
 
 
 def systemd_run(unit, command, env, log, workdir):
@@ -184,7 +191,7 @@ def cmd_stage(args):
             f'mkdir -p {src} {RUNTIME} {RUN}; tmp=$(mktemp -d {BASE}/unpack.XXXX); tar -xf {remote_tar} -C $tmp; '
             f'rm -rf {src}; mv $tmp/src {src}; cp -r $tmp/runtime/. {RUNTIME}/; rm -rf $tmp {remote_tar}; '
             f'echo "$(hostname) staged {key}"')
-  for line in per_worker(lambda w: ssh(unpack, worker=w, identity=identity).stdout.strip().splitlines()[-1]):
+  for line in per_worker(lambda w: ssh(unpack, worker=w, identity=identity).stdout.strip().splitlines()[-1], identity):
     print(line)
   state = load_state(args)
   state.update(bundle_key=key, heads=heads, bundle_sha256=digest, src=src, staged_at=time.time(),
@@ -202,7 +209,8 @@ def cmd_setup(args):
            f'systemctl is-active --quiet {unit} && echo RUNNING && exit 0; '
            + systemd_run(unit, ['bash', f'{src}/experiments/qwen3.5-4b/gsm8k-grpo/runtime/host_setup.sh'],
                          dict(REPO=src, GRPO_BASE=BASE, SETUP_KEY=key, HOME='/home/rebecca'), log, src))
-  for w, out in enumerate(per_worker(lambda w: ssh(start, worker=w, identity=identity).stdout.strip().splitlines()[-1])):
+  for w, out in enumerate(per_worker(lambda w: ssh(start, worker=w, identity=identity).stdout.strip().splitlines()[-1],
+                                     identity)):
     print(f'worker {w}: {out}')
   state['setup_unit'] = unit
   save_state(args, state)
@@ -213,7 +221,8 @@ def setup_status(state, identity=None):
   probe = (f'if test -f {RUNTIME}/setup-{key}.json; then echo READY; '
            f'elif systemctl is-active --quiet {unit}; then echo "RUNNING $(grep -o "SETUP_PHASE=[a-z_]*" '
            f'{RUNTIME}/setup-{key}.log | tail -1)"; else echo "STOPPED"; tail -5 {RUNTIME}/setup-{key}.log; fi')
-  return per_worker(lambda w: ssh(probe, worker=w, check=False, identity=identity).stdout.strip())
+  identity = identity or node()
+  return per_worker(lambda w: ssh(probe, worker=w, check=False, identity=identity).stdout.strip(), identity)
 
 
 def checkpoint_exists():
@@ -340,7 +349,7 @@ def cmd_start(args):
     raise SystemExit('Converted checkpoint missing; run convert first.')
   described = describe(identity)
   idle = devices_idle(identity)
-  if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY') or idle != ['IDLE'] * HOSTS:
+  if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY') or idle != ['IDLE'] * hosts(identity):
     raise SystemExit(f'Slice not launchable: {described.get("state")} {described.get("health")} {idle}')
   protocol = json.loads((HERE / 'worker/protocol.json').read_text())
   start_point = resume_point(args, protocol)
@@ -381,14 +390,14 @@ def cmd_start(args):
               f'rm -rf {BASE}/run/ram-handoff/local-checkpoints/* {BASE}/run/ram-handoff/snapshot-*.pkl; '
               f'{py} {worker_dir}/ensure_handoff_storage.py | tail -1')
     return ssh(script, worker=w, stdin=payload, identity=identity).stdout.strip().splitlines()[-1]
-  for w, line in enumerate(per_worker(prepare)):
+  for w, line in enumerate(per_worker(prepare, identity)):
     print(f'worker {w}: {line}')
   tag = run_id[:8]
   print(ssh(systemd_run(f'qwen35g-coordinator-{tag}', [py, '-u', f'{worker_dir}/broker.py'], env,
                         f'{RUN}/coordinator.log', RUN), worker=0, identity=identity).stdout.strip())
   units = per_worker(lambda w: ssh(systemd_run(f'qwen35g-agent-{tag}-w{w}', [py, '-u', f'{worker_dir}/agent.py', str(w)],
                                                env, f'{RUN}/agent.log', RUN),
-                                   worker=w, identity=identity).stdout.strip().splitlines()[-1])
+                                   worker=w, identity=identity).stdout.strip().splitlines()[-1], identity)
   state.pop('claim_closed', None)
   state.pop('stopped', None)
   state.update(run_id=run_id, claim=claim, coordinator=coordinator, units=units, running=time.time(),
@@ -402,7 +411,8 @@ def cmd_start(args):
 def remote_status(identity=None):
   probe = (f'cat {RUN}/coordinator-status.json 2>/dev/null; echo; '
            f'cat {RUN}/worker-status.json 2>/dev/null; echo; tail -c 600 {RUN}/worker.log 2>/dev/null')
-  return per_worker(lambda w: ssh(probe, worker=w, check=False, identity=identity).stdout.strip())
+  identity = identity or node()
+  return per_worker(lambda w: ssh(probe, worker=w, check=False, identity=identity).stdout.strip(), identity)
 
 
 def cmd_status(args):
@@ -459,13 +469,13 @@ def cmd_stop(args):
   pattern = WORKER_REL.replace('/worker', '/[w]orker') + '/(agent|broker|generate|update).py'
   per_worker(lambda w: ssh(f'sudo -n systemctl stop qwen35g-agent-{tag}-w{w} 2>/dev/null || true; '
                            f'pkill -u rebecca -f "{pattern}" || true',
-                           worker=w, check=False, identity=identity))
+                           worker=w, check=False, identity=identity), identity)
 
   def all_gone():
     probe = (f'systemctl is-active --quiet qwen35g-agent-{tag}-w$W && echo ACTIVE || '
              f'(pgrep -u rebecca -f "{pattern}" >/dev/null && echo ACTIVE || echo GONE)')
     return all(ssh(f'W={w}; ' + probe, worker=w, check=False, identity=identity).stdout.strip().endswith('GONE')
-               for w in range(HOSTS))
+               for w in range(hosts(identity)))
   if state.get('claim') and not state.get('claim_closed'):
     # Jobman closes a claim after two ABSENT reports >=30 s apart, and never before it is 10 minutes old.
     for attempt in range(25):

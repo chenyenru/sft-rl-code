@@ -64,7 +64,8 @@
    "281a30ad8442a48ade66aa8866a18d9a074772daa68d2b69c999c1ac84b3a956",
    "da65942afc9cae2dedc0830965b3045ccdb350b5563184e1d281d1a047894034",
    "eda59dc892b52ec25781ea9c6b26384aad6f8a66506ed6ac68c9bbb0092c0f7b",
-   "258f1c184fa0f23732315a09634e29b9fcd446a3c7e430df254a4d163e68d510"
+   "258f1c184fa0f23732315a09634e29b9fcd446a3c7e430df254a4d163e68d510",
+   "2f9edbf0b3ef7dfb7e1d69de9ec8f5b9744250cc62d69f329f88071bdbfdd513"
   ]
  },
  "max_model_len": 4096,
@@ -86,7 +87,7 @@
   "template": "{system_prompt}\n\n{question}",
   "thinking_mode": "base model, no thinking prefix"
  },
- "protocol_hash": "2f9edbf0b3ef7dfb7e1d69de9ec8f5b9744250cc62d69f329f88071bdbfdd513",
+ "protocol_hash": "4e877ac81e4a70c59f4b4afe17b7536ffa9d4654aefc7e8cad93d676a6b3de68",
  "reward": {
   "answers": "MaxText process_data(openai/gsm8k): text after ####, duplicated, JSON-encoded",
   "code": "worker/maxtext_cc79eb8 (byte-identical MaxText cc79eb8 utils_rl.py and math_verify_pool.py)",
@@ -151,7 +152,7 @@
   "maxtext_cc79eb8/utils_rl.py": "59ccd4878ec56e4ab18107ff7e81e49b83773a0325f7b68ae34d4fc542ffd15f",
   "objective.py": "3eead1ed0e9f3a7f06e1e6454015c1d2d28e7aea948b22f17ffcb2e87689d262",
   "rewards.py": "146fbc8fad97bd79f51ced74f3030f503fec0e68521a210a55a140ba546e3183",
-  "topology.py": "7cf7332f111d9bc3b3205daad690e66ea4e6837d88cda5f398cf180cda27e235",
+  "topology.py": "a3e6749874a9b10b271d0f4891dc987855d14ec2a209bc302fe7f23e68bdebea",
   "update.py": "3fe73a9411fe47393f9751e3cb1ae56d2facf718f61120ef986e93ee1881edca"
  },
  "tracking": {

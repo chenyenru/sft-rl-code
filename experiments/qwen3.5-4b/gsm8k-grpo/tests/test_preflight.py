@@ -54,10 +54,13 @@ def test_recipe_matches_gemma_resolved_trainer():
 
 def test_topologies_resolve():
   import topology  # pylint: disable=import-outside-toplevel
-  for accelerator, microbatches in (('v5p-64', 4), ('v6e-32', 16)):
+  for accelerator, microbatches in (('v5p-64', 4), ('v6e-32', 16), ('v5p-32', 8), ('v6e-64', 8)):
     layout = topology.topology(accelerator)
     p = topology.resolved_protocol(P, layout)
     assert topology.SEQUENCES // int(layout['devices'] * layout['per_device_batch_size']) == microbatches
+    assert layout['fsdp'] * layout['tensor'] * layout['data'] == layout['devices'] == 4 * layout['workers']
+    import launch  # pylint: disable=import-outside-toplevel
+    assert launch.HOSTS_BY_ACCELERATOR[accelerator] == layout['workers']
     assert p['trainer']['per_device_batch_size'] == layout['per_device_batch_size']
 
 

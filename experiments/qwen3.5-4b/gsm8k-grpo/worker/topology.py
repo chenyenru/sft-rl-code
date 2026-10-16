@@ -16,6 +16,11 @@ def topology(accelerator):
     # rollout_groups: 8-completion groups per host engine batch (max_num_seqs 32).
     if accelerator=='v6e-32':return dict(accelerator=accelerator,workers=8,devices=32,local_devices=4,data=1,fsdp=8,tensor=4,per_device_batch_size=0.5,rollout_groups=4)
     if accelerator=='v5p-64':return dict(accelerator=accelerator,workers=8,devices=32,local_devices=4,data=1,fsdp=8,tensor=4,per_device_batch_size=2,rollout_groups=4)
+    # 2026-10-16 (v5p-64 replacement stuck): same batch on half / double the hosts. v5p-32 keeps v5p-64's per-device rows
+    # (32-row microbatches, 8 of them; FSDP shards double but fit in 95 GB HBM); v6e-64 keeps v6e-32's per-device rows
+    # (32-row microbatches, 8 of them) and takes 2 groups per host engine batch so all 16 engines share the 32 prompts.
+    if accelerator=='v5p-32':return dict(accelerator=accelerator,workers=4,devices=16,local_devices=4,data=1,fsdp=4,tensor=4,per_device_batch_size=2,rollout_groups=4)
+    if accelerator=='v6e-64':return dict(accelerator=accelerator,workers=16,devices=64,local_devices=4,data=1,fsdp=16,tensor=4,per_device_batch_size=0.5,rollout_groups=2)
     raise ValueError('Unsupported GSM8K topology: '+str(accelerator))
 
 def placement():

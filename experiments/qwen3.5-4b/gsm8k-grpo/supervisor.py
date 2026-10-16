@@ -56,7 +56,7 @@ def read_remote(identity):
       return json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
       return {'ssh_error': (p.stderr or p.stdout)[-300:]}
-  return launch.per_worker(probe)
+  return launch.per_worker(probe, identity)
 
 
 def units_active(identity, run_id):
@@ -65,7 +65,7 @@ def units_active(identity, run_id):
     names = [f'qwen35g-agent-{tag}-w{w}'] + ([f'qwen35g-coordinator-{tag}'] if w == 0 else [])
     p = launch.ssh(' ; '.join(f'systemctl is-active {n}' for n in names), worker=w, check=False, identity=identity)
     return p.stdout.split()
-  return launch.per_worker(probe)
+  return launch.per_worker(probe, identity)
 
 
 def tick(args, sv):
@@ -205,7 +205,7 @@ def collect_failure(args, state, identity, reason):
   dest = Path(args.run_dir) / 'failures' / f'{state["run_id"]}-{int(time.time())}'
   dest.mkdir(parents=True, exist_ok=True)
   (dest / 'reason.txt').write_text(reason)
-  for w in range(launch.HOSTS):
+  for w in range(launch.hosts(identity)):
     p = launch.ssh(f'tail -c 200000 {launch.RUN}/worker.log; echo; tail -c 50000 {launch.RUN}/agent.log; '
                    f'tail -c 100000 {launch.RUN}/coordinator.log 2>/dev/null', worker=w, check=False, identity=identity)
     (dest / f'worker-{w}.log').write_text(p.stdout)
@@ -232,7 +232,7 @@ def recover(args, state, identity, node_id, status, sv):
     status.update(phase='SETTING_UP', setup=setup)
     return status
   idle = launch.devices_idle(identity)
-  if idle != ['IDLE'] * launch.HOSTS:
+  if idle != ['IDLE'] * launch.hosts(identity):
     status.update(phase='WAITING_FOR_IDLE_DEVICES', devices=idle)
     return status
   launch.cmd_start(args)
