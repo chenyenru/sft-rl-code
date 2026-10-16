@@ -10,6 +10,7 @@ measured optimizer step, records the latest durable checkpoint, syncs W&B, and r
 
 Failures without measured progress are counted per TPU instance (node id) and reset on progress or
 on a new instance. They never stop recovery unless JOBMAN_RETRY_LIMIT is set.
+Earlier attempts' bucket checkpoints are cleaned up by retention.py once a newer restore point is verified.
 Status: <run-dir>/supervisor-status.json (atomic).
 """
 import argparse
@@ -27,12 +28,23 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import launch  # pylint: disable=wrong-import-position
 sys.path.insert(0, str(HERE / 'worker'))
+import checkpoint_policy  # pylint: disable=wrong-import-position
 from checkpoint_policy import bucket_due  # pylint: disable=wrong-import-position
+from retention import Retention  # pylint: disable=wrong-import-position
 
-CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'launch.py'))).hexdigest()[:16]
+CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes()
+                                   for n in ('supervisor.py', 'launch.py', 'retention.py'))).hexdigest()[:16]
 STALE_SECONDS = 45 * 60
 WANDB_EVERY = 600
 TICK = 60
+DEFAULT_RUN_DIR = '/home/rebecca/qwen35-4b-gsm8k-grpo-20261012'
+BUCKET_PREFIX = 'qwen35-gsm8k-grpo'  # attempts commit to gs://<bucket>/<prefix>/<run_id>/step-NNNNN
+retention = None  # Retention, set in main
+
+
+def make_retention(run_dir):
+  return Retention(run_dir, launch.BUCKET, BUCKET_PREFIX, launch.EXPERIMENT_ID, launch.JOBMAN_PY,
+                   checkpoint_policy.KEEP_EVERY, checkpoint_policy.TOTAL_STEPS, log=lambda m: print(m, flush=True))
 
 
 def save(path, value):
@@ -81,6 +93,12 @@ def tick(args, sv):
       state.update(staged_node=None, staged_node_id=None, setup_unit=None)
     launch.save_state(args, state)
     request.unlink()
+  try:
+    # Record the latest attempt's restore point, then delete superseded earlier attempts once one is verified.
+    retention.observe(state, None)
+  except Exception as e:  # retention must never stop supervision
+    status['retention_error'] = str(e)[-300:]
+  status['retention'] = retention.maybe_run(state)
   if state.get('paused'):
     status.update(phase='PAUSED', reason=state['paused'])
     return status
@@ -134,12 +152,16 @@ def tick(args, sv):
   phase = coordinator.get('phase')
   heartbeat = max([a.get('heartbeat_at') or 0 for a in agents] + [coordinator.get('at') or 0])
   if latest and latest.get('step', -1) > state.get('latest_durable_step', -1):
-    prefix = f'gs://{launch.BUCKET}/qwen35-gsm8k-grpo/{state["run_id"]}/step-{latest["step"]:05d}'
+    prefix = f'gs://{launch.BUCKET}/{BUCKET_PREFIX}/{state["run_id"]}/step-{latest["step"]:05d}'
     state.update(latest_durable=prefix + '/COMMITTED.json', latest_durable_step=latest['step'])
   if isinstance(step, int) and step > state.get('optimizer_step', -1):
     state.update(optimizer_step=step, progress_at=now)
     sv['failures'] = 0
   launch.save_state(args, state)
+  try:
+    retention.observe(state, coordinator)  # progress past the start point verifies that checkpoint
+  except Exception as e:
+    status['retention_error'] = str(e)[-300:]
   status.update(run_id=state['run_id'], phase=phase, optimizer_step=state.get('optimizer_step'),
                 progress_at=state.get('progress_at'), latest_durable_step=state.get('latest_durable_step'),
                 heartbeat_age=round(now - heartbeat) if heartbeat else None,
@@ -237,6 +259,10 @@ def recover(args, state, identity, node_id, status, sv):
     return status
   launch.cmd_start(args)
   state = launch.load_state(args)
+  try:
+    retention.observe(state, None)
+  except Exception as e:
+    status['retention_error'] = str(e)[-300:]
   status.update(phase='STARTED', run_id=state.get('run_id'), from_step=state.get('start_point', {}).get('step'),
                 failures=sv.get('failures', 0))
   return status
@@ -244,10 +270,12 @@ def recover(args, state, identity, node_id, status, sv):
 
 def main():
   parser = argparse.ArgumentParser()
-  parser.add_argument('--run-dir', default='/home/rebecca/qwen35-4b-gsm8k-grpo-20261012')
+  parser.add_argument('--run-dir', default=DEFAULT_RUN_DIR)
   parser.add_argument('--tmp', default='/tmp')
   parser.add_argument('--shard', default='production')
   args = parser.parse_args()
+  global retention
+  retention = make_retention(args.run_dir)
   status_path = Path(args.run_dir) / 'supervisor-status.json'
   sv_path = Path(args.run_dir) / 'supervisor-state.json'
   sv = json.loads(sv_path.read_text()) if sv_path.exists() else {}
