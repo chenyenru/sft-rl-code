@@ -69,3 +69,13 @@ are trained on.
 Checkpoints: per-step full-state handoffs in host tmpfs; durable full state (~57 GB) to
 `gs://rebecca_east5/qwen35-deepscaler-grpo/<run_id>/step-XXXXX` every 2 steps (~25 min at the measured v6e pace; less once the faster layout runs) and at the end, keeping the newest 2
 plus every 50th. Nothing is ever published to Hugging Face (user instruction, 2026-10-09). W&B (`yec01764/qwen35-deepscaler-grpo`) logs offline on host 0 and is synced from the controller.
+
+Cross-attempt retention ([`retention.py`](retention.py), supervisor, since 2026-10-16): each restart attempt writes to
+a new `<run_id>` folder that the in-run pruning never sees. The supervisor records every attempt's restore point
+create-once (`<run-dir>/checkpoint-retention/attempts/<run_id>.json`, mirrored to `<run_id>/RESTORE_POINT.json`)
+and, once that attempt's coordinator reports a step past it, marks it verified (`verified/`, `START_VERIFIED.json`).
+Each new verification then deletes closed attempts' step folders except the latest two verified checkpoints,
+everything newer than the latest verified one, the running attempt's start point and pinned steps
+(`deletions.jsonl`, supervisor log). Nothing is deleted with fewer than two verified checkpoints, and a supervisor restart
+deletes nothing; `retention.py plan` dry-runs and `retention.py apply` runs a pass by hand. Restore points before
+2026-10-16 were backfilled from supervisor logs and launch-state backups (`source` names the evidence).
