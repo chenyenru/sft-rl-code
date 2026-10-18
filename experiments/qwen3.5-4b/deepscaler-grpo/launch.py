@@ -20,6 +20,7 @@ import concurrent.futures
 import hashlib
 import json
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -53,6 +54,9 @@ SSH_KEY = '/home/rebecca/.ssh/google_compute_engine'
 JOBMAN_PY = '/home/rebecca/.venvs/jobman-v4/bin/python'
 WANDB_CLI = '/home/rebecca/gemma4-26b-gsm8k-20260911/wandb-observer-venv/bin/wandb'  # 0.30, reads 0.28 offline runs
 WORKER_REL = 'experiments/qwen3.5-4b/deepscaler-grpo/worker'
+# Trainer JAX persistent cache: workers keep it host-local and sync it by MANIFEST.json (worker/jax_cache_sync.py).
+JAX_CACHE_PREFIX = 'qwen35-deepscaler-grpo/jax-cache/trainer'
+JAX_CACHE_ENTRY = re.compile(r'[A-Za-z0-9_.\-]+-cache')
 
 
 def git(*args, cwd=REPO):
@@ -368,6 +372,10 @@ def cmd_start(args):
              WANDB_MODE='offline', WANDB_SILENT='true')
   py = f'{RUNTIME}/venv/bin/python'
   payload = json.dumps(dict(claim=claim_json, imported=imported))
+  try:
+    bootstrap_jax_cache_manifest()  # normally done by redeploy; without it, the first update only recompiles
+  except Exception as e:
+    print('jax cache manifest bootstrap skipped:', e)
 
   def prepare(w):
     # A new run starts from a clean run directory; earlier runs are archived, never deleted.
@@ -492,9 +500,50 @@ def cmd_stop(args):
   print('stopped; claim closed' if state.get('claim_closed') else 'stopped')
 
 
+def bootstrap_jax_cache_manifest(log=print):
+  """Create the trainer JAX cache's MANIFEST.json once, from the entries already in the bucket.
+
+  Workers read only the manifest and fetch entries by name (worker/jax_cache_sync.py), so without one, hosts 1-7
+  would recompile on the first step after deploy. One metadata read when the manifest exists; otherwise one
+  delimited listing of the cache folder and a create-once write.
+  """
+  url = f'gs://{BUCKET}/{JAX_CACHE_PREFIX}/'
+  p = subprocess.run(['gcloud', 'storage', 'objects', 'describe', url + 'MANIFEST.json', '--format=value(generation)'],
+                     capture_output=True, text=True, timeout=120)
+  if p.returncode == 0 and p.stdout.strip():
+    log(f'jax cache manifest present (generation {p.stdout.strip()})')
+    return None
+  if 'not found' not in (p.stdout + p.stderr).lower() and '404' not in p.stderr:
+    raise RuntimeError('jax cache manifest check failed: ' + p.stderr.strip()[-300:])
+  p = subprocess.run(['gcloud', 'storage', 'ls', '-l', url], capture_output=True, text=True, timeout=300)
+  if p.returncode != 0 and 'matched no objects' not in p.stderr.lower():
+    raise RuntimeError('jax cache listing failed: ' + p.stderr.strip()[-300:])
+  entries = {}
+  for line in p.stdout.splitlines():
+    parts = line.split()
+    if len(parts) >= 3 and parts[0].isdigit() and parts[-1].startswith(url):
+      name = parts[-1][len(url):]
+      if JAX_CACHE_ENTRY.fullmatch(name):
+        entries[name] = dict(size=int(parts[0]))
+  manifest = dict(entries=dict(sorted(entries.items())), updated_at=time.time(), bootstrap='launch.py from ' + url)
+  with tempfile.NamedTemporaryFile('w', suffix='.json') as f:
+    json.dump(manifest, f, sort_keys=True)
+    f.flush()
+    p = subprocess.run(['gcloud', 'storage', 'cp', '--if-generation-match=0', '--content-type=application/json', f.name,
+                        url + 'MANIFEST.json'], capture_output=True, text=True, timeout=120)
+  if p.returncode != 0:
+    if '412' in p.stderr or 'precondition' in p.stderr.lower():
+      log('jax cache manifest was created concurrently; kept')
+      return None
+    raise RuntimeError('jax cache manifest write failed: ' + p.stderr.strip()[-300:])
+  log(f'jax cache manifest created with {len(entries)} entries ({sum(e["size"] for e in entries.values()) / 2**20:.0f} MiB)')
+  return manifest
+
+
 def cmd_redeploy(args):
   """Ask the supervisor to stop at the next bucket commit, restage HEAD on the slice and resume."""
   bundle_key()  # refuses an uncommitted tree
+  bootstrap_jax_cache_manifest()
   # A request file, not launch-state.json: the supervisor rewrites that every tick and would drop the edit.
   request = dict(reason=args.reason, requested_at=time.time(), head=git('rev-parse', 'HEAD'))
   path = Path(args.run_dir) / 'redeploy-request.json'

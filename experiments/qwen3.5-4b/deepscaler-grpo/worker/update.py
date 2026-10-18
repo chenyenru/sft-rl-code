@@ -16,7 +16,7 @@ claim=json.loads((R/'claim.json').read_text());jax.distributed.initialize(coordi
 checkpoint=state['weights']
 args=['',str(Path(MAXTEXT_CONFIGS_DIR)/'base.yml')]+[f'{k}={str(v).lower() if isinstance(v,bool) else v}' for k,v in p['trainer'].items()]+['load_parameters_path='+checkpoint]
 # MaxText sets JAX's persistent cache from jax_cache_dir (default ~/jax_cache, written only by process 0,
-# so hosts 1-7 recompiled every step); point it at the shared regional cache the agent provides.
+# so hosts 1-7 recompiled every step); point it at the host-local cache the agent seeds from the bucket.
 if os.environ.get('JAX_COMPILATION_CACHE_DIR'):args.append('jax_cache_dir='+os.environ['JAX_COMPILATION_CACHE_DIR'])
 phase('ACTOR_LOADING',optimizer_step=step)
 cfg=pyconfig.initialize(args,config_class=types.RLConfig)

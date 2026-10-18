@@ -79,3 +79,12 @@ everything newer than the latest verified one, the running attempt's start point
 (`deletions.jsonl`, supervisor log). Nothing is deleted with fewer than two verified checkpoints, and a supervisor restart
 deletes nothing; `retention.py plan` dry-runs and `retention.py apply` runs a pass by hand. Restore points before
 2026-10-16 were backfilled from supervisor logs and launch-state backups (`source` names the evidence).
+
+Trainer compile cache ([`worker/jax_cache_sync.py`](worker/jax_cache_sync.py), since 2026-10-18): each update is a
+fresh process, and a `gs://` JAX cache dir cost a HEAD plus a listing per lookup miss (~900 of each per update,
+~$0.55/day). Update processes now use the host-local `/home/rebecca/qwen35-grpo/runtime/jax-cache/trainer`. Before
+each update, every host reads `gs://rebecca_east5/qwen35-deepscaler-grpo/jax-cache/trainer/MANIFEST.json` and fetches
+the entries it lacks by name. After a successful update, worker 0 (the only process JAX writes from) uploads new
+entries create-once and compare-and-swaps the manifest. Steady state is one manifest read per host per step, with no
+listings or writes; `<run>/jax-cache-sync.json` on each host records the last sync. `launch.py redeploy` (and `start`,
+non-fatally) creates the manifest once from the existing objects.
