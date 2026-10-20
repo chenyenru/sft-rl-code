@@ -1,0 +1,13 @@
+[Unit]
+Description=Gemma 4 26B-A4B PostTraining9.8k SFT eval supervisor (gemma4-26b-a4b-posttraining98k-sft-eval-20261020; manifest v2; us-east5 idle unreserved capacity only)
+
+[Service]
+WorkingDirectory=/home/rebecca/repo/sft-rl-code-gemma4-pt98k-eval/experiments/gemma4-26b-a4b/posttraining98k-sft/eval
+ExecStart=/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/venv/bin/python -u /home/rebecca/repo/sft-rl-code-gemma4-pt98k-eval/experiments/gemma4-26b-a4b/posttraining98k-sft/eval/supervisor.py
+Restart=always
+RestartSec=30
+StandardOutput=append:/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/supervisor.log
+StandardError=append:/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/supervisor.log
+
+[Install]
+WantedBy=default.target

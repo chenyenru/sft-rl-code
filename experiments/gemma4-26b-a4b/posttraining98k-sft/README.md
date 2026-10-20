@@ -58,6 +58,42 @@ The supervisor takes only us-east5 slots that are READY and healthy, have no boa
 - **Comparison:** paired McNemar against step 0.
 - **Diagnostics:** truncation, repetition, language mixing and stray braces.
 
-Version 2 will add the evaluator code hash before the first generation.
+## Evaluation runner (branch `gemma4-posttraining98k-sft-eval`)
+
+[`eval/manifest-v2.json`](eval/manifest-v2.json) keeps the v1 protocol unchanged and pins the evaluator: code revision,
+file hashes, MaxText/tunix commits, engine settings and the rendered-prompt hash. Its file sha256 goes into every
+result, the bucket path and each W&B run's config.
+
+- Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
+- Supervisor: `gemma4-pt98k-eval-supervisor.service` ([`eval/supervisor.py`](eval/supervisor.py)), run from the worktree
+  `/home/rebecca/repo/sft-rl-code-gemma4-pt98k-eval`. It refuses to start when any pinned file differs from manifest v2.
+- Run dir: `/home/rebecca/gemma4-posttraining98k-sft-20261020/eval`. Status is in `supervisor-status.json`, results in
+  `results/<label>/`, and the McNemar comparison in `results/comparison.json`.
+- W&B: `yec01764/gemma4-posttraining98k-sft`, one run per checkpoint (`gemma4-pt98k-eval-<label>-<manifest sha8>`),
+  logged from the controller.
+
+How it runs:
+- **Engine.** MaxText `OfflineEngine` from this repo's fork, `sft-rl/gemma4-eval` (d1e1677e plus two commits). It loads
+  checkpoints directly with `load_parameters_path`: the base items, or `checkpoints/<trainer step>/model_params` for SFT.
+  - 3e8bd038: the Gemma 4 sliding-window decode-cache fix that every earlier OfflineEngine eval ran with (without it,
+    cached decoding drifts from full-prefix inference).
+  - b008867c: opt-in synchronous detokenization, so multi-host slices schedule identically.
+- **Runtime.** The SFT host recipe plus JetStream 29329e8e, with tensorflow/tensorflow-text pinned to 2.20.0/2.20.1.
+  The lowest-resolved tensorflow-text 2.21.0 wheel fails to load.
+- **Prompts.** Rendered and tokenized on the controller (`eval/protocol.py`). The TPU runner re-tokenizes every prompt
+  and refuses any difference.
+- **Scoring.** On the controller (`eval/score.py`): answers.py (primary), strict Math-Verify (secondary), the AIME
+  integer check and every manifest diagnostic.
+- **Inspection gate.** For each checkpoint, held-out questions 0–15 run alone first. `results/<label>/inspection.md`
+  shows prompts, completions, stops and extraction.
+  - The automatic checks cover rendering, slicing at the stop, finish reasons and scorer consistency.
+  - Base step 0 also needs a reviewer to write `results/base-step0/inspection-approved.json`.
+- **Capacity.** Only us-east5 v6e-8, v6e-16 (held-out only), v5p-16, v5p-32 or v5p-64 slots that are READY, have no
+  reservation or claim and have idle chips.
+  - v5p-32/v5p-64 are left alone while the SFT run waits for capacity.
+  - v6e-32 is not used: both of its eval layouts failed earlier.
+  - At most one placement per accelerator type. A placement with nothing to do closes its claim.
+- **Checkpoints.** SFT checkpoints are queued as the SFT run writes them (updates 103, 309, 618). They are detected
+  with direct metadata reads.
 
 Nothing is published to Hugging Face.
