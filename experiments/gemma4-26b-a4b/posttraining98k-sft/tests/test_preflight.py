@@ -131,3 +131,30 @@ def test_tunix_has_the_sft_restore_fix():
   assert 'NamedSharding' in src  # 496759e: keep live optimizer-state shardings, replicate only unsharded leaves
   head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO / 'third_party/tunix', capture_output=True, text=True).stdout.strip()
   assert head == '496759ed44752d7125927329c5408828dfb09d45', head
+
+
+def test_checkpoint_retention_keeps_everything():
+  # tunix's default LatestN(3) deleted the production run's update-103/206/309 checkpoints (2026-10-20).
+  src = (HERE / 'worker/run_train.py').read_text()
+  assert 'tunix_checkpoint_options.resolve_checkpointing_defaults = keep_every_checkpoint' in src
+  assert 'LatestN(n=KEEP_CHECKPOINTS)' in src and "getattr(policy, 'n', None) != KEEP_CHECKPOINTS" in src
+  keep = int(re.search(r'^KEEP_CHECKPOINTS = ([0-9_]+)$', src, re.M).group(1).replace('_', ''))
+  assert keep >= len(RECIPE['checkpoints']['updates'])
+
+
+def test_regen309_variant_is_the_same_training_stopped_early():
+  import sys
+  sys.path.insert(0, str(HERE / 'worker'))
+  import variant  # pylint: disable=import-outside-toplevel
+  base = variant.load(HERE / 'recipe.json', name='')
+  regen = variant.load(HERE / 'recipe.json', name='regen309')
+  assert base['target']['updates'] == 618 and base['target']['shard'] == 'production'
+  t = regen['target']
+  assert t['updates'] == 309 and t['shard'] == 'regen309' and t['host_run'] != 'run'
+  assert regen['output']['run_name'] != base['output']['run_name'] and regen['output']['bucket'] == base['output']['bucket']
+  assert regen['tracking']['wandb_run_name'] != base['tracking']['wandb_run_name']
+  # Everything that defines the training is identical; only the stop and the names differ.
+  for k in ('maxtext_args', 'layouts', 'learning_rate', 'optimizer_updates', 'trainer_steps', 'train_jsonl_sha256', 'data_shuffle_seed',
+            'base_checkpoint', 'microbatches_per_update', 'checkpoints'):
+    assert regen[k] == base[k], k
+  assert {103, 309} <= set(range(regen['checkpoints']['every_updates'], t['updates'] + 1, regen['checkpoints']['every_updates']))

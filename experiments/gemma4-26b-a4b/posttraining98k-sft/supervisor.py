@@ -30,13 +30,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import launch  # noqa: E402  pylint: disable=wrong-import-position
 
-CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'launch.py', 'recipe.json'))).hexdigest()[:16]
+CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'launch.py', 'recipe.json', 'worker/variant.py'))).hexdigest()[:16]
 STALE_SECONDS = 30 * 60
 WANDB_EVERY = 600
 TICK = 60
 RECIPE = launch.RECIPE
-UPDATES = RECIPE['optimizer_updates']
-FINAL = RECIPE['trainer_steps']
+UPDATES = launch.TARGET_UPDATES  # 618, or the earlier stop of a variant
+FINAL = UPDATES * RECIPE['microbatches_per_update']
+VARIANT = launch.TARGET['variant']
 
 
 def save(path, value):
@@ -117,7 +118,10 @@ def finalize(args, state, status):
   state.update(completed=time.time(), final_checkpoint=done['uri'], outputs=done['receipt'], claim_closed=state.get('claim_closed') or time.time())
   state.pop('running', None)
   launch.save_state(args, state)
-  lifecycle('COMPLETED', f'{UPDATES} updates on {state.get("accelerator")}; final checkpoint {done["uri"]} ({done["checksum"]}); '
+  prefix = (f'Variant {VARIANT} (regenerated checkpoints, identical training stopped at update {UPDATES}) complete. Production run: 618 '
+            'updates COMPLETED 2026-10-20, final checkpoint gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/1236 '
+            '(sha256:d66c7e28...). Variant: ') if VARIANT else ''
+  lifecycle('COMPLETED', prefix + f'{UPDATES} updates on {state.get("accelerator")}; final checkpoint {done["uri"]} ({done["checksum"]}); '
                          f'outputs {done["receipt"]["bucket"]}; W&B {state.get("wandb_urls")}; verified checkpoints '
                          f'{sorted(state.get("verified_checkpoints", {}))}')
   status.update(phase='COMPLETED', final_checkpoint=done['uri'], outputs=done['receipt'])

@@ -1,0 +1,14 @@
+[Unit]
+Description=Gemma 4 26B-A4B PostTraining9.8k SFT, regen309 variant: identical training stopped at update 309 to regenerate the update-103/309 checkpoints (gemma4-26b-a4b-posttraining98k-sft-20261020, shard regen309)
+
+[Service]
+WorkingDirectory=/home/rebecca/repo/sft-rl-code-gemma4-pt98k/experiments/gemma4-26b-a4b/posttraining98k-sft
+Environment=SFT_VARIANT=regen309
+ExecStart=/usr/bin/python3 -u /home/rebecca/repo/sft-rl-code-gemma4-pt98k/experiments/gemma4-26b-a4b/posttraining98k-sft/supervisor.py --tmp /home/rebecca/gemma4-posttraining98k-sft-20261020/tmp
+Restart=always
+RestartSec=30
+StandardOutput=append:/home/rebecca/gemma4-posttraining98k-sft-20261020/regen309/supervisor.log
+StandardError=append:/home/rebecca/gemma4-posttraining98k-sft-20261020/regen309/supervisor.log
+
+[Install]
+WantedBy=default.target

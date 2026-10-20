@@ -62,7 +62,19 @@
     "tier": "regional bucket (multi-host TPU: no shared writable durable disk); async_checkpointing=false",
     "loss_bound": "at most 103 updates of recomputation (~9-17 min at the estimated 5-10 s per update)",
     "evaluation_steps": [103, 309, 618],
-    "retention": "all kept while training (AGENTS.md: unverified checkpoints are kept); after evaluation the user decides"
+    "retention": "all kept (worker/run_train.py replaces tunix's default LatestN(3) preservation; the production run lost updates 103/206/309 to that default on 2026-10-20); after evaluation the user decides"
+  },
+  "variants": {
+    "regen309": {
+      "requested": "User 2026-10-20: regenerate the update-103 and update-309 checkpoints that tunix's default keep-latest-3 retention deleted from the production run",
+      "purpose": "identical training from the base, stopped at update 309 (end of epoch 1); checkpoints at updates 103 and 309",
+      "stop_after_updates": 309,
+      "run_name": "gemma4-26b-a4b-pt98k-sft-r1-regen309",
+      "wandb_run_name": "gemma4-26b-a4b-pt98k-sft-r1-regen309",
+      "shard": "regen309",
+      "run_dir": "/home/rebecca/gemma4-posttraining98k-sft-20261020/regen309",
+      "host_run": "run-regen309"
+    }
   },
   "maxtext_args": [
     "model_name=gemma4-26b",

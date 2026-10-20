@@ -21,6 +21,7 @@ import hashlib
 import json
 import shlex
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -29,7 +30,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-RECIPE = json.loads((HERE / 'recipe.json').read_text())
+sys.path.insert(0, str(HERE / 'worker'))
+import variant  # noqa: E402  pylint: disable=wrong-import-position
+RECIPE = variant.load(HERE / 'recipe.json')  # env SFT_VARIANT: same training, earlier stop, separate names
+TARGET = RECIPE['target']
+TARGET_UPDATES = TARGET['updates']
 EXPERIMENT_ID = RECIPE['experiment']
 TITLE = RECIPE['title']
 PROJECT = 'vision-mix'
@@ -38,10 +43,10 @@ REGION = RECIPE['region']
 # two per update); a checkpoint written on one layout resumes on another.
 PREFERENCE = ('v5p-64', 'v6e-32', 'v5p-32')
 assert set(PREFERENCE) == set(RECIPE['layouts'])
-RUN_DIR = '/home/rebecca/gemma4-posttraining98k-sft-20261020'
+RUN_DIR = TARGET['run_dir'] or '/home/rebecca/gemma4-posttraining98k-sft-20261020'
 HOST_BASE = '/home/rebecca/gemma4-pt98k-sft'
 RUNTIME = HOST_BASE + '/runtime'
-RUN = HOST_BASE + '/run'
+RUN = HOST_BASE + '/' + TARGET['host_run']
 DATA = HOST_BASE + '/data/train.jsonl'
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
 WORKER_REL = EXPERIMENT_REL + '/worker'
@@ -50,7 +55,7 @@ SSH_KEY = '/home/rebecca/.ssh/google_compute_engine'
 JOBMAN_PY = '/home/rebecca/.venvs/jobman-v4/bin/python'
 WANDB_CLI = '/home/rebecca/gemma4-26b-gsm8k-20260911/wandb-observer-venv/bin/wandb'  # 0.30, reads 0.28 offline runs
 BOARD = 'http://127.0.0.1:8787/api/snapshot'
-SHARD = 'production'
+SHARD = TARGET['shard']
 UNIT_PREFIX = 'g4pt98k'
 
 
@@ -361,7 +366,7 @@ def maxtext_command(state, worker):
       f'hf_train_files={DATA}', f'load_parameters_path={RECIPE["base_checkpoint"]}',
       f'base_output_directory={out["base_output_directory"]}', f'run_name={out["run_name"]}', f'jax_cache_dir={RUN}/jax-cache']
   tracked = [py, f'{src}/{WORKER_REL}/tracked_entry.py', '--log', f'{RUN}/sft-worker.log', '--status', f'{RUN}/sft-worker-status.json',
-             '--run-id', state['run_id'], '--job-id', EXPERIMENT_ID, '--worker', str(worker), '--total-steps', str(RECIPE['optimizer_updates']),
+             '--run-id', state['run_id'], '--job-id', EXPERIMENT_ID, '--worker', str(worker), '--total-steps', str(TARGET_UPDATES),
              '--wandb-project', RECIPE['tracking']['wandb_project'], '--wandb-run-name', RECIPE['tracking']['wandb_run_name'], '--']
   return tracked + [py, '-u', f'{src}/{WORKER_REL}/run_train.py'] + args
 
@@ -385,7 +390,7 @@ def cmd_start(args):
   env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
              HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=f'{state["src"]}/{WORKER_REL}', WANDB_MODE='offline',
              WANDB_SILENT='true', WANDB_DIR=RUN, WANDB_ENTITY=RECIPE['tracking']['wandb_entity'], SFT_DATA=DATA, SFT_RUN_DIR=RUN,
-             SFT_RUN_ID=claim['run_id'], SFT_ACCELERATOR=state['accelerator'], MAXTEXT_ROOT=f'{state["src"]}/third_party/maxtext')
+             SFT_RUN_ID=claim['run_id'], SFT_ACCELERATOR=state['accelerator'], SFT_VARIANT=TARGET['variant'] or '', MAXTEXT_ROOT=f'{state["src"]}/third_party/maxtext')
   tag = claim['run_id'][:8]
 
   def start(w):

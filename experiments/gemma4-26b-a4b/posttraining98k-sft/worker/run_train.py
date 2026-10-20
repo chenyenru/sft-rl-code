@@ -6,6 +6,7 @@ clipping inside it, full shuffle buffer per epoch, data-position skip on resume.
 tunix never accumulates and the Gemma v6e-16 memory patches (native-accumulator removal, model-buffer donation) are
 not needed on the v6e-32/v5p layouts. Every config value is checked against recipe.json before training.
 """
+import dataclasses
 import functools
 import hashlib
 import json
@@ -18,7 +19,9 @@ from pathlib import Path
 import optax
 
 ROOT = Path(__file__).resolve().parent
-RECIPE = json.loads((ROOT.parent / 'recipe.json').read_text())
+sys.path.insert(0, str(ROOT))
+import variant  # noqa: E402  (stdlib only)
+RECIPE = variant.load(ROOT.parent / 'recipe.json')  # env SFT_VARIANT may stop the identical training earlier
 RECIPE_HASH = hashlib.sha256((ROOT.parent / 'recipe.json').read_bytes()).hexdigest()
 DATA = Path(os.environ['SFT_DATA'])
 RUN = Path(os.environ['SFT_RUN_DIR'])
@@ -28,7 +31,8 @@ TEMPLATE = ROOT / 'chat-template.jinja'
 assert TEMPLATE.is_file()  # MaxText silently falls back to the tokenizer's template when the path is missing
 MPU = RECIPE['microbatches_per_update']
 LAYOUT = RECIPE['layouts'][os.environ['SFT_ACCELERATOR']]  # set by the launcher from the claimed slice
-UPDATES = RECIPE['optimizer_updates']
+UPDATES = RECIPE['optimizer_updates']  # the LR schedule always spans all 618 updates
+STOP_STEPS = RECIPE['target']['updates'] * MPU  # trainer microbatches this run trains (1236, or fewer for a variant)
 
 from absl import app  # noqa: E402
 import datasets  # noqa: E402
@@ -36,6 +40,8 @@ import jax  # noqa: E402
 from maxtext.trainers.post_train.hooks import BaseDataHooks, BaseTrainingHooks  # noqa: E402
 from maxtext.trainers.post_train.sft import train_sft  # noqa: E402
 from maxtext.input_pipeline import input_pipeline_interface  # noqa: E402
+from orbax.checkpoint import v1 as ocp_v1  # noqa: E402
+from tunix.sft import checkpoint_options as tunix_checkpoint_options  # noqa: E402
 
 original_loading = input_pipeline_interface.get_process_loading_real_data
 
@@ -53,6 +59,20 @@ def checked_loading(*args, **kwargs):
 
 
 input_pipeline_interface.get_process_loading_real_data = checked_loading
+# tunix's default preservation policy is LatestN(3): on 2026-10-20 it deleted the production run's update-103/206/309
+# checkpoints as later ones were saved (MaxText passes v0 options with max_to_keep=None, which falls back to it).
+# AGENTS.md keeps every unverified checkpoint, and evaluation needs updates 103 and 309: keep them all.
+KEEP_CHECKPOINTS = 1_000_000
+original_resolve = tunix_checkpoint_options.resolve_checkpointing_defaults
+
+
+def keep_every_checkpoint(options=None):
+  resolved = original_resolve(options)
+  return dataclasses.replace(resolved, preservation_policy=ocp_v1.training.preservation_policies.LatestN(n=KEEP_CHECKPOINTS))
+
+
+tunix_checkpoint_options.resolve_checkpointing_defaults = keep_every_checkpoint
+
 original_get_optimizer = train_sft.optimizers.get_optimizer
 
 
@@ -95,7 +115,7 @@ def resumed_load(self, ctx):
   # tunix loads the next batch before its max_steps check. With per_device_batch_size < 1 only some hosts read real
   # data; end the loop on every host at the same point so the final checkpoint barrier is reached together
   # (the Qwen3.5 run aborted its slice twice on 2026-10-12 without this).
-  if ctx.train_steps >= RECIPE['trainer_steps']:
+  if ctx.train_steps >= STOP_STEPS:
     print(f'SFT_DATA_END trainer_steps={ctx.train_steps}', flush=True)
     return None
   return original_load(self, ctx)
@@ -134,10 +154,15 @@ def checked_setup(mt_config, *args, **kwargs):
   if os.environ.get('WANDB_MODE') != 'offline':
     raise RuntimeError('W&B runs offline on the hosts; the controller supervisor syncs it')
   trainer, mesh = original_setup(mt_config, *args, **kwargs)
+  policy = trainer.checkpoint_manager._options.preservation_policy  # pylint: disable=protected-access
+  if getattr(policy, 'n', None) != KEEP_CHECKPOINTS:
+    raise RuntimeError(f'checkpoint preservation policy {policy!r} would delete checkpoints')
+  if STOP_STEPS < RECIPE['trainer_steps']:
+    trainer.config.max_steps = STOP_STEPS  # a variant stops the identical run at an earlier checkpoint
   if trainer.train_steps % MPU:
     raise RuntimeError('Restored mid-update; checkpoints are at update boundaries only')
   restored = trainer.train_steps // MPU
-  record = dict(run_id=os.environ.get('SFT_RUN_ID'), worker=WORKER, restored_microbatches=trainer.train_steps,
+  record = dict(run_id=os.environ.get('SFT_RUN_ID'), worker=WORKER, variant=RECIPE['target']['variant'], stop_steps=STOP_STEPS, restored_microbatches=trainer.train_steps,
                 restored_optimizer_step=restored, recipe_hash=RECIPE_HASH, at=time.time())
   tmp = RUN / f'restore-worker-{WORKER}.tmp'
   tmp.write_text(json.dumps(record))
