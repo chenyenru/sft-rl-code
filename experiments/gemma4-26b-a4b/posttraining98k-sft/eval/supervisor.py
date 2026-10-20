@@ -982,6 +982,7 @@ class Supervisor:
       jobman('lifecycle', experiment=EXPERIMENT_ID, state='COMPLETED',
              note=f'All checkpoints evaluated under manifest v2 {MANIFEST_SHA[:12]}; results {RUN_DIR / "results"}')
     self.write_status(phases, wanted, verdicts, lifecycle)
+    self.save()
 
   def write_status(self, phases, wanted, verdicts, lifecycle):
     labels = {}
