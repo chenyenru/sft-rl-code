@@ -1,0 +1,577 @@
+"""Stage and run the Gemma 4 26B-A4B base PostTraining9.8k SFT on idle, unreserved us-east5 capacity.
+
+Run from the us-east5 controller (supervisor.py drives it; every subcommand is idempotent):
+
+  launch.py candidates   read-only: every compatible us-east5 slot and why it is or is not launchable
+  launch.py select       bind the first launchable slot (READY, healthy, unreserved, unclaimed, idle chips)
+  launch.py claim        Jobman claim on the bound slot (taken before staging)
+  launch.py stage        bundle (committed repo + submodules + tokenizer + train.jsonl), unpacked on every host
+  launch.py setup        build the pinned runtime on every host (runtime/host_setup.sh)
+  launch.py start        one tracked MaxText train_sft process per host (worker/tracked_entry.py)
+  launch.py status | collect | sync-wandb | stop --reason R
+
+Capacity policy (AGENTS.md): only slots that no other experiment holds. A slot whose board reservation or central
+capacity reservation names another experiment is never used, so the active RL runs keep their capacity. Placement
+is us-east5 only: the controller, data, base checkpoint and bucket are there; nothing is staged to other regions.
+Workers log W&B offline; the controller syncs it, so no credential reaches the hosts. Nothing goes to Hugging Face.
+"""
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import shlex
+import subprocess
+import tarfile
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+RECIPE = json.loads((HERE / 'recipe.json').read_text())
+EXPERIMENT_ID = RECIPE['experiment']
+TITLE = RECIPE['title']
+PROJECT = 'vision-mix'
+REGION = RECIPE['region']
+# Preference: the most HBM headroom and speed first. The recipe is identical on every layout (16-row microbatches,
+# two per update); a checkpoint written on one layout resumes on another.
+PREFERENCE = ('v5p-64', 'v6e-32', 'v5p-32')
+assert set(PREFERENCE) == set(RECIPE['layouts'])
+RUN_DIR = '/home/rebecca/gemma4-posttraining98k-sft-20261020'
+HOST_BASE = '/home/rebecca/gemma4-pt98k-sft'
+RUNTIME = HOST_BASE + '/runtime'
+RUN = HOST_BASE + '/run'
+DATA = HOST_BASE + '/data/train.jsonl'
+EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
+WORKER_REL = EXPERIMENT_REL + '/worker'
+TOKENIZER_SRC = Path(RECIPE['tokenizer_source'])
+SSH_KEY = '/home/rebecca/.ssh/google_compute_engine'
+JOBMAN_PY = '/home/rebecca/.venvs/jobman-v4/bin/python'
+WANDB_CLI = '/home/rebecca/gemma4-26b-gsm8k-20260911/wandb-observer-venv/bin/wandb'  # 0.30, reads 0.28 offline runs
+BOARD = 'http://127.0.0.1:8787/api/snapshot'
+SHARD = 'production'
+UNIT_PREFIX = 'g4pt98k'
+
+
+def git(*args, cwd=REPO):
+  return subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def bundle_key():
+  if git('status', '--porcelain', '--ignore-submodules=none'):
+    raise SystemExit('Commit the repo (and submodules) first: the bundle is built from HEAD.')
+  heads = [git('rev-parse', 'HEAD')] + [git('rev-parse', 'HEAD', cwd=REPO / m) for m in ('third_party/maxtext', 'third_party/tunix')]
+  return hashlib.sha256(' '.join(heads).encode()).hexdigest()[:16], heads
+
+
+def jobman_json(code, *args, stdin=None):
+  p = subprocess.run([JOBMAN_PY, '-c', code, *args], capture_output=True, text=True, input=stdin)
+  if p.returncode:
+    raise RuntimeError(f'jobman call failed: {p.stderr[-1500:]}')
+  return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def node(resource_id):
+  """The TPU currently bound to the Jobman resource (follows replacements under the same resource ID)."""
+  code = ('import json,sys;from jobman.database import Database;'
+          'print(json.dumps(Database().resource_observation_identity(sys.argv[1])))')
+  identity = jobman_json(code, resource_id)
+  if not identity or identity['accelerator'] not in RECIPE['layouts']:
+    raise SystemExit(f'No {"/".join(PREFERENCE)} bound to {resource_id}: {identity}')
+  if not identity['zone'].startswith(REGION + '-'):
+    raise SystemExit(f'{resource_id} is in {identity["zone"]}, not {REGION}')  # never stage to another region
+  return dict(identity, resource_id=resource_id)
+
+
+def hosts(identity):
+  return RECIPE['layouts'][identity['accelerator']]['processes']
+
+
+def ssh(command, identity, worker='all', timeout=900, check=True, stdin=None):
+  cmd = ['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', identity['tpu_name'], f'--project={PROJECT}', f'--zone={identity["zone"]}',
+         f'--worker={worker}', f'--ssh-key-file={SSH_KEY}', '--quiet', f'--command={command}']
+  p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=stdin)
+  if check and p.returncode:
+    raise RuntimeError(f'ssh worker {worker} failed ({p.returncode}): {p.stderr[-2000:]}{p.stdout[-2000:]}')
+  return p
+
+
+def per_worker(fn, identity):
+  n = hosts(identity)
+  with concurrent.futures.ThreadPoolExecutor(n) as ex:
+    return list(ex.map(fn, range(n)))
+
+
+def describe(identity):
+  p = subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'describe', identity['tpu_name'], f'--project={PROJECT}',
+                      f'--zone={identity["zone"]}', '--format=json'], capture_output=True, text=True, check=True)
+  return json.loads(p.stdout)
+
+
+def devices_idle(identity):
+  """IDLE/BUSY per host from the TPU device files. A failed SSH raises: it never counts as idle."""
+  code = ('d=$(ls /dev/vfio | grep -E "^[0-9]+$" | sed "s|^|/dev/vfio/|"); '
+          'if sudo -n fuser $d >/dev/null 2>&1; then echo BUSY; else echo IDLE; fi')
+  return per_worker(lambda w: ssh(code, identity, worker=w, timeout=120).stdout.strip().splitlines()[-1], identity)
+
+
+def systemd_run(unit, command, env, log, workdir):
+  setenv = ' '.join('--setenv=' + shlex.quote(f'{k}={v}') for k, v in env.items())
+  return (f'sudo -n systemctl reset-failed {unit} 2>/dev/null; '
+          f'sudo -n systemd-run --uid=rebecca --collect --unit={unit} --property=WorkingDirectory={workdir} '
+          f'--property=LimitMEMLOCK=infinity --property=LimitNOFILE=1048576 '
+          f'--property=StandardOutput=append:{log} --property=StandardError=append:{log} {setenv} '
+          + ' '.join(shlex.quote(c) for c in command) + f' && echo {unit}')
+
+
+def load_state(args):
+  p = Path(args.run_dir) / 'launch-state.json'
+  return json.loads(p.read_text()) if p.exists() else {}
+
+
+def save_state(args, state):
+  p = Path(args.run_dir) / 'launch-state.json'
+  t = p.with_suffix('.tmp')
+  t.write_text(json.dumps(state, indent=2, default=str))
+  t.replace(p)
+
+
+def identity(state):
+  return node(state['resource_id'])
+
+
+# ----------------------------------------------------------------------------------------------- capacity selection
+def claim_rows():
+  code = ('import json;from jobman.database import Database;from jobman.external import ExternalRuns;'
+          'print(json.dumps([dict(experiment_id=r["experiment_id"],resource_id=r["resource_id"],state=r["state"]) for r in ExternalRuns(Database()).rows() '
+          'if r["state"] in ("RUNNING","UNKNOWN","LAUNCHING")]))')
+  return jobman_json(code)
+
+
+def central_reservations():
+  code = ('import sys,json;sys.path.insert(0,"/home/rebecca/controller/central-recovery-20260920");'
+          'import staging_reservations;print(json.dumps(staging_reservations.reservations()))')
+  return jobman_json(code)
+
+
+def board_resources():
+  with urllib.request.urlopen(BOARD, timeout=25) as r:
+    return json.load(r)['resources']
+
+
+def candidates():
+  """Every rebecca us-east5 slot of a recipe accelerator, in preference order, with the board's view of it."""
+  rows = [r for r in board_resources()
+          if r.get('region') == REGION and r.get('accelerator') in RECIPE['layouts'] and 'rebecca' in (r.get('tpu_name') or '')]
+  return sorted(rows, key=lambda r: (PREFERENCE.index(r['accelerator']), r['resource_id']))
+
+
+def launchable(row, claimed, central):
+  """(identity, described) when the slot may be used now; otherwise the reason it may not."""
+  rid = row['resource_id']
+  owner = (row.get('reservation') or {}).get('experiment_id')
+  if owner and owner != EXPERIMENT_ID:
+    return f'reserved for {owner} ({(row.get("reservation") or {}).get("kind")})'
+  if rid in claimed:
+    return f'claimed by {claimed[rid]}'
+  if row.get('cloud_state') != 'READY':
+    return f'cloud {row.get("cloud_state")}'
+  try:
+    ident = node(rid)
+    held = central.get(ident['tpu_name'])
+    if held and held != EXPERIMENT_ID:
+      return f'central capacity reservation for {held}'
+    described = describe(ident)
+    if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY'):
+      return f'{described.get("state")} {described.get("health")}'
+    if len(described.get('networkEndpoints', [])) != hosts(ident):
+      return f'{len(described.get("networkEndpoints", []))} hosts, layout needs {hosts(ident)}'
+    idle = devices_idle(ident)
+    if idle != ['IDLE'] * hosts(ident):
+      return f'chips not idle: {idle}'
+  except (SystemExit, subprocess.CalledProcessError, RuntimeError, subprocess.TimeoutExpired) as e:
+    return f'probe failed: {str(e)[-200:]}'
+  return ident, described
+
+
+def cmd_candidates(args):
+  claimed = {r['resource_id']: r['experiment_id'] for r in claim_rows()}
+  central = central_reservations()
+  for row in candidates():
+    verdict = launchable(row, claimed, central) if args.probe else (
+        (row.get('reservation') or {}).get('experiment_id') or row.get('cloud_state'))
+    print(f'{row["resource_id"]:55} {row["accelerator"]:7} {verdict if isinstance(verdict, str) else "LAUNCHABLE"}')
+
+
+def cmd_select(args):
+  """Bind the first launchable slot. Returns (identity, described) or (None, reasons)."""
+  claimed = {r['resource_id']: r['experiment_id'] for r in claim_rows()}
+  central = central_reservations()
+  reasons = {}
+  for row in candidates():
+    verdict = launchable(row, claimed, central)
+    if isinstance(verdict, str):
+      reasons[row['resource_id']] = verdict
+      continue
+    ident, described = verdict
+    state = load_state(args)
+    if state.get('resource_id') != row['resource_id']:
+      state.update(resource_id=row['resource_id'], staged_node_id=None, setup_unit=None)
+    save_state(args, state)
+    return ident, described
+  return None, reasons
+
+
+# ------------------------------------------------------------------------------------------------------- Jobman claim
+def jobman_claim(state, ident, note):
+  code = r'''
+import json, sys
+from jobman.database import Database
+from jobman.external import ExternalRuns
+q = json.loads(sys.stdin.read())
+DB = Database(); STORE = ExternalRuns(DB)
+active = {'RUNNING', 'UNKNOWN', 'LAUNCHING'}
+for r in STORE.rows():
+    if r['resource_id'] == q['rid'] and r['state'] in active:
+        raise SystemExit('Active claim on the slice: %s %s' % (r['experiment_id'], r['state']))
+DB.set_experiment_lifecycle(q['experiment'], 'ACTIVE', note=q['note'])
+DB.register_experiment_shards(q['experiment'], [q['shard']])
+c = STORE.claim(q['experiment'], q['shard'], q['rid'], expected_tpu_name=q['node'])
+print(json.dumps(dict(run_id=c['run_id'], claim_token=c['claim_token'])))
+'''
+  q = dict(rid=state['resource_id'], experiment=EXPERIMENT_ID, shard=SHARD, node=ident['tpu_name'], note=note)
+  return jobman_json(code, stdin=json.dumps(q))
+
+
+def jobman(state_name, state, detail, output_uri=None, output_checksum=None):
+  """Observe the held claim. Jobman accepts SUCCEEDED only with a durable output URI and its checksum."""
+  code = ('import json,sys;from jobman.database import Database;from jobman.external import ExternalRuns;'
+          'q=json.loads(sys.stdin.read());S=ExternalRuns(Database());'
+          'S.observe(q["token"],q["state"],detail=json.dumps(q["detail"]),'
+          '**({"output_uri":q["uri"],"output_checksum":q["checksum"]} if q.get("uri") else {}))')
+  p = subprocess.run([JOBMAN_PY, '-c', code], capture_output=True, text=True,
+                     input=json.dumps(dict(token=state['claim']['claim_token'], state=state_name, detail=detail, uri=output_uri,
+                                           checksum=output_checksum)))
+  if p.returncode:
+    raise RuntimeError(f'Jobman observe {state_name} failed: {p.stderr[-600:]}')
+
+
+def claim_state(state):
+  code = ('import sys;from jobman.database import Database;from jobman.external import ExternalRuns;'
+          'print(next(r["state"] for r in ExternalRuns(Database()).rows() if r["claim_token"]==sys.argv[1]))')
+  return subprocess.run([JOBMAN_PY, '-c', code, state['claim']['claim_token']], check=True, capture_output=True,
+                        text=True).stdout.strip()
+
+
+def cmd_claim(args, ident=None, described=None):
+  state = load_state(args)
+  if state.get('claim') and not state.get('claim_closed'):
+    return state
+  ident = ident or identity(state)
+  described = described or describe(ident)
+  claim = jobman_claim(state, ident, f'{TITLE}: claimed {ident["tpu_name"]} ({ident["accelerator"]}) before staging')
+  state.update(claim=claim, run_id=claim['run_id'], tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=str(described.get('id')),
+               accelerator=ident['accelerator'], claimed_at=time.time())
+  for k in ('claim_closed', 'stopped', 'running', 'units'):
+    state.pop(k, None)
+  save_state(args, state)
+  jobman('RUNNING', state, dict(phase='STAGING', tracking=dict(root=RUN, wandb_project=RECIPE['tracking']['wandb_project'])))
+  return state
+
+
+# ----------------------------------------------------------------------------------------- staging and runtime setup
+def cmd_stage(args):
+  state = load_state(args)
+  key, heads = bundle_key()
+  ident = identity(state)
+  src = f'{HOST_BASE}/src/{key}'
+  data = Path(RECIPE['train_jsonl'])
+  assert hashlib.sha256(data.read_bytes()).hexdigest() == RECIPE['train_jsonl_sha256'], 'training data hash'
+  assert hashlib.sha256((TOKENIZER_SRC / 'tokenizer.json').read_bytes()).hexdigest() == RECIPE['tokenizer_json_sha256']
+  with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
+    tar_path = Path(tmp) / f'bundle-{key}.tar'
+    with tarfile.open(tar_path, 'w') as tar:
+      for (rel, cwd), head in zip((('', REPO), ('third_party/maxtext/', REPO / 'third_party/maxtext'),
+                                   ('third_party/tunix/', REPO / 'third_party/tunix')), heads):
+        archive = subprocess.run(['git', 'archive', '--format=tar', f'--prefix=src/{rel}', head], cwd=cwd,
+                                 check=True, capture_output=True).stdout
+        part = Path(tmp) / 'part.tar'
+        part.write_bytes(archive)
+        with tarfile.open(part) as p:
+          for m in p.getmembers():
+            tar.addfile(m, p.extractfile(m) if m.isfile() else None)
+        part.unlink()
+      for f in ('tokenizer.json', 'tokenizer_config.json'):
+        tar.add(TOKENIZER_SRC / f, arcname=f'src/{EXPERIMENT_REL}/assets/tokenizer/{f}')
+      tar.add(data, arcname='data/train.jsonl')
+    digest = hashlib.sha256(tar_path.read_bytes()).hexdigest()
+    print(f'bundle {key}: {tar_path.stat().st_size / 1e6:.0f} MB sha256 {digest[:16]}', flush=True)
+    remote_tar = f'/tmp/{UNIT_PREFIX}-bundle-{key}.tar'
+    subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'scp', str(tar_path), f'{ident["tpu_name"]}:{remote_tar}', f'--project={PROJECT}',
+                    f'--zone={ident["zone"]}', '--worker=all', f'--ssh-key-file={SSH_KEY}', '--quiet'],
+                   check=True, capture_output=True, timeout=1800)
+  unpack = (f'set -e; test "$(sha256sum {remote_tar} | cut -c1-64)" = {digest}; '
+            f'mkdir -p {src} {RUNTIME} {RUN} $(dirname {DATA}); tmp=$(mktemp -d {HOST_BASE}/unpack.XXXX); tar -xf {remote_tar} -C $tmp; '
+            f'rm -rf {src}; mv $tmp/src {src}; mv $tmp/data/train.jsonl {DATA}; rm -rf $tmp {remote_tar}; '
+            f'test "$(sha256sum {DATA} | cut -c1-64)" = {RECIPE["train_jsonl_sha256"]}; echo "$(hostname) staged {key}"')
+  for line in per_worker(lambda w: ssh(unpack, ident, worker=w).stdout.strip().splitlines()[-1], ident):
+    print(line)
+  state = load_state(args)
+  state.update(bundle_key=key, heads=heads, bundle_sha256=digest, src=src, staged_at=time.time(),
+               staged_node=ident['tpu_name'], staged_node_id=str(describe(ident).get('id')))
+  state.pop('setup_unit', None)
+  save_state(args, state)
+
+
+def cmd_setup(args):
+  state = load_state(args)
+  key, src = state['bundle_key'], state['src']
+  ident = identity(state)
+  unit = f'{UNIT_PREFIX}-setup-{key[:8]}'
+  log = f'{RUNTIME}/setup-{key}.log'
+  start = (f'test -f {RUNTIME}/setup-{key}.json && echo READY && exit 0; '
+           f'systemctl is-active --quiet {unit} && echo RUNNING && exit 0; '
+           + systemd_run(unit, ['bash', f'{src}/{EXPERIMENT_REL}/runtime/host_setup.sh'],
+                         dict(REPO=src, RUNTIME=RUNTIME, SETUP_KEY=key, SFT_DATA=DATA, HOME='/home/rebecca'), log, src))
+  for w, out in enumerate(per_worker(lambda w: ssh(start, ident, worker=w).stdout.strip().splitlines()[-1], ident)):
+    print(f'worker {w}: {out}')
+  state['setup_unit'] = unit
+  save_state(args, state)
+
+
+def setup_status(state, ident):
+  key, unit = state['bundle_key'], state.get('setup_unit', '')
+  probe = (f'if test -f {RUNTIME}/setup-{key}.json; then echo READY; '
+           f'elif systemctl is-active --quiet {unit}; then echo "RUNNING $(grep -o "SETUP_PHASE=[a-z_]*" '
+           f'{RUNTIME}/setup-{key}.log | tail -1)"; else echo "STOPPED"; tail -5 {RUNTIME}/setup-{key}.log; fi')
+  return per_worker(lambda w: ssh(probe, ident, worker=w, check=False).stdout.strip(), ident)
+
+
+# ---------------------------------------------------------------------------------------------------------- training
+def maxtext_command(state, worker):
+  src = state['src']
+  py = f'{RUNTIME}/venv/bin/python'
+  out = RECIPE['output']
+  layout = RECIPE['layouts'][state['accelerator']]
+  placement = [f'ici_fsdp_parallelism={layout["ici_fsdp_parallelism"]}', f'ici_tensor_parallelism={layout["ici_tensor_parallelism"]}',
+               f'per_device_batch_size={layout["per_device_batch_size"]}']
+  args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + RECIPE['maxtext_args'] + placement + [
+      f'tokenizer_path={src}/{EXPERIMENT_REL}/assets/tokenizer', f'chat_template_path={src}/{WORKER_REL}/chat-template.jinja',
+      f'hf_train_files={DATA}', f'load_parameters_path={RECIPE["base_checkpoint"]}',
+      f'base_output_directory={out["base_output_directory"]}', f'run_name={out["run_name"]}', f'jax_cache_dir={RUN}/jax-cache']
+  tracked = [py, f'{src}/{WORKER_REL}/tracked_entry.py', '--log', f'{RUN}/sft-worker.log', '--status', f'{RUN}/sft-worker-status.json',
+             '--run-id', state['run_id'], '--job-id', EXPERIMENT_ID, '--worker', str(worker), '--total-steps', str(RECIPE['optimizer_updates']),
+             '--wandb-project', RECIPE['tracking']['wandb_project'], '--wandb-run-name', RECIPE['tracking']['wandb_run_name'], '--']
+  return tracked + [py, '-u', f'{src}/{WORKER_REL}/run_train.py'] + args
+
+
+def cmd_start(args):
+  state = load_state(args)
+  if state.get('running'):
+    raise SystemExit('Already started; use status/stop.')
+  if not state.get('claim') or state.get('claim_closed'):
+    raise SystemExit('Claim the slice first.')
+  ident = identity(state)
+  if any(not s.startswith('READY') for s in setup_status(state, ident)):
+    raise SystemExit('Runtime setup is not READY on every host.')
+  described = describe(ident)
+  idle = devices_idle(ident)
+  if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY') or idle != ['IDLE'] * hosts(ident):
+    raise SystemExit(f'Slice not launchable: {described.get("state")} {described.get("health")} {idle}')
+  if str(described.get('id')) != state.get('node_id'):
+    raise SystemExit('The claimed TPU instance was replaced; close the claim and claim again.')
+  claim = state['claim']
+  env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
+             HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=f'{state["src"]}/{WORKER_REL}', WANDB_MODE='offline',
+             WANDB_SILENT='true', WANDB_DIR=RUN, WANDB_ENTITY=RECIPE['tracking']['wandb_entity'], SFT_DATA=DATA, SFT_RUN_DIR=RUN,
+             SFT_RUN_ID=claim['run_id'], SFT_ACCELERATOR=state['accelerator'], MAXTEXT_ROOT=f'{state["src"]}/third_party/maxtext')
+  tag = claim['run_id'][:8]
+
+  def start(w):
+    # A new attempt keeps the previous attempt's files beside it; MaxText resumes from the bucket checkpoints.
+    prep = (f'mkdir -p {RUN}; cd {RUN}; for f in sft-worker.log sft-worker-status.json progress-worker-{w}.json restore-worker-{w}.json; do '
+            f'test -f $f && mv $f $f.before-{tag}; done; '
+            # A reused host can keep another job's libtpu lockfile; clear it only when the chips are idle.
+            f'd=$(ls /dev/vfio | grep -E "^[0-9]+$" | sed "s|^|/dev/vfio/|"); '
+            f'if test -e /tmp/libtpu_lockfile && ! sudo -n fuser $d >/dev/null 2>&1; then sudo -n rm -f /tmp/libtpu_lockfile; fi; ')
+    unit = f'{UNIT_PREFIX}-sft-{tag}-w{w}'
+    run = systemd_run(unit, maxtext_command(state, w), dict(env, SFT_WORKER=str(w)), f'{RUN}/sft-unit.log',
+                      f'{state["src"]}/third_party/maxtext')
+    return ssh(prep + run, ident, worker=w).stdout.strip().splitlines()[-1]
+  units = per_worker(start, ident)
+  state.update(units=units, running=time.time(), attempt_started_step=state.get('optimizer_step', 0))
+  save_state(args, state)
+  jobman('RUNNING', state, dict(phase='STARTING', units=units, accelerator=state['accelerator'],
+                                tracking=dict(root=RUN, status=f'{RUN}/sft-worker-status.json', log=f'{RUN}/sft-worker.log',
+                                              wandb_project=RECIPE['tracking']['wandb_project'])))
+  print(json.dumps(dict(run_id=claim['run_id'], units=units), indent=2))
+
+
+def read_status(state, ident):
+  """Per host: tracked status, restore record and the last log line (None fields when absent)."""
+  code = ('import json,pathlib,sys;r=pathlib.Path(%r);w=sys.argv[1];out={}\n'
+          'for k,n in (("status","sft-worker-status.json"),("restore","restore-worker-%%s.json"%%w)):\n'
+          ' p=r/n\n'
+          ' out[k]=json.loads(p.read_text()) if p.exists() else None\n'
+          'print(json.dumps(out))') % RUN
+
+  def probe(w):
+    p = ssh(f'python3 -c {shlex.quote(code)} {w}', ident, worker=w, check=False, timeout=120)
+    try:
+      return json.loads(p.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError):
+      return {'ssh_error': (p.stderr or p.stdout)[-300:]}
+  return per_worker(probe, ident)
+
+
+def cmd_status(args):
+  state = load_state(args)
+  ident = identity(state)
+  if not state.get('running'):
+    for w, s in enumerate(setup_status(state, ident)):
+      print(f'worker {w} setup: {s[:200]}')
+    return
+  for w, s in enumerate(read_status(state, ident)):
+    st = s.get('status') or {}
+    print(w, json.dumps({k: st.get(k) for k in ('state', 'phase', 'optimizer_step', 'updated_at', 'last_log_at', 'exit_code')}),
+          json.dumps(s.get('restore')), s.get('ssh_error', '')[:200])
+
+
+def claimed_slice_gone(state):
+  p = subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'describe', state['tpu_name'], f'--project={PROJECT}',
+                      f'--zone={state["zone"]}', '--format=json'], capture_output=True, text=True)
+  if p.returncode:
+    return 'NOT_FOUND' in p.stderr
+  n = json.loads(p.stdout)
+  return n.get('state') in ('PREEMPTED', 'DELETING', 'TERMINATED', 'SUSPENDED', 'SUSPENDING') or str(n.get('id')) != state.get('node_id')
+
+
+def cmd_stop(args):
+  """Stop this run's processes (when the slice still exists) and close the Jobman claim."""
+  state = load_state(args)
+  if state.get('running') and not claimed_slice_gone(state):
+    try:
+      ident = identity(state)
+    except SystemExit:  # resource rebound elsewhere: stop on the TPU this attempt ran on
+      ident = dict(tpu_name=state['tpu_name'], zone=state['zone'], accelerator=state['accelerator'])
+    tag = state['run_id'][:8]
+    pattern = WORKER_REL.replace('/worker', '/[w]orker') + '/(run_train|tracked_entry).py'
+    per_worker(lambda w: ssh(f'sudo -n systemctl stop {UNIT_PREFIX}-sft-{tag}-w{w} 2>/dev/null || true; pkill -u rebecca -f "{pattern}" || true',
+                             ident, worker=w, check=False), ident)
+  if state.get('claim') and not state.get('claim_closed'):
+    for attempt in range(25):
+      # A claim whose lease already expired is LOST and Jobman refuses further observations: it is closed.
+      if claim_state(state) == 'LOST':
+        break
+      jobman('ABSENT', state, dict(phase='STOPPED', reason=args.reason, observation=attempt + 1))
+      if claim_state(state) == 'LOST':
+        break
+      time.sleep(35)
+    else:
+      raise SystemExit('Jobman did not close the claim.')
+    state['claim_closed'] = time.time()
+  state['stopped'] = dict(at=time.time(), reason=args.reason)
+  state.pop('running', None)
+  save_state(args, state)
+  print('stopped')
+
+
+# ---------------------------------------------------------------------------------------------- outputs and tracking
+def checkpoint_uri(trainer_step):
+  out = RECIPE['output']
+  return f'{out["base_output_directory"]}/{out["run_name"]}/checkpoints/{trainer_step}'
+
+
+def object_exists(uri):
+  return subprocess.run(['gcloud', 'storage', 'objects', 'describe', uri, '--format=value(name)'], capture_output=True).returncode == 0
+
+
+def checkpoint_checksum(metadata_uri):
+  """sha256 of a checkpoint's _CHECKPOINT_METADATA (one small object read)."""
+  data = subprocess.run(['gcloud', 'storage', 'cat', metadata_uri], check=True, capture_output=True).stdout
+  return 'sha256:' + hashlib.sha256(data).hexdigest()
+
+
+def bucket_region(bucket):
+  return subprocess.run(['gcloud', 'storage', 'buckets', 'describe', f'gs://{bucket}', '--format=value(location)'],
+                        check=True, capture_output=True, text=True).stdout.strip().lower()
+
+
+OUTPUT_FILES = ('sft-worker.log', 'sft-worker-status.json', 'sft-unit.log', 'resolved-config-worker-*.json', 'progress-worker-*.json',
+                'restore-worker-*.json')
+
+
+def cmd_collect(args):
+  """Copy every host's logs, status and resolved config to the controller and the regional bucket (same region)."""
+  state = load_state(args)
+  ident = identity(state)
+  dest = Path(args.run_dir) / 'outputs' / state['run_id']
+  for w in range(hosts(ident)):
+    tar = dest / f'worker-{w:02d}.tar'
+    tar.parent.mkdir(parents=True, exist_ok=True)
+    with tar.open('wb') as f:
+      subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', ident['tpu_name'], f'--project={PROJECT}', f'--zone={ident["zone"]}',
+                      f'--worker={w}', f'--ssh-key-file={SSH_KEY}', '--quiet',
+                      '--command=cd ' + RUN + ' && tar -cf - --ignore-failed-read $(ls -d ' + ' '.join(OUTPUT_FILES) + ' 2>/dev/null)'],
+                     stdout=f, timeout=900, check=False)
+    out = dest / f'worker-{w:02d}'
+    out.mkdir(exist_ok=True)
+    if tar.stat().st_size:
+      subprocess.run(['tar', '-xf', str(tar), '-C', str(out)], check=True)
+    tar.unlink()
+  o = RECIPE['output']
+  prefix = f'{o["base_output_directory"]}/{o["run_name"]}'
+  assert bucket_region(o['bucket']) == ident['zone'].rsplit('-', 1)[0] == REGION  # never copy across regions
+  subprocess.run(['gcloud', 'storage', 'cp', '-r', str(dest), f'{prefix}/run-outputs/'], check=True, capture_output=True, timeout=1800)
+  receipt = dict(at=time.time(), run_id=state['run_id'], local=str(dest), bucket=f'{prefix}/run-outputs/{dest.name}')
+  (dest / 'collect-receipt.json').write_text(json.dumps(receipt, indent=1))
+  print(json.dumps(receipt))
+  return receipt
+
+
+def cmd_sync_wandb(args):
+  """W&B runs offline on JAX process 0 (any host); copy every host's offline runs and sync them. Returns run URLs."""
+  state = load_state(args)
+  ident = identity(state)
+  local = Path(args.run_dir) / 'wandb-offline'
+  local.mkdir(parents=True, exist_ok=True)
+  for w in range(hosts(ident)):
+    tar = local / f'worker-{w}.tar'
+    with tar.open('wb') as f:
+      subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', ident['tpu_name'], f'--project={PROJECT}', f'--zone={ident["zone"]}',
+                      f'--worker={w}', f'--ssh-key-file={SSH_KEY}', '--quiet', f'--command=cd {RUN} && test -d wandb && tar -cf - wandb || true'],
+                     stdout=f, timeout=600)
+    if tar.stat().st_size:
+      subprocess.run(['tar', '-xf', str(tar), '-C', str(local)], check=True)
+    tar.unlink()
+  urls = []
+  for run in sorted((local / 'wandb').glob('offline-run-*')) if (local / 'wandb').exists() else []:
+    p = subprocess.run([WANDB_CLI, 'sync', '--include-synced', '--entity', RECIPE['tracking']['wandb_entity'],
+                        '--project', RECIPE['tracking']['wandb_project'], str(run)], capture_output=True, cwd=local, text=True)
+    text = p.stdout + p.stderr
+    urls += [w.rstrip('.,') for w in text.split() if w.startswith('https://wandb.ai/')]
+    print(run.name, p.returncode)
+  return sorted(set(urls))
+
+
+def main():
+  parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  parser.add_argument('--run-dir', default=RUN_DIR)
+  parser.add_argument('--tmp', default='/tmp')
+  sub = parser.add_subparsers(dest='cmd', required=True)
+  p = sub.add_parser('candidates')
+  p.add_argument('--probe', action='store_true', help='also describe/SSH-probe slots that pass the reservation checks')
+  for name in ('select', 'claim', 'stage', 'setup', 'start', 'status', 'collect', 'sync-wandb'):
+    sub.add_parser(name)
+  p = sub.add_parser('stop')
+  p.add_argument('--reason', required=True)
+  args = parser.parse_args()
+  Path(args.run_dir).mkdir(parents=True, exist_ok=True)
+  result = globals()['cmd_' + args.cmd.replace('-', '_')](args)
+  if args.cmd == 'select':
+    print(json.dumps(result, default=str, indent=1))
+
+
+if __name__ == '__main__':
+  main()

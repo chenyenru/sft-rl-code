@@ -1,0 +1,63 @@
+# Gemma 4 26B-A4B base · PostTraining9.8k math SFT (618 updates)
+
+Requested 2026-10-20: retry the PostTraining9.8k SFT, this time with Gemma 4, and design it so the result shows
+whether SFT helps. The earlier Gemma-3 1B runs moved the 445-question held-out score from 1 to 2. Their leading
+suspect is the update count: 8 × 32K packed rows per update gave only about 50 updates.
+
+User choices (2026-10-20):
+- model `google/gemma-4-26B-A4B`, starting from the base (PT) checkpoint;
+- batch 32, learning rate 1e-5, 2 epochs, which is 618 updates;
+- eval on the 445 held-out questions (greedy, 8192 new tokens) plus AIME 2024+2025 (16384).
+
+- Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-20261020`.
+- Supervisor: `gemma4-pt98k-sft-supervisor.service`.
+- Run dir: `/home/rebecca/gemma4-posttraining98k-sft-20261020`.
+- W&B: `yec01764/gemma4-posttraining98k-sft`, run `gemma4-26b-a4b-pt98k-sft-r1`.
+- Recipe: [`recipe.json`](recipe.json).
+- Data manifest: [`data-manifest.json`](data-manifest.json).
+- Eval protocol: [`eval/manifest-v1.json`](eval/manifest-v1.json).
+
+| Setting | Value |
+|---|---|
+| Data | `dureduck/PostTraining9.8k` @e714a7fe, parquet sha256 944e5d13…. 9,888 rows → `train.jsonl` (question, answer), sha256 f033156e…. Target `<think>…</think>\n\boxed{}` |
+| Gemma 4 lengths | Rendered prompt + completion (MaxText's SFT path): median 574, p99 2,356, max 8,191 tokens. 183 rows exceed 2K, 2 exceed 4K, 1 exceeds 6K |
+| Sequence | 8192, no packing, completion-only loss; no row is truncated |
+| Batch | 32 rows per update = 2 microbatches of 16, averaged with optax.MultiSteps (gradient mean) |
+| Updates | 309 per epoch × 2 epochs (seed-42 then seed-43 full shuffles) = **618** |
+| Tokens per update | ~21.5K real (~18.8K completion), 262,144 padded. The old recipe used ~262K real tokens per update for ~50 updates |
+| Optimizer | AdamW: b1 0.9, b2 0.95, eps 1e-8, weight decay 0.1. Clip global norm 1.0 inside MultiSteps. LR 1e-5, cosine, 5% warmup, final 10% |
+| Precision | bf16 compute, weights and first moment |
+| Checkpoints | Every 103 updates (103, 206, 309 = 1 epoch, 412, 515, 618). Each is the full state (~200 GB) in `gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/` |
+| Layouts | v5p-64 or v6e-32: fsdp16 × tp2, per-device batch 0.5. v5p-32: fsdp16, per-device batch 1. All give one 8192-token row per fsdp shard and are us-east5 only |
+
+## Why these layouts
+
+- **v6e-16 is excluded.** The GSM8K cot6144 SFT on v6e-16 needed 31.96 GB of 31.25 GB HBM at 6144 tokens and fit only with a model-donation patch. 8192 tokens would not fit.
+- **2-host slices (v5p-16) are excluded.** MaxText concatenates the two shuffled epochs into a stream with 2 shards. With 1 or 2 data-loading hosts, `split_dataset_by_node` assigns whole shards, so each host would read a different epoch.
+  - With 3 or more hosts, the split is round-robin. Every microbatch is then the same 16 rows of the global order on every layout.
+  - `tests/test_data_order.py` simulates this with datasets 5.0.1. `worker/run_train.py` refuses fewer than 3 loading hosts.
+
+## Capacity
+
+The supervisor takes only us-east5 slots that are READY and healthy, have no board or central reservation for another experiment, have no active Jobman claim, and have idle chips. The active RL runs keep their capacity. Nothing is staged to other regions.
+
+## Recovery
+
+- The trainer counts microbatches. A restart restores model, optimizer and MultiSteps state from the newest bucket checkpoint and skips the microbatches already consumed.
+- The supervisor stops, closes the claim and claims again when hosts fail, logs go stale for 30 minutes, or the slice is lost.
+- Failures without progress are counted per TPU instance. A checkpoint is marked restore-verified only when an attempt that restored it then measures a later optimizer step.
+
+## Evaluation
+
+[`eval/manifest-v1.json`](eval/manifest-v1.json) fixes the protocol before any inference:
+
+- **Checkpoints:** base step 0 and SFT updates 103, 309 and 618.
+- **Prompt:** zero-shot, training chat template, question verbatim.
+- **Decoding:** greedy. 8192 new tokens for held-out, 16384 for AIME. Stop on `<turn|>` or `<eos>`.
+- **Graders:** primary is `answers.py` (as every earlier held-out-445 number). Secondary is strict Math-Verify.
+- **Comparison:** paired McNemar against step 0.
+- **Diagnostics:** truncation, repetition, language mixing and stray braces.
+
+Version 2 will add the evaluator code hash before the first generation.
+
+Nothing is published to Hugging Face.

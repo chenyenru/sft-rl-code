@@ -1,0 +1,107 @@
+{
+  "manifest": "gemma4-26b-a4b-pt98k-sft-eval",
+  "version": 1,
+  "written_at": "2026-10-20",
+  "status": "PROTOCOL_FIXED_EVALUATOR_PENDING: the protocol below is fixed before any inference. The evaluator adapter (MaxText OfflineEngine runner reading these inputs) is not built yet; version 2 adds its code revision and file hashes and must exist before the first generation.",
+  "purpose": "Measure whether PostTraining9.8k SFT helps Gemma 4 26B-A4B base: identical protocol for the untouched base (step 0) and the SFT checkpoints, paired comparison on the same questions.",
+  "experiment": "gemma4-26b-a4b-posttraining98k-sft-20261020",
+  "checkpoints": [
+    {"label": "base-step0", "optimizer_step": 0, "model": "google/gemma-4-26B-A4B@24548b62aa021d562695c04aaf7758a1ea47990b",
+     "uri": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items",
+     "note": "the exact weights the SFT starts from (recipe.json base_checkpoint)"},
+    {"label": "sft-update103", "optimizer_step": 103, "trainer_step": 206, "epoch": 0.33,
+     "uri": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/206", "item": "model parameters only"},
+    {"label": "sft-update309", "optimizer_step": 309, "trainer_step": 618, "epoch": 1.0,
+     "uri": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/618", "item": "model parameters only"},
+    {"label": "sft-update618", "optimizer_step": 618, "trainer_step": 1236, "epoch": 2.0,
+     "uri": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/1236", "item": "model parameters only"}
+  ],
+  "checkpoint_note": "Update 103 replaces the planned update 100 so that every evaluated step is a saved checkpoint (one every 103 updates). Each SFT checkpoint is identified by its _CHECKPOINT_METADATA sha256, recorded in results when evaluated.",
+  "datasets": {
+    "heldout445": {
+      "path": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/heldout445-validation.parquet",
+      "sha256": "be5dfae05b69d056c857add6fa3a416e15e7bbe90f7a8a15699fb29466d9e8e1",
+      "split": "validation (group-disjoint 95/5 split of the PostTraining pool)", "rows": 445, "selection": "all rows, file order",
+      "fields": {"question": "problem", "gold": "reference_answer", "id": "id"},
+      "composition": {"math": 244, "omni_math": 134, "olympiadbench": 34, "numina_olympiads_ref": 26, "olymmath": 7},
+      "contamination_check": "0 exact (normalized) problem matches and 0 shared problem_group_sha256 with the 9,888 training rows (checked 2026-10-20)",
+      "max_new_tokens": 8192
+    },
+    "aime2024": {
+      "path": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/aime2024.json",
+      "sha256": "2d1a4ce3e58ac69b69b157a66d2d10c3168d389924dff5b1e3ea8037013aa036",
+      "source": "rllm/DeepScaleR test/math/aime.json (copy from gemma4-base-deepscaler-eval-asia-20261005)", "rows": 30, "selection": "all",
+      "fields": {"question": "problem", "gold": "answer"}, "max_new_tokens": 16384
+    },
+    "aime2025": {
+      "path": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/aime2025.parquet",
+      "sha256": "90610649ccd164761d94b9b31b33fecc824be8063aa6e9a9972e10ed04ec0f35",
+      "source": "mnoukhov/aime_2025_openinstruct (copy from ngu-section5-20260916/aime2025)", "rows": 30, "selection": "all",
+      "fields": {"question": "problem", "gold": "answer"}, "max_new_tokens": 16384
+    },
+    "aime_contamination_check": "0 exact (normalized) matches with the training problems; shared 12-word spans are only answer-format boilerplate (checked 2026-10-20)"
+  },
+  "prompt": {
+    "shots": 0,
+    "system_prompt": null,
+    "user_content": "the question text verbatim (the same form as the training user turns; held-out messages[0].content == problem for 445/445)",
+    "template_file": "experiments/gemma4-26b-a4b/posttraining98k-sft/worker/chat-template.jinja",
+    "template_sha256": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+    "rendered": "<bos><|turn>user\\n{question}<turn|>\\n<|turn>model\\n",
+    "thinking_mode": "no Gemma native thinking (<|think|>/channel tokens unused); the model writes the training target format <think>...</think>\\n\\boxed{answer} as plain text",
+    "tokenizer_json_sha256": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+    "max_prompt_tokens": {"heldout445": 611, "aime2024": 401, "aime2025": 779}
+  },
+  "decoding": {
+    "mode": "greedy (argmax), one sample per question",
+    "seeds": "none needed (deterministic up to TPU numerics)",
+    "stop_token_ids": [106, 1], "stop_tokens": ["<turn|>", "<eos>"],
+    "max_new_tokens": {"heldout445": 8192, "aime2024": 16384, "aime2025": 16384},
+    "completion_slicing": "generated tokens after the prompt, decoded with special tokens skipped, cut at the first stop token",
+    "truncation": "an output that reaches max_new_tokens without a stop token is TRUNCATED; it is still scored and is counted separately"
+  },
+  "engine": {
+    "kind": "MaxText OfflineEngine, as gemma4-sft80-rlvr-step153-eval-20261004/worker.py (sha256 58d4538952cf51c4c558723efc352131b4ca5bc43830283d9f0317f26e97aa2e), which loads MaxText checkpoints directly (no HF conversion)",
+    "precision": "bfloat16 weights and activations",
+    "model_name": "gemma4-26b", "scan_layers": false,
+    "topology": "any us-east5 v6e-8/16/32 or v5p-16/32/64 slot that is idle and unreserved; recorded per shard in results",
+    "batch": "recorded per shard; greedy decoding makes results independent of batch composition up to numerics",
+    "code_revision": "PENDING (version 2)"
+  },
+  "scoring": {
+    "primary": {
+      "grader": "AfterPretraining/data/answers.py: extract_final_answer(response, problem) then answers_equivalent(parsed.normalized, gold, problem) (the grader of every earlier held-out-445 number)",
+      "file": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/answers.py",
+      "sha256": "fe6cb885ce4857bd5c5b91dd404319bba1f33b9c8e7aa585f03143dd39555909",
+      "scored_text": "the completion after the last </think> if present, otherwise the whole completion"
+    },
+    "secondary": {
+      "grader": "Math-Verify 0.9.0 strict (LatexExtraction+ExprExtraction, no fallback, first match; gold wrapped as $\\boxed{gold}$), as gemma4-math-transfer-20260915/scoring_worker.py",
+      "file": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/mathverify_scoring_worker.py",
+      "sha256": "4ecfefaedcd4cfcda2fe5db8f0db81b2f1bf8454c679ec06fb9f6a8309250c63",
+      "aime_cross_check": "integer exact match of the last \\boxed{} against int(gold)"
+    },
+    "why_two": "answers.py is permissive and can credit malformed numeric fragments (GEMMA-HELDOUT-COMPARISON-20260907.md); the strict score bounds that effect"
+  },
+  "diagnostics_per_checkpoint": {
+    "truncated": "count of outputs without a stop token within the budget",
+    "extraction_failure": "count of outputs where answers.py finds no final answer",
+    "format": "has <think> and </think>, exactly one \\boxed{} after </think>",
+    "length": "mean / median / p95 generated tokens, and ratio to step 0",
+    "repetition": "outputs whose last 2,000 characters contain a 50-character span repeated >= 5 times",
+    "language_mixing": "outputs containing Thai, CJK, Cyrillic, Arabic or Devanagari characters (the Qwen3-4B 9.8k SFT emitted Thai in 65 of 94 audited outputs)",
+    "stray_braces": "outputs whose final boxed answer has unbalanced braces or text after it before the stop"
+  },
+  "comparison": {
+    "primary_test": "paired exact McNemar test on heldout445 (primary grader), each SFT checkpoint vs base-step0; report the discordant counts (b, c) and two-sided p",
+    "secondary": "same for the strict grader; AIME is reported as counts only (60 questions are too few for a test)",
+    "report": "correct/total per dataset and checkpoint, metric name, shot count (0), generation budget, truncation and extraction-failure counts, checkpoint identity (URI + metadata sha256), links to this manifest, the generations JSONL and the W&B run"
+  },
+  "inspection_before_full_run": "for each checkpoint, generate the first 16 heldout445 questions, then read the rendered prompts, raw completions, slicing at the stop token, and the scorer's extraction before launching the rest",
+  "outputs": {
+    "local": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/results/<label>/",
+    "bucket": "gs://rebecca_east5/gemma4-posttraining98k-sft/eval/<manifest_sha256[:12]>/<label>/ (create-once objects, same region)",
+    "wandb": "project gemma4-posttraining98k-sft, one run per checkpoint, config.manifest_sha256 = this file's sha256"
+  },
+  "never": "nothing is published to Hugging Face; no cross-region copies"
+}

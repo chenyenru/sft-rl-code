@@ -1,0 +1,79 @@
+{
+ "dataset": "dureduck/PostTraining9.8k",
+ "dataset_revision": "e714a7fec65d4548650cffe42fc5177fd266684f",
+ "parquet_sha256": "944e5d13bd07051965a23a40413f8f6ba1b13a80341ed1ce5505e5389806b469",
+ "source_rows": 9888,
+ "training_rows": 9888,
+ "batch_padding_duplicates": 0,
+ "train_jsonl_sha256": "f033156ee366d48193143667107d14a5363973ebf58fdef054905a74a9c208c1",
+ "chat_template_sha256": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+ "tokenizer_json_sha256": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+ "max_length": 8192,
+ "rows_over_max_length": 0,
+ "tokens": {
+  "total": {
+   "p50": 574,
+   "p90": 1095,
+   "p99": 2356,
+   "max": 8191,
+   "mean": 671.9,
+   "sum": 6643584
+  },
+  "completion": {
+   "p50": 489,
+   "p99": 2237,
+   "max": 8140,
+   "sum": 5817472
+  },
+  "prompt": {
+   "p50": 63,
+   "max": 1836,
+   "sum": 826112
+  },
+  "rows_over": {
+   "2048": 183,
+   "4096": 2,
+   "6144": 1
+  },
+  "by_source": {
+   "math": {
+    "rows": 4545,
+    "p50": 539,
+    "p90": 830,
+    "max": 2219
+   },
+   "math_easy_r1": {
+    "rows": 1694,
+    "p50": 378,
+    "p90": 611,
+    "max": 1623
+   },
+   "numina_olympiads_ref": {
+    "rows": 379,
+    "p50": 644,
+    "p90": 815,
+    "max": 1129
+   },
+   "olymmath": {
+    "rows": 137,
+    "p50": 703,
+    "p90": 872,
+    "max": 1153
+   },
+   "olympiadbench": {
+    "rows": 594,
+    "p50": 616,
+    "p90": 1104,
+    "max": 1668
+   },
+   "omni_math": {
+    "rows": 2539,
+    "p50": 896,
+    "p90": 1880,
+    "max": 8191
+   }
+  }
+ },
+ "padded_tokens_per_epoch": 81002496,
+ "note": "token counts follow MaxText SFT (chat template with <bos>, completion = rest of the rendered conversation incl. <turn|>\\n)"
+}
