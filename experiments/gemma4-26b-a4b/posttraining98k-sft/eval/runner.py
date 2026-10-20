@@ -66,6 +66,16 @@ class Progress:
       self.write(heartbeat_at=time.time(), **({} if tokens is None else dict(live_tokens=tokens)))
 
 
+def hbm(jax):
+  """HBM use of this host's first device (GB): in use, peak, limit. Recorded for memory-fit decisions."""
+  try:
+    m = jax.local_devices()[0].memory_stats() or {}
+  except Exception:  # pylint: disable=broad-except
+    return {}
+  return {k: round(m[v] / 2**30, 3) for k, v in (('in_use_gb', 'bytes_in_use'), ('peak_gb', 'peak_bytes_in_use'), ('limit_gb', 'bytes_limit'))
+          if v in m}
+
+
 def completion(raw, prompt_ids):
   """Generated tokens after the prompt, cut at the first stop token: (tokens, finish_reason, stop_token_id)."""
   if list(raw[:len(prompt_ids)]) != list(prompt_ids):
@@ -118,8 +128,8 @@ def main():
   progress.engine = engine
   assert engine.max_decode_length == NEW, (engine.max_decode_length, NEW)
   assert engine.worker.decode_batch_size == TASK['decode_batch'], (engine.worker.decode_batch_size, TASK['decode_batch'])
-  progress.write(phase='READY', load_seconds=round(time.time() - t0, 1))
-  print(f'EVAL_READY session={TASK["session"]} label={TASK["label"]} load_seconds={time.time() - t0:.0f}', flush=True)
+  progress.write(phase='READY', load_seconds=round(time.time() - t0, 1), hbm_after_init=hbm(jax))
+  print(f'EVAL_READY session={TASK["session"]} label={TASK["label"]} load_seconds={time.time() - t0:.0f} hbm={hbm(jax)}', flush=True)
 
   by_ds = {ds: {r['index']: r for r in prompts['datasets'][ds]} for ds in TASK['datasets']}
   (ROOT / 'out').mkdir(exist_ok=True)
@@ -168,10 +178,11 @@ def main():
     summary = dict(seq=seq, job_id=job['job_id'], lease=job['lease'], dataset=ds, indexes=job['indexes'], sha256=sha256_bytes(body),
                    bytes=len(body), seconds=round(time.time() - t0, 1), generated_tokens=sum(x['generated_tokens'] for x in lines),
                    truncated=sum(x['finish_reason'] == 'length' for x in lines), completed_at=time.time(), worker=WORKER,
-                   process_index=jax.process_index())
+                   process_index=jax.process_index(), hbm=hbm(jax))
     atomic(ROOT / 'out' / f'{seq:04d}.json', summary)
     done = progress.state['completed_questions'] + len(lines)
-    progress.write(phase='JOB_DONE', completed_questions=done, jobs_done=progress.state['jobs_done'] + [job['job_id']], live_tokens=0)
+    progress.write(phase='JOB_DONE', completed_questions=done, jobs_done=progress.state['jobs_done'] + [job['job_id']], live_tokens=0,
+                   hbm_after_job=hbm(jax))
     print(f'EVAL_PROGRESS session={TASK["session"]} seq={seq} job={job["job_id"]} completed_questions={done} '
           f'tokens={summary["generated_tokens"]} seconds={summary["seconds"]}', flush=True)
     seq += 1

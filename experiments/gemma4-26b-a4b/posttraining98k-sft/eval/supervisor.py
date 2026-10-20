@@ -1,8 +1,9 @@
 """Controller supervisor of the PostTraining9.8k SFT eval (user unit gemma4-pt98k-eval-supervisor.service).
 
-Protocol: eval/manifest-v3.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moves
-the SFT update-103/309 checkpoints to the regenerated run, see its checkpoint_change). The supervisor refuses to start
-when an evaluator file, input, submodule commit or the rendered prompts differ from it.
+Protocol: eval/manifest-v4.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moved
+the SFT update-103/309 checkpoints to the regenerated run; v4 adds the guarded v6e-32 layout, see layout_change). The
+supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
+Rows written under a compatible earlier manifest (compatible_manifests: identical protocol and evaluator) stay valid.
 
 Work: checkpoints in manifest order (base step 0, then SFT updates 103, 309, 618 once each is committed in the
 bucket: _CHECKPOINT_METADATA with a non-null commit_timestamp_nsecs and the model_params item present) x budget classes (heldout: heldout445 at 8192 new tokens; aime: aime2024 + aime2025 at 16384). Questions
@@ -13,9 +14,11 @@ results/base-step0/inspection-approved.json.
 
 Capacity (each 60 s tick): us-east5 rebecca slots of v6e-8, v6e-16 (held-out only), v5p-16, v5p-32 or v5p-64 that
 are READY and healthy, have no board or central reservation for another experiment, no active Jobman claim, idle
-chips on every host, and are not v5p-32/v5p-64 while the SFT run waits for exactly that capacity. v6e-32 is not
-used: both of its layouts failed for this runtime (OOM at ep4/tp2/fsdp4, unsupported KV-head sharding at
-ep8/tp4; gemma4-sft80-rlvr-step153-eval-20261004). At most one placement per accelerator type. Work is claimed in
+chips on every host, and are not v5p-32/v5p-64 while the SFT run waits for exactly that capacity. v6e-32 (manifest
+v4) shards the KV cache on batch and is guarded: its first placement re-runs base step 0's held-out 0-15 as a probe
+against the outputs of a validated layout; until the probe passes its jobs do not count, and a failure before it
+produces outputs (or a failed probe) disables the layout. At most one placement per accelerator type for each
+checkpoint and budget class (the logical job stream), so several slices of one type can serve different streams. Work is claimed in
 Jobman before staging; a placement with no assignable work drains and closes its claim, so idle capacity returns.
 
 Per placement: stage the bundle (git archive of this commit and its MaxText/tunix submodules, tokenizer, prompts),
@@ -54,7 +57,7 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
-MANIFEST_PATH = HERE / 'manifest-v3.json'
+MANIFEST_PATH = HERE / 'manifest-v4.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
@@ -77,6 +80,8 @@ LAYOUTS = ENGINE['layouts']                     # accelerator -> hosts, local de
 PREFERENCE = ENGINE['accelerator_preference']   # larger slices first
 SFT_ACCELERATORS = set(ENGINE['sft_priority_accelerators'])
 UNIT_SIZE = {'heldout': 16, 'aime': 8}
+COMPATIBLE = {MANIFEST_SHA, *MANIFEST.get('compatible_manifests', [])}
+PROBE = MANIFEST['engine']['layout_probe']
 CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'jobman_ops.py', 'protocol.py', 'score.py'))
                           + MANIFEST_BYTES).hexdigest()[:16]
 STALE_HEARTBEAT = 15 * 60
@@ -206,9 +211,11 @@ def bundle(prompts_body):
   if git('status', '--porcelain', '--ignore-submodules=none'):
     raise SystemExit('Commit the eval worktree first: the bundle is built from HEAD.')
   heads = [git('rev-parse', 'HEAD')] + [git('rev-parse', 'HEAD', cwd=REPO / m) for m in ('third_party/maxtext', 'third_party/tunix')]
-  # Keyed by the manifest and submodule commits, not the repo commit: manifest v2 pins every file the hosts use
-  # (verify_manifest checked the clean tree), so operational commits reuse the staged bundle and the built runtime.
-  key = hashlib.sha256((' '.join(heads[1:]) + MANIFEST_SHA).encode()).hexdigest()[:16]
+  # Keyed by what the hosts use -- submodule commits, the manifest's pinned evaluator files and the prompts -- not the repo
+  # commit or the manifest as a whole (verify_manifest checked the clean tree): operational commits and layout-only
+  # manifest versions reuse the staged bundle and the built runtime.
+  pinned = json.dumps(dict(evaluator=MANIFEST['evaluator'], prompts=MANIFEST['prompts']['sha256']), sort_keys=True)
+  key = hashlib.sha256((' '.join(heads[1:]) + pinned).encode()).hexdigest()[:16]
   tar_path = RUN_DIR / 'tmp' / f'bundle-{key}.tar'
   for old in tar_path.parent.glob('bundle-*.tar'):
     if old != tar_path:
@@ -251,6 +258,30 @@ def units(budget_class):
 
 
 INSPECTION_UNIT = 'heldout445-000'
+
+
+def probe_report(probe_rows, ref_rows, spec, prompts, budget):
+  """Pass when the probe ran the automatic inspection checks clean, its first spec['prefix_tokens'] generated tokens equal
+  the reference's for at least spec['min_prefix_equal'] questions, and its primary-correct count is within
+  spec['max_correct_delta'] of the reference."""
+  problems, notes = score.inspection_checks(probe_rows, prompts, budget)
+  ref = {r['index']: r for r in ref_rows}
+  rows = []
+  for r in sorted(probe_rows, key=lambda x: x['index']):
+    q = ref[r['index']]
+    n = spec['prefix_tokens']
+    rows.append(dict(index=r['index'], prefix_equal=r['completion_token_ids'][:n] == q['completion_token_ids'][:n],
+                     identical=r['completion_token_ids'] == q['completion_token_ids'], ref_tokens=q['generated_tokens'],
+                     probe_tokens=r['generated_tokens'], ref_correct=q['primary']['correct'], probe_correct=r['primary']['correct']))
+  metrics = dict(questions=len(rows), prefix_equal=sum(x['prefix_equal'] for x in rows), identical=sum(x['identical'] for x in rows),
+                 ref_correct=sum(x['ref_correct'] for x in rows), probe_correct=sum(x['probe_correct'] for x in rows),
+                 probe_truncated=sum(r['finish_reason'] == 'length' for r in probe_rows))
+  if metrics['prefix_equal'] < spec['min_prefix_equal']:
+    problems.append(f'first {spec["prefix_tokens"]} tokens match the reference for {metrics["prefix_equal"]}/{len(rows)} questions '
+                    f'(need {spec["min_prefix_equal"]})')
+  if abs(metrics['probe_correct'] - metrics['ref_correct']) > spec['max_correct_delta']:
+    problems.append(f'primary correct {metrics["probe_correct"]} vs reference {metrics["ref_correct"]}')
+  return dict(passed=not problems, problems=problems, notes=notes, metrics=metrics, rows=rows)
 
 
 class Supervisor:
@@ -354,6 +385,11 @@ class Supervisor:
   def next_job(self, p):
     if self.lifecycle != 'ACTIVE':
       return None  # paused or closed in Jobman: finish the open job, then drain
+    if p.get('probe') and not p.get('probe_done'):
+      return dict(job_id=f'probe-{p["accelerator"]}-heldout445-000-{len(PROBE["indexes"]) - 1:03d}', dataset='heldout445',
+                  indexes=list(PROBE['indexes']), units=[], lease=uuid.uuid4().hex[:12], probe=True)
+    if self.layout_status(p['accelerator']) != 'validated':
+      return None
     todo = self.pending_units(p['label'], p['budget_class'])
     if not todo:
       return None
@@ -382,6 +418,54 @@ class Supervisor:
           out.append((c['label'], bc))
     return out
 
+  # ------------------------------------------------------------------------------------------- guarded layouts
+  def layout_status(self, acc):
+    """validated | unvalidated | disabled. Unguarded layouts are validated by earlier evals."""
+    if not LAYOUTS[acc].get('guarded'):
+      return 'validated'
+    return self.state.setdefault('layouts', {}).get(acc, {}).get('status', 'unvalidated')
+
+  def layout_disabled(self, acc, bc):
+    """An OOM disable names the per_device_batch_size that failed; a smaller batch in a later manifest is a new layout."""
+    d = self.state['disabled_layouts'].get(f'{acc}/{bc}')
+    return bool(d) and d.get('pdbs') in (None, LAYOUTS[acc]['pdbs'].get(bc))
+
+  def disable_layout(self, acc, reason, **extra):
+    self.state.setdefault('layouts', {})[acc] = dict(status='disabled', at=time.time(), reason=reason, **extra)
+    for bc in LAYOUTS[acc]['pdbs']:
+      self.state['disabled_layouts'][f'{acc}/{bc}'] = dict(at=time.time(), reason=reason[:500])
+    log(f'layout {acc} disabled: {reason[:300]}')
+
+  def probe_reference(self):
+    """The probe label's collected held-out rows (probe indexes) from a validated layout, or None."""
+    d = RUN_DIR / 'results' / PROBE['label'] / 'jobs'
+    for meta in sorted(d.glob('*.meta.json')) if d.exists() else []:
+      m = json.loads(meta.read_text())
+      if m['job']['dataset'] == 'heldout445' and set(PROBE['indexes']) <= set(m['job']['indexes']) and self.layout_status(m['accelerator']) == 'validated':
+        rows = [json.loads(x) for x in (d / f'{m["job"]["job_id"]}.scored.jsonl').read_text().splitlines()]
+        return [r for r in rows if r['index'] in PROBE['indexes']], m
+    return None
+
+  def choose(self, acc, wanted):
+    """((label, budget_class, probe), None) for a new placement on this accelerator, or (None, reason)."""
+    live = [x for x in self.live_placements() if x['accelerator'] == acc]
+    status = self.layout_status(acc)
+    if status == 'disabled':
+      return None, f'{acc} layout disabled: {self.state["layouts"][acc].get("reason", "")[:160]}'
+    if status == 'unvalidated':
+      if live:
+        return None, f'{acc} layout probe already placed'
+      if not self.inspection_open(PROBE['label']) or self.probe_reference() is None:
+        return None, (f'{acc} layout unvalidated: its probe needs the reviewed {PROBE["label"]} held-out 0-15 outputs from a '
+                      'validated layout')
+      return (PROBE['label'], 'heldout', True), None
+    taken = {(x['label'], x['budget_class']) for x in live}
+    choice = next(((label, bc) for label, bc in wanted if bc in LAYOUTS[acc]['pdbs'] and not self.layout_disabled(acc, bc)
+                   and (label, bc) not in taken), None)
+    if choice is None:
+      return None, f'no assignable work for this accelerator{" beyond its live placements" if live else ""}'
+    return (*choice, False), None
+
   # ------------------------------------------------------------------------------------------------- capacity
   def board(self):
     if time.time() - self.board_cache[0] > 100:
@@ -403,7 +487,6 @@ class Supervisor:
     lifecycles = jobman('lifecycles', experiments=[SFT_EXPERIMENT, EXPERIMENT_ID])
     sft_waiting = lifecycles.get(SFT_EXPERIMENT) == 'ACTIVE' and SFT_EXPERIMENT not in claims.values()
     central = jobman('central_reservations')
-    used = {p['accelerator'] for p in self.live_placements()}
     rows = [r for r in self.board() if r.get('region') == REGION and r.get('accelerator') in LAYOUTS and 'rebecca' in (r.get('tpu_name') or '')]
     rows.sort(key=lambda r: (PREFERENCE.index(r['accelerator']), r['resource_id']))
     for r in rows:
@@ -418,16 +501,12 @@ class Supervisor:
       if rid in claims:
         verdicts[rid] = f'claimed by {claims[rid]}'
         continue
-      if acc in used:
-        verdicts[rid] = f'this eval already has a {acc} placement'
-        continue
       if acc in SFT_ACCELERATORS and sft_waiting:
         verdicts[rid] = f'{acc} left for the SFT run, which is waiting for capacity'
         continue
-      choice = next(((label, bc) for label, bc in wanted if bc in LAYOUTS[acc]['pdbs'] and f'{acc}/{bc}' not in self.state['disabled_layouts']),
-                    None)
+      choice, why = self.choose(acc, wanted)
       if choice is None:
-        verdicts[rid] = 'no assignable work for this accelerator'
+        verdicts[rid] = why
         continue
       try:
         ident = jobman('identity', resource_id=rid)
@@ -456,11 +535,11 @@ class Supervisor:
         verdicts[rid] = f'probe failed: {str(e)[-200:]}'
         continue
       self.claim(rid, ident, node_id, acc, *choice)
-      verdicts[rid] = f'CLAIMED for {choice[0]}/{choice[1]}'
+      verdicts[rid] = f'CLAIMED for {choice[0]}/{choice[1]}' + (' (layout probe)' if choice[2] else '')
       break
     return verdicts
 
-  def claim(self, rid, ident, node_id, acc, label, budget_class):
+  def claim(self, rid, ident, node_id, acc, label, budget_class, probe=False):
     session = uuid.uuid4().hex[:12]
     c = jobman('claim', experiment=EXPERIMENT_ID, shard=f'placement-{session}', resource_id=rid, tpu_name=ident['tpu_name'])
     lay = LAYOUTS[acc]
@@ -470,7 +549,7 @@ class Supervisor:
     assert batch == pdbs * devices and batch % (lay['fsdp'] * lay['ep']) == 0 and lay['fsdp'] * lay['ep'] * lay['tp'] == devices, (acc, lay)
     p = dict(session=session, resource_id=rid, tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=node_id, accelerator=acc,
              hosts=lay['hosts'], label=label, budget_class=budget_class, decode_batch=batch, pdbs=pdbs, claim=c, claimed_at=time.time(),
-             phase='STAGING', seq=0, job=None, collected=[], run=f'{HOST_BASE}/run/{session}')
+             phase='STAGING', seq=0, job=None, collected=[], run=f'{HOST_BASE}/run/{session}', probe=probe)
     self.state['placements'][session] = p
     fail = self.state['node_failures'].setdefault(node_id, dict(count=0, history=[]))
     fail.setdefault('tpu_name', ident['tpu_name'])
@@ -509,10 +588,10 @@ class Supervisor:
              + systemd_run(unit, ['bash', f'{src}/{EXPERIMENT_REL}/eval/runtime/host_setup.sh'],
                            dict(REPO=src, RUNTIME=RUNTIME, SETUP_KEY=b['key'], HOME='/home/rebecca'), log_path, src))
     per_host(p, lambda w: ssh(p, start, w, timeout=180))
-    return dict(src=src, setup_unit=unit)
+    return dict(src=src, setup_unit=unit, bundle_key=b['key'])
 
   def setup_status(self, p):
-    key = self.bundle['key']
+    key = p.get('bundle_key') or Path(p['src']).name
     probe = (f'if test -f {RUNTIME}/setup-{key}.json; then echo READY; elif systemctl is-active --quiet {p["setup_unit"]}; then '
              f'echo "RUNNING $(grep -o "SETUP_PHASE=[a-z_]*" {RUNTIME}/setup-{key}.log | tail -1)"; else echo STOPPED; '
              f'tail -n 12 {RUNTIME}/setup-{key}.log; fi')
@@ -526,7 +605,7 @@ class Supervisor:
     prefill = ENGINE['max_prefill_predict_length']
     overrides = [o.format(tokenizer_dir=f'{p["src"]}/{EXPERIMENT_REL}/assets/tokenizer', load_parameters_path=ls['load_parameters_path'],
                           fsdp=lay['fsdp'], ep=lay['ep'], tp=lay['tp'], pdbs=p['pdbs'], prefill=prefill, target=prefill + new)
-                 for o in ENGINE['maxtext_overrides']] + list(c.get('restore_overrides', []))
+                 for o in ENGINE['maxtext_overrides']] + list(lay.get('extra_overrides', [])) + list(c.get('restore_overrides', []))
     return dict(session=p['session'], label=p['label'], budget_class=p['budget_class'], root=p['run'], src=p['src'],
                 accelerator=p['accelerator'], process_count=lay['hosts'], device_count=lay['hosts'] * lay['local_devices'],
                 local_device_count=lay['local_devices'], decode_batch=p['decode_batch'], max_new_tokens=new,
@@ -608,6 +687,11 @@ class Supervisor:
     """Stop, record per TPU instance, close the claim; the open job returns to the queue."""
     dest, tails = (self.collect_logs(p, reason) if collect else (None, ''))
     self.stop_units(p)
+    acc = p['accelerator']
+    if (self.layout_status(acc) == 'unvalidated' and not p.get('probe_done') and p.get('started_at')
+        and not reason.startswith('slice gone')):
+      # The runner started on an unvalidated layout and failed before producing outputs (memory, compile, load, sharding).
+      self.disable_layout(acc, f'failed before producing outputs: {reason[:300]} {tails[-400:]}', session=p['session'], logs=str(dest))
     if 'RESOURCE_EXHAUSTED' in tails:
       self.state['disabled_layouts'][f'{p["accelerator"]}/{p["budget_class"]}'] = dict(
           at=time.time(), session=p['session'], pdbs=p['pdbs'], decode_batch=p['decode_batch'], reason='RESOURCE_EXHAUSTED; not retried unchanged')
@@ -674,6 +758,9 @@ class Supervisor:
       raise RuntimeError(f'collected bytes of {job["job_id"]} differ from the host summary')
     rows = [json.loads(x) for x in body.decode().splitlines()]
     assert [r['index'] for r in rows] == job['indexes'] and all(r['dataset'] == job['dataset'] for r in rows)
+    if job.get('probe'):
+      self.collect_probe(p, job, body, rows, sums[0])
+      return True
     label = p['label']
     jobs_dir = RUN_DIR / 'results' / label / 'jobs'
     jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -702,6 +789,40 @@ class Supervisor:
                                questions_done=sum(len(json.loads((jobs_dir / f'{j}.meta.json').read_text())['job']['indexes'])
                                                   for j in set(ls['done_units'].values()))))
     return True
+
+  def collect_probe(self, p, job, body, rows, summary):
+    """Compare a guarded layout's probe outputs with the validated reference; validate or disable the layout."""
+    acc = p['accelerator']
+    d = RUN_DIR / 'results' / 'layout-probes'
+    d.mkdir(parents=True, exist_ok=True)
+    stem = f'{acc}-{p["session"]}'
+    (d / f'{stem}.raw.jsonl').write_bytes(body)
+    scored = self.score_rows(rows, job['dataset'], p)
+    with open(d / f'{stem}.scored.jsonl', 'w') as f:
+      f.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in scored)
+    ref, ref_meta = self.probe_reference()
+    report = probe_report(scored, ref, PROBE, self.prompts['datasets']['heldout445'], MANIFEST['decoding']['max_new_tokens']['heldout445'])
+    report.update(accelerator=acc, session=p['session'], node_id=p['node_id'], decode_batch=p['decode_batch'], manifest_sha256=MANIFEST_SHA,
+                  reference=dict(job=ref_meta['job']['job_id'], accelerator=ref_meta['accelerator'], decode_batch=ref_meta.get('decode_batch')),
+                  summary=summary)
+    atomic(d / f'{stem}.json', report)
+    lines = [f'# Layout probe {acc} ({p["session"]}): {"PASS" if report["passed"] else "FAIL"}', '', json.dumps(report['metrics'], indent=1), '',
+             *[f'- {x}' for x in report['problems']], '']
+    for r in report['rows']:
+      lines.append(f'- q{r["index"]}: first {PROBE["prefix_tokens"]} tokens equal {r["prefix_equal"]}, identical {r["identical"]}, '
+                   f'tokens {r["ref_tokens"]} -> {r["probe_tokens"]}, primary {r["ref_correct"]} -> {r["probe_correct"]}')
+    (d / f'{stem}.md').write_text('\n'.join(lines) + '\n')
+    p['collected'].append(dict(job_id=job['job_id'], sha256=summary['sha256'], probe=True))
+    p.update(probe_done=True, job=None, last_progress_at=time.time())
+    p['seq'] += 1
+    self.state['node_failures'].setdefault(p['node_id'], dict(count=0, history=[]))['count'] = 0  # measured progress
+    if report['passed']:
+      self.state.setdefault('layouts', {})[acc] = dict(status='validated', at=time.time(), session=p['session'], report=str(d / f'{stem}.json'),
+                                                       metrics=report['metrics'])
+      log(f'layout {acc} validated by probe {p["session"]}: {report["metrics"]}')
+    else:
+      self.disable_layout(acc, f'probe failed: {report["problems"]} {report["metrics"]}', session=p['session'], report=str(d / f'{stem}.json'))
+    self.save()
 
   def score_rows(self, rows, dataset, p):
     golds = {r['index']: r for r in self.datasets[dataset]}
@@ -747,12 +868,15 @@ class Supervisor:
     import wandb  # pylint: disable=import-outside-toplevel
     c = next(x for x in checkpoints() if x['label'] == label)
     ls = self.label_state(label)
-    w = self.state['wandb'].setdefault(label, dict(id=f'{MANIFEST["wandb"]["run_prefix"]}-{label}-{MANIFEST_SHA[:8]}'))
+    w = self.state['wandb'].get(label) or {}
+    if w.get('manifest') != MANIFEST_SHA:
+      w = self.state['wandb'][label] = dict(id=f'{MANIFEST["wandb"]["run_prefix"]}-{label}-{MANIFEST_SHA[:8]}', manifest=MANIFEST_SHA)
     run = wandb.init(entity=MANIFEST['wandb']['entity'], project=MANIFEST['wandb']['project'], id=w['id'], name=w['id'], resume='allow',
                      job_type='eval', dir=str(RUN_DIR), settings=wandb.Settings(init_timeout=120, silent=True), reinit='create_new')
     run.config.update(dict(manifest_sha256=MANIFEST_SHA, manifest_version=MANIFEST['version'], manifest=str(MANIFEST_PATH), label=label,
                            checkpoint=c, checkpoint_identity=ls.get('identity'), load_parameters_path=ls.get('load_parameters_path'),
-                           protocol=MANIFEST['protocol_summary']), allow_val_change=True)
+                           protocol=MANIFEST['protocol_summary'], compatible_manifests=sorted(COMPATIBLE - {MANIFEST_SHA})),
+                      allow_val_change=True)
     w['url'] = run.url
     return run
 
@@ -795,11 +919,13 @@ class Supervisor:
       keys = [(r['dataset'], r['index']) for r in rows]
       assert len(keys) == len(set(keys)) == sum(MANIFEST['datasets'][ds]['rows'] for ds in protocol.DATASETS), label
       rows.sort(key=lambda r: (protocol.DATASETS.index(r['dataset']), r['index']))
+      row_manifests = sorted({r.get('manifest_sha256') for r in rows})
+      assert set(row_manifests) <= COMPATIBLE, (label, row_manifests)
       dest = RUN_DIR / 'results' / label
       gen = dest / 'generations.jsonl'
       gen.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
       summ = dict(label=label, checkpoint=c, identity=ls.get('identity'), load_parameters_path=ls.get('load_parameters_path'),
-                  manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA, metric=MANIFEST['scoring']['metric_names'], shots=0,
+                  manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA, row_manifest_sha256s=row_manifests, metric=MANIFEST['scoring']['metric_names'], shots=0,
                   max_new_tokens=MANIFEST['decoding']['max_new_tokens'], datasets=score.summarize(rows),
                   generations=str(gen), generations_sha256=hashlib.sha256(gen.read_bytes()).hexdigest(),
                   wandb_url=self.state['wandb'].get(label, {}).get('url'), completed_at=time.time())
@@ -913,6 +1039,7 @@ class Supervisor:
     phases = [x.get('phase') for x in prog]
     p['host_phases'] = phases
     p['live_tokens'] = [x.get('live_tokens') for x in prog]
+    p['hbm'] = {k: prog[0].get(k) for k in ('hbm_after_init', 'hbm_after_job') if prog[0].get(k)}
     if p.get('job'):
       try:
         self.collect(p, hosts)
@@ -1023,7 +1150,8 @@ class Supervisor:
                                 wandb_url=self.state['wandb'].get(c['label'], {}).get('url'))
     active = [dict(session=p['session'], tpu=p['tpu_name'], accelerator=p['accelerator'], node_id=p['node_id'], label=p['label'],
                    budget_class=p['budget_class'], phase=phases.get(p['session'], p['phase']), job=(p.get('job') or {}).get('job_id'),
-                   collected=len(p['collected']), live_tokens=p.get('live_tokens')) for p in self.active_placements()]
+                   collected=len(p['collected']), live_tokens=p.get('live_tokens'), decode_batch=p['decode_batch'], hbm=p.get('hbm'))
+              for p in self.active_placements()]
     if lifecycle == 'PAUSED':
       phase = 'PAUSED' if not active else 'PAUSING'
     elif active:
@@ -1042,6 +1170,7 @@ class Supervisor:
                        experiment=EXPERIMENT_ID, lifecycle=lifecycle, manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA,
                        bundle_key=self.bundle['key'], phase=phase, wanted=[f'{a}/{b}' for a, b in wanted], placements=active,
                        capacity=verdicts, labels=labels, disabled_layouts=self.state['disabled_layouts'],
+                       layouts={acc: self.layout_status(acc) for acc in LAYOUTS},
                        failures_without_progress={k: v['count'] for k, v in self.state['node_failures'].items() if v['count']},
                        wandb_error=self.state.get('wandb_error'), wandb_pending=len(self.state.get('wandb_pending', [])))
     atomic(RUN_DIR / 'supervisor-status.json', self.status)

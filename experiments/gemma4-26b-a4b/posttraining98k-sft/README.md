@@ -103,8 +103,11 @@ How it runs:
 - **Capacity.** Only us-east5 v6e-8, v6e-16 (held-out only), v5p-16, v5p-32 or v5p-64 slots that are READY, have no
   reservation or claim and have idle chips.
   - v5p-32/v5p-64 are left alone while the SFT run waits for capacity.
-  - v6e-32 is not used: both of its eval layouts failed earlier.
-  - At most one placement per accelerator type. A placement with nothing to do closes its claim.
+  - v6e-32 (manifest v4) shards the KV cache on batch. Its first placement re-runs base step 0's held-out 0–15 as a
+    probe; the layout counts only after the probe matches the validated outputs, and is disabled if it fails before
+    producing outputs.
+  - At most one placement per accelerator type for each checkpoint and budget class. A placement with nothing to do
+    closes its claim.
 - **Pausing.** Setting the Jobman lifecycle to PAUSED stops every placement at once, without counting a failure.
   - Claims are released and the open job returns to the queue. Collected jobs are kept.
   - Setting it back to ACTIVE resumes.
