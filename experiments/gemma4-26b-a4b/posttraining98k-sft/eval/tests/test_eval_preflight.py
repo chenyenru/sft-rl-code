@@ -11,6 +11,7 @@ sys.path.insert(0, str(EVAL))
 V1 = json.loads((EVAL / 'manifest-v1.json').read_text())
 V2 = json.loads((EVAL / 'manifest-v2.json').read_text())
 V3 = json.loads((EVAL / 'manifest-v3.json').read_text())
+V4 = json.loads((EVAL / 'manifest-v4.json').read_text())
 
 
 def test_sources_compile():
@@ -27,7 +28,8 @@ def test_manifest_pins_working_tree_inputs_and_prompts():
 def test_v1_protocol_carried_unchanged():
   assert V2['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v1.json').read_bytes()).hexdigest()
   assert V3['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v2.json').read_bytes()).hexdigest()
-  for m in (V2, V3):
+  assert V4['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v3.json').read_bytes()).hexdigest()
+  for m in (V2, V3, V4):
     for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
       assert m[key] == V1[key], key
     for key, value in V1['decoding'].items():
@@ -52,20 +54,68 @@ def test_v3_changes_only_the_disclosed_checkpoints():
       assert new['load_parameters_path'] == new['uri'] + '/model_params' and new['trainer_step'] == old['trainer_step']
 
 
+def test_v4_changes_only_layouts_and_runner():
+  for key in V3:
+    if key not in ('version', 'status', 'manifest_sha256', 'supersedes', 'evaluator', 'engine'):
+      assert V4[key] == V3[key], key
+  changed = {f for f in V3['evaluator']['files'] if V3['evaluator']['files'][f] != V4['evaluator']['files'][f]}
+  assert changed == {'experiments/gemma4-26b-a4b/posttraining98k-sft/eval/runner.py'}, changed
+  for key in ('maxtext_commit', 'tunix_commit', 'maxtext_file_sha256', 'runtime'):
+    assert V4['evaluator'][key] == V3['evaluator'][key], key
+  for key in ('maxtext_overrides', 'max_prefill_predict_length', 'max_target_length', 'synchronous_detokenization', 'precision', 'model_name'):
+    assert V4['engine'][key] == V3['engine'][key], key
+  assert V4['compatible_manifests'] == [] and set(V4['layout_change_v4']['what']) >= set(V4['engine']['layouts'])
+
+
 def test_layouts():
-  devices_cap = {}
-  for acc, lay in V3['engine']['layouts'].items():
+  e = V4['engine']
+  for acc, lay in e['layouts'].items():
     devices = lay['hosts'] * lay['local_devices']
     assert lay['fsdp'] * lay['ep'] * lay['tp'] == devices, acc
     assert lay['tp'] <= 2, 'Gemma 4 global layers have 2 KV heads'
     for bc, pdbs in lay['pdbs'].items():
       batch = pdbs * devices
       assert batch == int(batch) and batch % (lay['fsdp'] * lay['ep']) == 0, (acc, bc)
-      target = V3['engine']['max_prefill_predict_length'] + V3['decoding']['max_new_tokens']['heldout445' if bc == 'heldout' else 'aime2024']
-      devices_cap[(acc, bc)] = batch * target / lay['tp']   # cache positions per tensor-parallel group
-      assert devices_cap[(acc, bc)] <= V3['engine']['kv_positions_per_tp_group_max'][acc.split('-')[0]], (acc, bc, devices_cap[(acc, bc)])
-  assert 'v6e-32' not in V3['engine']['layouts']
-  assert set(V3['engine']['accelerator_preference']) == set(V3['engine']['layouts'])
+      load = batch * e['max_target_length'][bc] / max(1, lay.get('cache_batch_shards', 1))
+      limit = e['validated_kv_load'][acc] * (1.0 if bc == 'heldout' else e['aime_kv_load_ratio_max'])
+      assert load <= limit, (acc, bc, load, limit)
+  assert 'v6e-32' not in e['layouts'] and 'v6e-32' in e['excluded']
+  assert set(e['accelerator_preference']) == set(e['layouts'])
+
+
+def _stub(state):
+  import supervisor  # pylint: disable=import-outside-toplevel
+  s = supervisor.Supervisor.__new__(supervisor.Supervisor)
+  s.state = dict(dict(placements={}, node_failures={}, labels={}, disabled_layouts={}, wandb={}), **state)
+  return s
+
+
+def test_oom_disable_is_batch_specific():
+  s = _stub(dict(disabled_layouts={'v5p-64/heldout': dict(pdbs=1.0, reason='RESOURCE_EXHAUSTED')}))
+  assert not s.layout_disabled('v5p-64', 'heldout')       # v4 runs held-out at 0.5
+  s.state['disabled_layouts']['v5p-64/aime'] = dict(pdbs=0.5)
+  assert s.layout_disabled('v5p-64', 'aime')
+  assert s.layout_status('v5p-64') == 'validated'
+
+
+def test_probe_report():
+  import protocol, supervisor  # pylint: disable=import-outside-toplevel
+  ds = protocol.load_datasets()['heldout445'][:16]
+  prompts = protocol.build_prompts()[0]['datasets']['heldout445']
+  def row(i, toks, correct):
+    q = ds[i]['question']
+    return dict(index=i, question=q, prompt_sha256=hashlib.sha256(protocol.render(q).encode()).hexdigest(), completion_token_ids=toks,
+                generated_tokens=len(toks), finish_reason='stop', stop_token_id=106, text=protocol.tokenizer().decode(toks, skip_special_tokens=True),
+                primary=dict(correct=correct, parse_success=True), diagnostics=dict(extraction_failure=False))
+  ref = [row(i, list(range(300, 340)), i < 8) for i in range(16)]
+  same = [row(i, list(range(300, 340)), i < 8) for i in range(16)]
+  late = [row(i, list(range(300, 336)) + [7, 7, 7, 7], i < 9) for i in range(16)]      # diverges after 36 tokens
+  bad = [row(i, list(range(500, 540)), False) for i in range(16)]
+  spec = V4['engine']['layout_probe']
+  assert supervisor.probe_report(same, ref, spec, prompts, 8192)['passed']
+  assert supervisor.probe_report(late, ref, spec, prompts, 8192)['passed']
+  r = supervisor.probe_report(bad, ref, spec, prompts, 8192)
+  assert not r['passed'] and r['metrics']['prefix_equal'] == 0
 
 
 def test_units_and_inspection_first():

@@ -72,6 +72,17 @@ for updates 103 and 309 come from.
 - A checkpoint is used only once its `_CHECKPOINT_METADATA` has a `commit_timestamp_nsecs`. Orbax writes that file when a
   save starts, so its presence alone does not mean the save finished.
 
+[`eval/manifest-v4.json`](eval/manifest-v4.json) supersedes v3. It changes no protocol, only decode batches and logging,
+both disclosed in `layout_change_v4`.
+- **Why:** the first v3 placement, on the us-east5 v5p-64, ran out of memory at its first decode step with batch 32 ×
+  9,216 positions. That is 1.125× the KV load earlier evals proved to fit.
+- **Rule now:** decode batch × max_target_length stays at or below each mesh's validated load for held-out.
+  - That means batch 16 on the v5p-64, 8 on the v5p-32 and 4 on the v5p-16 and v6e-8.
+- **AIME exception:** it needs 1.06× the validated load on every mesh, which is the smallest batch fsdp × ep allows. It
+  runs under the OOM guard.
+- **Logging:** the runner records HBM use after init and after every job.
+- **Excluded:** v6e-16 and v6e-32.
+
 The in-force manifest's sha256 goes into every result, the bucket path and each W&B run's config.
 
 - Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
