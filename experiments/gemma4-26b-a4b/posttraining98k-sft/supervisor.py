@@ -224,7 +224,7 @@ def tick(args, sv):
   finished = all(s.get('state') == 'SUCCEEDED' and s.get('exit_code') == 0 for s in statuses)
   if finished and step >= UPDATES:
     uri = launch.checkpoint_uri(FINAL)
-    if launch.object_exists(uri + '/_CHECKPOINT_METADATA'):
+    if launch.checkpoint_committed(uri):
       receipt = launch.cmd_collect(args)
       try:
         urls = launch.cmd_sync_wandb(args)

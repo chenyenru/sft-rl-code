@@ -487,6 +487,18 @@ def object_exists(uri):
   return subprocess.run(['gcloud', 'storage', 'objects', 'describe', uri, '--format=value(name)'], capture_output=True).returncode == 0
 
 
+def checkpoint_committed(uri):
+  """True once the checkpoint at `uri` is committed. Orbax writes _CHECKPOINT_METADATA when a save starts (commit
+  timestamp null) and sets commit_timestamp_nsecs at commit, so the file's existence alone proves nothing."""
+  p = subprocess.run(['gcloud', 'storage', 'cat', uri + '/_CHECKPOINT_METADATA'], capture_output=True)
+  if p.returncode:
+    return False
+  try:
+    return bool(json.loads(p.stdout).get('commit_timestamp_nsecs'))
+  except json.JSONDecodeError:
+    return False
+
+
 def checkpoint_checksum(metadata_uri):
   """sha256 of a checkpoint's _CHECKPOINT_METADATA (one small object read)."""
   data = subprocess.run(['gcloud', 'storage', 'cat', metadata_uri], check=True, capture_output=True).stdout
