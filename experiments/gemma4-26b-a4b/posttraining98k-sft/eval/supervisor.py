@@ -1,7 +1,8 @@
 """Controller supervisor of the PostTraining9.8k SFT eval (user unit gemma4-pt98k-eval-supervisor.service).
 
-Protocol: eval/manifest-v4.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moved
-the SFT update-103/309 checkpoints to the regenerated run; v4 adds the guarded v6e-32 layout, see layout_change). The
+Protocol: eval/manifest-v5.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moved
+the SFT update-103/309 checkpoints to the regenerated run; v4 sized decode batches to the validated KV loads; v5 adds
+the guarded v6e-32 layout with the KV cache sharded on batch, see layout_change_v5). The
 supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
 Rows written under a compatible earlier manifest (compatible_manifests: identical protocol and evaluator) stay valid.
 
@@ -57,7 +58,7 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
-MANIFEST_PATH = HERE / 'manifest-v4.json'
+MANIFEST_PATH = HERE / 'manifest-v5.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
@@ -586,7 +587,8 @@ class Supervisor:
     log_path = f'{RUNTIME}/setup-{b["key"]}.log'
     start = (f'test -f {RUNTIME}/setup-{b["key"]}.json && echo READY && exit 0; systemctl is-active --quiet {unit} && echo RUNNING && exit 0; '
              + systemd_run(unit, ['bash', f'{src}/{EXPERIMENT_REL}/eval/runtime/host_setup.sh'],
-                           dict(REPO=src, RUNTIME=RUNTIME, SETUP_KEY=b['key'], HOME='/home/rebecca'), log_path, src))
+                           dict(REPO=src, RUNTIME=RUNTIME, SETUP_KEY=b['key'], EVAL_MANIFEST=MANIFEST_PATH.name, HOME='/home/rebecca'),
+                           log_path, src))
     per_host(p, lambda w: ssh(p, start, w, timeout=180))
     return dict(src=src, setup_unit=unit, bundle_key=b['key'])
 
@@ -869,7 +871,7 @@ class Supervisor:
     c = next(x for x in checkpoints() if x['label'] == label)
     ls = self.label_state(label)
     w = self.state['wandb'].get(label) or {}
-    if w.get('manifest') != MANIFEST_SHA:
+    if w.get('manifest') not in COMPATIBLE:  # a compatible manifest (same protocol) keeps the checkpoint's run
       w = self.state['wandb'][label] = dict(id=f'{MANIFEST["wandb"]["run_prefix"]}-{label}-{MANIFEST_SHA[:8]}', manifest=MANIFEST_SHA)
     run = wandb.init(entity=MANIFEST['wandb']['entity'], project=MANIFEST['wandb']['project'], id=w['id'], name=w['id'], resume='allow',
                      job_type='eval', dir=str(RUN_DIR), settings=wandb.Settings(init_timeout=120, silent=True), reinit='create_new')

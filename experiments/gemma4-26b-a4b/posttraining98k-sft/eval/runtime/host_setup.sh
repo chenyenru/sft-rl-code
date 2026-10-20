@@ -9,6 +9,7 @@ umask 022
 repo=${REPO:?}
 runtime=${RUNTIME:?}
 key=${SETUP_KEY:?}
+manifest_name=${EVAL_MANIFEST:?}   # the in-force manifest (its MaxText file pins are checked below)
 maxtext=$repo/third_party/maxtext
 tunix=$repo/third_party/tunix
 experiment=$repo/experiments/gemma4-26b-a4b/posttraining98k-sft
@@ -41,9 +42,9 @@ echo SETUP_PHASE=jetstream
 "$uv" pip install --python "$py" 'tensorflow==2.20.0' 'tensorflow-text==2.20.1'
 
 echo SETUP_PHASE=verify
-JAX_PLATFORMS=cpu "$py" - "$ready" "$tunix" "$maxtext" "$experiment" <<'PY'
+JAX_PLATFORMS=cpu "$py" - "$ready" "$tunix" "$maxtext" "$experiment" "$manifest_name" <<'PY'
 import hashlib, importlib.metadata as m, json, pathlib, sys
-ready, tunix_root, maxtext_root, experiment = sys.argv[1:5]
+ready, tunix_root, maxtext_root, experiment, manifest_name = sys.argv[1:6]
 import tunix
 from maxtext.inference.offline_engine import OfflineEngine, InputData  # noqa: F401  (JetStream real, not stubbed)
 from maxtext.common.gcloud_stub import jetstream
@@ -52,7 +53,7 @@ assert not getattr(jetstream()[1], '_IS_STUB', True), 'JetStream resolved to stu
 assert pathlib.Path(gemma4.__file__).resolve().is_relative_to(pathlib.Path(maxtext_root).resolve()), gemma4.__file__
 assert pathlib.Path(tunix.__file__).resolve().is_relative_to(pathlib.Path(tunix_root).resolve()), tunix.__file__
 assert m.version('jax') == '0.11.0' and m.version('flax') == '0.12.8', (m.version('jax'), m.version('flax'))
-manifest = json.loads((pathlib.Path(experiment) / 'eval/manifest-v2.json').read_text())
+manifest = json.loads((pathlib.Path(experiment) / 'eval' / manifest_name).read_text())
 tok_dir = pathlib.Path(experiment) / 'assets/tokenizer'
 assert hashlib.sha256((tok_dir / 'tokenizer.json').read_bytes()).hexdigest() == manifest['prompt']['tokenizer_json_sha256']
 from transformers import AutoTokenizer
