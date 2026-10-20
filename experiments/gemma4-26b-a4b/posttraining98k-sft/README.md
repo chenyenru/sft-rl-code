@@ -61,8 +61,18 @@ The supervisor takes only us-east5 slots that are READY and healthy, have no boa
 ## Evaluation runner (branch `gemma4-posttraining98k-sft-eval`)
 
 [`eval/manifest-v2.json`](eval/manifest-v2.json) keeps the v1 protocol unchanged and pins the evaluator: code revision,
-file hashes, MaxText/tunix commits, engine settings and the rendered-prompt hash. Its file sha256 goes into every
-result, the bucket path and each W&B run's config.
+file hashes, MaxText/tunix commits, engine settings and the rendered-prompt hash.
+
+[`eval/manifest-v3.json`](eval/manifest-v3.json) is in force. It is v2 with one disclosed change: where the SFT checkpoints
+for updates 103 and 309 come from.
+- tunix's default keep-latest-3 retention deleted the production run's `checkpoints/206`, `/412` and `/618`.
+- The user chose to regenerate them. The `regen309` run repeats the identical training and stops at update 309.
+- Update 103 is now `gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/206`, and update 309 is `.../checkpoints/618`.
+- Update 618 is still the production run's `r1/checkpoints/1236`.
+- A checkpoint is used only once its `_CHECKPOINT_METADATA` has a `commit_timestamp_nsecs`. Orbax writes that file when a
+  save starts, so its presence alone does not mean the save finished.
+
+The in-force manifest's sha256 goes into every result, the bucket path and each W&B run's config.
 
 - Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
 - Supervisor: `gemma4-pt98k-eval-supervisor.service` ([`eval/supervisor.py`](eval/supervisor.py)), run from the worktree

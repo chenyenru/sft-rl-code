@@ -1,10 +1,11 @@
 """Controller supervisor of the PostTraining9.8k SFT eval (user unit gemma4-pt98k-eval-supervisor.service).
 
-Protocol: eval/manifest-v2.json (the v1 protocol plus evaluator code, file hashes and engine settings). The
-supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
+Protocol: eval/manifest-v3.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moves
+the SFT update-103/309 checkpoints to the regenerated run, see its checkpoint_change). The supervisor refuses to start
+when an evaluator file, input, submodule commit or the rendered prompts differ from it.
 
 Work: checkpoints in manifest order (base step 0, then SFT updates 103, 309, 618 once each is committed in the
-bucket) x budget classes (heldout: heldout445 at 8192 new tokens; aime: aime2024 + aime2025 at 16384). Questions
+bucket: _CHECKPOINT_METADATA with a non-null commit_timestamp_nsecs and the model_params item present) x budget classes (heldout: heldout445 at 8192 new tokens; aime: aime2024 + aime2025 at 16384). Questions
 are cut into units (16 held-out, 8 AIME); a job is one or more adjacent units sized to the slice's decode batch.
 For every checkpoint the first job is held-out questions 0-15 alone; nothing else of that checkpoint runs until
 those outputs pass the inspection checks and, for base step 0, a reviewer writes
@@ -53,14 +54,13 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
-MANIFEST_PATH = HERE / 'manifest-v2.json'
+MANIFEST_PATH = HERE / 'manifest-v3.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
 EXPERIMENT_ID = MANIFEST['jobman_experiment']
 SFT_EXPERIMENT = MANIFEST['experiment']
 RUN_DIR = Path('/home/rebecca/gemma4-posttraining98k-sft-20261020/eval')
-SFT_STATUS = Path('/home/rebecca/gemma4-posttraining98k-sft-20261020/supervisor-status.json')
 HOST_BASE = '/home/rebecca/gemma4-pt98k-eval'
 RUNTIME = HOST_BASE + '/runtime'
 PROJECT = 'vision-mix'
@@ -284,36 +284,38 @@ class Supervisor:
   def label_state(self, label):
     return self.state['labels'].setdefault(label, dict(done_units={}, available=False))
 
+  def committed(self, c):
+    """(identity, None) when the checkpoint is committed per the manifest rule, else (None, reason). Direct reads only."""
+    if c['optimizer_step'] == 0:
+      raw = gcs_cat(c['metadata_object'])
+      return dict(metadata_object=c['metadata_object'], sha256=hashlib.sha256(raw).hexdigest()), None
+    meta_uri = c['checkpoint_metadata']
+    if not gcs_exists(meta_uri):
+      return None, f'{meta_uri} not written yet'
+    raw = gcs_cat(meta_uri)
+    meta = json.loads(raw)
+    if meta.get('commit_timestamp_nsecs') is None:
+      return None, 'save in progress: commit_timestamp_nsecs is null'
+    digest = hashlib.sha256(raw).hexdigest()
+    if c.get('expected_metadata_sha256') and digest != c['expected_metadata_sha256']:
+      return None, f'BLOCKER: _CHECKPOINT_METADATA sha256 {digest[:12]} differs from the manifest'
+    if not gcs_exists(c['uri'] + '/' + c['item'] + '/_METADATA'):
+      return None, f'BLOCKER: committed, but {c["uri"]}/{c["item"]}/_METADATA is missing: the model-params item name differs'
+    return dict(checkpoint_metadata=meta_uri, sha256=digest, item=c['item'], commit_timestamp_nsecs=meta['commit_timestamp_nsecs']), None
+
   def refresh_checkpoints(self):
-    """Mark checkpoints available: base at once; SFT ones when the SFT run measured that update and the bucket holds
-    the committed checkpoint (direct object reads, no listing). Records the model-params item and metadata sha256."""
-    sft = json.loads(SFT_STATUS.read_text()) if SFT_STATUS.exists() else {}
-    measured = int(sft.get('optimizer_step') or 0)
+    """Mark checkpoints available once committed (manifest checkpoint_commit_rule); every 10 minutes per pending one."""
     for c in checkpoints():
       ls = self.label_state(c['label'])
       if ls.get('available') or time.time() - ls.get('checked_at', 0) < 600:
         continue
       ls['checked_at'] = time.time()
-      if c['optimizer_step'] == 0:
-        meta = c['metadata_object']
-        ls.update(available=True, load_parameters_path=c['uri'], identity=dict(metadata_object=meta,
-                  sha256=hashlib.sha256(gcs_cat(meta)).hexdigest()))
+      identity, why = self.committed(c)
+      if identity is None:
+        ls.update(waiting=why, blocker=why if why.startswith('BLOCKER') else None)
         continue
-      if measured < c['optimizer_step'] and sft.get('phase') != 'COMPLETED':
-        ls['waiting'] = f'SFT has measured update {measured}; checkpoint at update {c["optimizer_step"]} not written yet'
-        continue
-      meta_uri = c['uri'] + '/_CHECKPOINT_METADATA'
-      if not gcs_exists(meta_uri):
-        ls['waiting'] = f'{meta_uri} not committed yet'
-        continue
-      item = c['uri'] + '/' + c['item'] + '/_METADATA'
-      if not gcs_exists(item):
-        ls['waiting'] = f'committed, but {item} is missing: the model-params item name differs; manifest needs the actual name'
-        ls['blocker'] = ls['waiting']
-        continue
-      ls.update(available=True, load_parameters_path=c['uri'] + '/' + c['item'], waiting=None, blocker=None,
-                identity=dict(checkpoint_metadata=meta_uri, sha256=hashlib.sha256(gcs_cat(meta_uri)).hexdigest(), item=c['item']))
-      log(f'checkpoint {c["label"]} available: {ls["load_parameters_path"]} metadata {ls["identity"]["sha256"][:12]}')
+      ls.update(available=True, load_parameters_path=c['load_parameters_path'], identity=identity, waiting=None, blocker=None)
+      log(f'checkpoint {c["label"]} available: {c["load_parameters_path"]} metadata {identity["sha256"][:12]}')
 
   def inspection_open(self, label):
     ls = self.label_state(label)
@@ -857,8 +859,12 @@ class Supervisor:
     if p['phase'] == 'SETUP':
       st = self.setup_status(p)
       if all(s.startswith('READY') for s in st):
-        if not self.label_state(p['label']).get('available'):
-          self.close(p, 'checkpoint no longer available')
+        ls = self.label_state(p['label'])
+        identity, why = self.committed(next(c for c in checkpoints() if c['label'] == p['label']))
+        if not ls.get('available') or identity is None or identity['sha256'] != ls['identity']['sha256']:
+          ls.update(available=False, checked_at=time.time(), waiting=why or 'checkpoint metadata changed since detection',
+                    blocker=f'checkpoint changed or missing before start: {why or "metadata sha256 changed"}')
+          self.close(p, 'checkpoint changed or missing before start')
           return 'CLOSING'
         try:
           self.start(p)

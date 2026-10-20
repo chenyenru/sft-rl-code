@@ -10,6 +10,7 @@ EVAL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EVAL))
 V1 = json.loads((EVAL / 'manifest-v1.json').read_text())
 V2 = json.loads((EVAL / 'manifest-v2.json').read_text())
+V3 = json.loads((EVAL / 'manifest-v3.json').read_text())
 
 
 def test_sources_compile():
@@ -18,38 +19,53 @@ def test_sources_compile():
   subprocess.run(['bash', '-n', str(EVAL / 'runtime/host_setup.sh')], check=True)
 
 
-def test_manifest_v2_pins_working_tree_inputs_and_prompts():
+def test_manifest_pins_working_tree_inputs_and_prompts():
   import supervisor  # pylint: disable=import-outside-toplevel
   supervisor.verify_manifest()  # evaluator files, submodule commits, MaxText files, inputs, rendered prompts
 
 
 def test_v1_protocol_carried_unchanged():
   assert V2['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v1.json').read_bytes()).hexdigest()
-  for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
-    assert V2[key] == V1[key], key
-  for key, value in V1['decoding'].items():
-    assert V2['decoding'][key] == value, key
-  for key in ('primary', 'secondary', 'why_two'):
-    for k, v in V1['scoring'][key].items() if isinstance(V1['scoring'][key], dict) else []:
-      assert V2['scoring'][key][k] == v, (key, k)
-  assert [(c['label'], c['optimizer_step'], c['uri']) for c in V2['checkpoints']] == [(c['label'], c['optimizer_step'], c['uri']) for c in V1['checkpoints']]
-  assert V2['engine']['max_prefill_predict_length'] >= max(V1['prompt']['max_prompt_tokens'].values())
+  assert V3['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v2.json').read_bytes()).hexdigest()
+  for m in (V2, V3):
+    for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
+      assert m[key] == V1[key], key
+    for key, value in V1['decoding'].items():
+      assert m['decoding'][key] == value, key
+    for key in ('primary', 'secondary'):
+      for k, v in V1['scoring'][key].items():
+        assert m['scoring'][key][k] == v, (key, k)
+    assert [(c['label'], c['optimizer_step']) for c in m['checkpoints']] == [(c['label'], c['optimizer_step']) for c in V1['checkpoints']]
+    assert m['engine']['max_prefill_predict_length'] >= max(V1['prompt']['max_prompt_tokens'].values())
+
+
+def test_v3_changes_only_the_disclosed_checkpoints():
+  for key in V2:
+    if key not in ('version', 'status', 'manifest_sha256', 'supersedes', 'checkpoints'):
+      assert V3[key] == V2[key], key   # host_setup.sh reads prompt/evaluator from manifest-v2.json: identical in v3
+  change = V3['checkpoint_change']['what']
+  for old, new in zip(V2['checkpoints'], V3['checkpoints']):
+    if change.get(old['label'], {}).get('v3', 'unchanged') == 'unchanged':
+      assert new['uri'] == old['uri'], old['label']
+    else:
+      assert (old['uri'], new['uri']) == (change[old['label']]['v2'], change[old['label']]['v3'])
+      assert new['load_parameters_path'] == new['uri'] + '/model_params' and new['trainer_step'] == old['trainer_step']
 
 
 def test_layouts():
   devices_cap = {}
-  for acc, lay in V2['engine']['layouts'].items():
+  for acc, lay in V3['engine']['layouts'].items():
     devices = lay['hosts'] * lay['local_devices']
     assert lay['fsdp'] * lay['ep'] * lay['tp'] == devices, acc
     assert lay['tp'] <= 2, 'Gemma 4 global layers have 2 KV heads'
     for bc, pdbs in lay['pdbs'].items():
       batch = pdbs * devices
       assert batch == int(batch) and batch % (lay['fsdp'] * lay['ep']) == 0, (acc, bc)
-      target = V2['engine']['max_prefill_predict_length'] + V2['decoding']['max_new_tokens']['heldout445' if bc == 'heldout' else 'aime2024']
+      target = V3['engine']['max_prefill_predict_length'] + V3['decoding']['max_new_tokens']['heldout445' if bc == 'heldout' else 'aime2024']
       devices_cap[(acc, bc)] = batch * target / lay['tp']   # cache positions per tensor-parallel group
-      assert devices_cap[(acc, bc)] <= V2['engine']['kv_positions_per_tp_group_max'][acc.split('-')[0]], (acc, bc, devices_cap[(acc, bc)])
-  assert 'v6e-32' not in V2['engine']['layouts']
-  assert set(V2['engine']['accelerator_preference']) == set(V2['engine']['layouts'])
+      assert devices_cap[(acc, bc)] <= V3['engine']['kv_positions_per_tp_group_max'][acc.split('-')[0]], (acc, bc, devices_cap[(acc, bc)])
+  assert 'v6e-32' not in V3['engine']['layouts']
+  assert set(V3['engine']['accelerator_preference']) == set(V3['engine']['layouts'])
 
 
 def test_units_and_inspection_first():
