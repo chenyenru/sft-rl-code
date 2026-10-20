@@ -953,6 +953,9 @@ class Supervisor:
   def tick(self):
     self.lifecycle = jobman('lifecycles', experiments=[EXPERIMENT_ID]).get(EXPERIMENT_ID)
     self.refresh_checkpoints()
+    for c in checkpoints():  # open each available checkpoint's W&B run once, so its URL is verified before generation
+      if self.label_state(c['label']).get('available') and not self.state['wandb'].get(c['label'], {}).get('url'):
+        self.wandb_log(c['label'], None, summary=dict(manifest_sha256=MANIFEST_SHA, status='checkpoint available; generation pending'))
     phases = {}
     for p in list(self.state['placements'].values()):
       if p['phase'] == 'CLOSED':
