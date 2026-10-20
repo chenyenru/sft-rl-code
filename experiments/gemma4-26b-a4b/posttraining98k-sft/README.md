@@ -81,9 +81,22 @@ both disclosed in `layout_change_v4`.
 - **AIME exception:** it needs 1.06× the validated load on every mesh, which is the smallest batch fsdp × ep allows. It
   runs under the OOM guard.
 - **Logging:** the runner records HBM use after init and after every job.
-- **Excluded:** v6e-16 and v6e-32.
+- **Excluded:** v6e-16 and v6e-32 (v5 adds v6e-32 back, guarded).
 
-The in-force manifest's sha256 goes into every result, the bucket path and each W&B run's config.
+[`eval/manifest-v5.json`](eval/manifest-v5.json) is in force. It is v4 plus a guarded v6e-32 layout, disclosed in
+`layout_change_v5`. The user chose this ("v6e-32s + adapt the eval"); three us-east5-b v6e-32s are planned.
+- **Why the old layouts failed:** with tp2, a v6e-32 needs decode batch ≥ 16. With the KV cache replicated over batch,
+  that ran out of memory.
+- **Fix:** fork commit e1ffe26d adds `inference_kv_cache_batch_axes`. It shards the decode-state cache on batch over the
+  decode-batch axes, 16 ways.
+  - It is off by default, so the other layouts are unchanged.
+  - CPU check on a 32-device ep4/tp2/fsdp4 mesh: outputs identical to the replicated cache (40/40), and per-device cache
+    16× smaller.
+- **v6e-32 layout:** ep4/tp2/fsdp4 with decode batch 32, for both held-out and AIME.
+- **Guard:** the first v6e-32 placement runs the layout probe before any of its jobs count.
+
+Rows written under v4 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every result, the
+bucket path and each W&B run's config.
 
 - Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
 - Supervisor: `gemma4-pt98k-eval-supervisor.service` ([`eval/supervisor.py`](eval/supervisor.py)), run from the worktree

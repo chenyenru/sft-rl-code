@@ -12,6 +12,7 @@ V1 = json.loads((EVAL / 'manifest-v1.json').read_text())
 V2 = json.loads((EVAL / 'manifest-v2.json').read_text())
 V3 = json.loads((EVAL / 'manifest-v3.json').read_text())
 V4 = json.loads((EVAL / 'manifest-v4.json').read_text())
+V5 = json.loads((EVAL / 'manifest-v5.json').read_text())
 
 
 def test_sources_compile():
@@ -29,7 +30,8 @@ def test_v1_protocol_carried_unchanged():
   assert V2['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v1.json').read_bytes()).hexdigest()
   assert V3['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v2.json').read_bytes()).hexdigest()
   assert V4['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v3.json').read_bytes()).hexdigest()
-  for m in (V2, V3, V4):
+  assert V5['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v4.json').read_bytes()).hexdigest()
+  for m in (V2, V3, V4, V5):
     for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
       assert m[key] == V1[key], key
     for key, value in V1['decoding'].items():
@@ -67,8 +69,25 @@ def test_v4_changes_only_layouts_and_runner():
   assert V4['compatible_manifests'] == [] and set(V4['layout_change_v4']['what']) >= set(V4['engine']['layouts'])
 
 
+def test_v5_adds_only_the_guarded_v6e32_layout():
+  for key in V4:
+    if key not in ('version', 'status', 'manifest_sha256', 'supersedes', 'evaluator', 'engine', 'compatible_manifests'):
+      assert V5[key] == V4[key], key
+  assert V5['compatible_manifests'] == [V5['supersedes']['sha256']]
+  changed = {f for f in V4['evaluator']['files'] if V4['evaluator']['files'][f] != V5['evaluator']['files'][f]}
+  assert changed == {'experiments/gemma4-26b-a4b/posttraining98k-sft/eval/runtime/host_setup.sh'}, changed
+  assert V5['evaluator']['maxtext_fork_commits'][1:] == V4['evaluator']['maxtext_fork_commits']   # one new fork commit on top
+  pins = {f for f in V4['evaluator']['maxtext_file_sha256'] if V4['evaluator']['maxtext_file_sha256'][f] != V5['evaluator']['maxtext_file_sha256'][f]}
+  assert pins == {'inference/maxengine/maxengine.py', 'configs/base.yml'}, pins
+  assert {k: v for k, v in V5['engine']['layouts'].items() if k != 'v6e-32'} == V4['engine']['layouts']
+  v = V5['engine']['layouts']['v6e-32']
+  assert v['guarded'] and v['extra_overrides'] == ['inference_kv_cache_batch_axes=[data,fsdp,fsdp_transpose,expert]'] and v['cache_batch_shards'] == v['fsdp'] * v['ep']
+  for key in ('maxtext_overrides', 'max_prefill_predict_length', 'max_target_length', 'synchronous_detokenization', 'precision'):
+    assert V5['engine'][key] == V4['engine'][key], key
+
+
 def test_layouts():
-  e = V4['engine']
+  e = V5['engine']
   for acc, lay in e['layouts'].items():
     devices = lay['hosts'] * lay['local_devices']
     assert lay['fsdp'] * lay['ep'] * lay['tp'] == devices, acc
@@ -79,8 +98,21 @@ def test_layouts():
       load = batch * e['max_target_length'][bc] / max(1, lay.get('cache_batch_shards', 1))
       limit = e['validated_kv_load'][acc] * (1.0 if bc == 'heldout' else e['aime_kv_load_ratio_max'])
       assert load <= limit, (acc, bc, load, limit)
-  assert 'v6e-32' not in e['layouts'] and 'v6e-32' in e['excluded']
+  assert 'v6e-32' in e['layouts'] and 'v6e-32' not in e['excluded'] and 'v6e-16' in e['excluded']
   assert set(e['accelerator_preference']) == set(e['layouts'])
+
+
+def test_v6e32_choice_and_probe_gate():
+  s = _stub({})
+  assert s.layout_status('v6e-32') == 'unvalidated'
+  choice, why = s.choose('v6e-32', [('base-step0', 'heldout')])
+  assert choice is None and 'probe needs' in why          # no reviewed base outputs yet
+  s.state['layouts'] = {'v6e-32': dict(status='validated')}
+  assert s.choose('v6e-32', [('sft-update103', 'aime')])[0] == ('sft-update103', 'aime', False)
+  s.state['placements'] = {'x': dict(phase='RUNNING', accelerator='v6e-32', label='sft-update103', budget_class='aime')}
+  assert s.choose('v6e-32', [('sft-update103', 'aime'), ('sft-update309', 'heldout')])[0] == ('sft-update309', 'heldout', False)
+  s.disable_layout('v6e-32', 'test')
+  assert s.choose('v6e-32', [('sft-update309', 'heldout')])[0] is None and s.layout_disabled('v6e-32', 'aime')
 
 
 def _stub(state):
@@ -111,7 +143,7 @@ def test_probe_report():
   same = [row(i, list(range(300, 340)), i < 8) for i in range(16)]
   late = [row(i, list(range(300, 336)) + [7, 7, 7, 7], i < 9) for i in range(16)]      # diverges after 36 tokens
   bad = [row(i, list(range(500, 540)), False) for i in range(16)]
-  spec = V4['engine']['layout_probe']
+  spec = V5['engine']['layout_probe']
   assert supervisor.probe_report(same, ref, spec, prompts, 8192)['passed']
   assert supervisor.probe_report(late, ref, spec, prompts, 8192)['passed']
   r = supervisor.probe_report(bad, ref, spec, prompts, 8192)
