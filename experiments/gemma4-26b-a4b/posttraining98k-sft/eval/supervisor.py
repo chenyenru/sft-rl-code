@@ -206,8 +206,13 @@ def bundle(prompts_body):
   if git('status', '--porcelain', '--ignore-submodules=none'):
     raise SystemExit('Commit the eval worktree first: the bundle is built from HEAD.')
   heads = [git('rev-parse', 'HEAD')] + [git('rev-parse', 'HEAD', cwd=REPO / m) for m in ('third_party/maxtext', 'third_party/tunix')]
-  key = hashlib.sha256((' '.join(heads) + MANIFEST_SHA).encode()).hexdigest()[:16]
+  # Keyed by the manifest and submodule commits, not the repo commit: manifest v2 pins every file the hosts use
+  # (verify_manifest checked the clean tree), so operational commits reuse the staged bundle and the built runtime.
+  key = hashlib.sha256((' '.join(heads[1:]) + MANIFEST_SHA).encode()).hexdigest()[:16]
   tar_path = RUN_DIR / 'tmp' / f'bundle-{key}.tar'
+  for old in tar_path.parent.glob('bundle-*.tar'):
+    if old != tar_path:
+      old.unlink()
   if not tar_path.exists():
     tar_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=RUN_DIR / 'tmp') as tmp:
