@@ -580,9 +580,11 @@ class Supervisor:
     return per_host(p, one)
 
   def stop_units(self, p):
+    setup = f'sudo -n systemctl stop {p["setup_unit"]} 2>/dev/null; ' if p.get('setup_unit') else ''
+
     def one(w):
-      ssh(p, f'sudo -n systemctl stop {UNIT}-{p["session"]}-w{w} 2>/dev/null; pkill -u rebecca -f "eval/[r]unner.py" || true', w, timeout=120,
-          check=False)
+      ssh(p, f'{setup}sudo -n systemctl stop {UNIT}-{p["session"]}-w{w} 2>/dev/null; pkill -u rebecca -f "eval/[r]unner.py" || true', w,
+          timeout=120, check=False)
     try:
       per_host(p, one)
     except Exception:  # pylint: disable=broad-except
@@ -615,6 +617,15 @@ class Supervisor:
     p.update(failure=dict(at=time.time(), reason=reason, logs=str(dest)), job=None)
     self.close(p, 'FAILED: ' + reason[:300])
     log(f'placement {p["session"]} failed on {p["tpu_name"]} (node {p["node_id"]}, {f["count"]} without progress): {reason[:300]}')
+
+  def pause_stop(self, p):
+    """Jobman lifecycle PAUSED (a deliberate pause, e.g. to hand the slot to another run): stop at once, release the claim,
+    return the open job to the queue. Not a failure; collected jobs are kept."""
+    FUTURES.pop(p['session'], None)
+    self.stop_units(p)
+    p.update(job=None, paused_stop=time.time())
+    self.close(p, f'stopped: experiment {self.lifecycle} in Jobman (deliberate pause)')
+    log(f'placement {p["session"]} on {p["tpu_name"]} stopped for the pause; claim closing')
 
   def close(self, p, reason, uri=None, checksum=None):
     p['phase'] = 'CLOSING'
@@ -971,6 +982,9 @@ class Supervisor:
   def tick(self):
     self.lifecycle = jobman('lifecycles', experiments=[EXPERIMENT_ID]).get(EXPERIMENT_ID)
     self.refresh_checkpoints()
+    if self.lifecycle == 'PAUSED':
+      for p in self.live_placements():
+        self.pause_stop(p)
     for c in checkpoints():  # open each available checkpoint's W&B run once, so its URL is verified before generation
       if self.label_state(c['label']).get('available') and not self.state['wandb'].get(c['label'], {}).get('url'):
         self.wandb_log(c['label'], None, summary=dict(manifest_sha256=MANIFEST_SHA, status='checkpoint available; generation pending'))
@@ -1010,7 +1024,9 @@ class Supervisor:
     active = [dict(session=p['session'], tpu=p['tpu_name'], accelerator=p['accelerator'], node_id=p['node_id'], label=p['label'],
                    budget_class=p['budget_class'], phase=phases.get(p['session'], p['phase']), job=(p.get('job') or {}).get('job_id'),
                    collected=len(p['collected']), live_tokens=p.get('live_tokens')) for p in self.active_placements()]
-    if active:
+    if lifecycle == 'PAUSED':
+      phase = 'PAUSED' if not active else 'PAUSING'
+    elif active:
       phase = 'RUNNING'
     elif wanted:
       phase = 'WAITING_FOR_CAPACITY'

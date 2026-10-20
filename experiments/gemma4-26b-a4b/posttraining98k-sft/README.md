@@ -105,6 +105,9 @@ How it runs:
   - v5p-32/v5p-64 are left alone while the SFT run waits for capacity.
   - v6e-32 is not used: both of its eval layouts failed earlier.
   - At most one placement per accelerator type. A placement with nothing to do closes its claim.
+- **Pausing.** Setting the Jobman lifecycle to PAUSED stops every placement at once, without counting a failure.
+  - Claims are released and the open job returns to the queue. Collected jobs are kept.
+  - Setting it back to ACTIVE resumes.
 - **Checkpoints.** SFT checkpoints are queued as the SFT run writes them (updates 103, 309, 618). They are detected
   with direct metadata reads.
 
