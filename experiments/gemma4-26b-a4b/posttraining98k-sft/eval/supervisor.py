@@ -729,7 +729,7 @@ class Supervisor:
     ls = self.label_state(label)
     w = self.state['wandb'].setdefault(label, dict(id=f'{MANIFEST["wandb"]["run_prefix"]}-{label}-{MANIFEST_SHA[:8]}'))
     run = wandb.init(entity=MANIFEST['wandb']['entity'], project=MANIFEST['wandb']['project'], id=w['id'], name=w['id'], resume='allow',
-                     job_type='eval', settings=wandb.Settings(init_timeout=120, silent=True), reinit='create_new')
+                     job_type='eval', dir=str(RUN_DIR), settings=wandb.Settings(init_timeout=120, silent=True), reinit='create_new')
     run.config.update(dict(manifest_sha256=MANIFEST_SHA, manifest_version=MANIFEST['version'], manifest=str(MANIFEST_PATH), label=label,
                            checkpoint=c, checkpoint_identity=ls.get('identity'), load_parameters_path=ls.get('load_parameters_path'),
                            protocol=MANIFEST['protocol_summary']), allow_val_change=True)
