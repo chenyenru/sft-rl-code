@@ -188,3 +188,19 @@ def test_never_publishes_to_hugging_face():
   for f in ('runner.py', 'supervisor.py', 'score.py', 'protocol.py', 'runtime/host_setup.sh'):
     text = (EVAL / f).read_text()
     assert 'push_to_hub' not in text and 'upload_file' not in text and 'HfApi' not in text, f
+
+
+def test_assigned_v6e32_slots_are_accepted():
+  """Registration check (live board, 2026-10-20): the eval's v6e-32 capacity is exactly the three requested us-east5-b slots,
+  and each passes the supervisor's slot filters (region, rebecca TPU, v5 layout, board and central reservation for the eval)."""
+  import urllib.request  # pylint: disable=import-outside-toplevel
+  import supervisor  # pylint: disable=import-outside-toplevel
+  with urllib.request.urlopen(supervisor.BOARD, timeout=25) as r:
+    rows = json.load(r)['resources']
+  mine = [r for r in rows if r.get('accelerator') == 'v6e-32' and (r.get('reservation') or {}).get('experiment_id') == supervisor.EXPERIMENT_ID]
+  assert sorted(r['resource_id'] for r in mine) == [f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)]
+  central = supervisor.jobman('central_reservations')
+  for r in mine:
+    assert r['region'] == supervisor.REGION and r['zone'] == 'us-east5-b' and 'rebecca' in r['tpu_name'] and r['accelerator'] in supervisor.LAYOUTS
+    assert central.get(r['tpu_name']) == supervisor.EXPERIMENT_ID, r['tpu_name']
+  assert supervisor.LAYOUTS['v6e-32']['guarded'] and 'v6e-32' in supervisor.PREFERENCE
