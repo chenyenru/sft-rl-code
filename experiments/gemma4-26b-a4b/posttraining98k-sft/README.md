@@ -98,6 +98,8 @@ How it runs:
   shows prompts, completions, stops and extraction.
   - The automatic checks cover rendering, slicing at the stop, finish reasons and scorer consistency.
   - Base step 0 also needs a reviewer to write `results/base-step0/inspection-approved.json`.
+  - No SFT checkpoint work starts before that approval, because the reviewed base inspection is what validates the
+    pipeline.
 - **Capacity.** Only us-east5 v6e-8, v6e-16 (held-out only), v5p-16, v5p-32 or v5p-64 slots that are READY, have no
   reservation or claim and have idle chips.
   - v5p-32/v5p-64 are left alone while the SFT run waits for capacity.

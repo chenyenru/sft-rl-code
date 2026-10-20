@@ -341,6 +341,9 @@ class Supervisor:
     ls = self.label_state(label)
     if not ls.get('available'):
       return []
+    manual = MANIFEST['inspection']['manual_approval_labels']
+    if label not in manual and not all(self.inspection_open(m) for m in manual):
+      return []  # base step 0 first: no SFT work until its reviewed inspection has validated the pipeline
     held = self.held_units()
     todo = [u for u in units(budget_class) if u['unit'] not in ls['done_units'] and u['unit'] not in held]
     if not self.inspection_open(label):
@@ -374,7 +377,7 @@ class Supervisor:
     for c in checkpoints():
       for bc in ('heldout', 'aime'):
         n = len(self.pending_units(c['label'], bc))
-        idle = sum(1 for p in self.active_placements() if p['label'] == c['label'] and p['budget_class'] == bc and not p.get('job'))
+        idle = sum(1 for p in self.live_placements() if p['label'] == c['label'] and p['budget_class'] == bc and not p.get('job'))
         if n - idle > 0:
           out.append((c['label'], bc))
     return out
@@ -389,6 +392,10 @@ class Supervisor:
   def active_placements(self):
     return [p for p in self.state['placements'].values() if p['phase'] not in ('CLOSED',)]
 
+  def live_placements(self):
+    """Placements that can still take work (a CLOSING one only waits for Jobman to close its claim)."""
+    return [p for p in self.active_placements() if p['phase'] != 'CLOSING']
+
   def capacity(self, wanted):
     """Claim at most one new slot per tick for the first wanted (label, class) it can serve. Returns verdicts."""
     verdicts = {}
@@ -396,7 +403,7 @@ class Supervisor:
     lifecycles = jobman('lifecycles', experiments=[SFT_EXPERIMENT, EXPERIMENT_ID])
     sft_waiting = lifecycles.get(SFT_EXPERIMENT) == 'ACTIVE' and SFT_EXPERIMENT not in claims.values()
     central = jobman('central_reservations')
-    used = {p['accelerator'] for p in self.active_placements()}
+    used = {p['accelerator'] for p in self.live_placements()}
     rows = [r for r in self.board() if r.get('region') == REGION and r.get('accelerator') in LAYOUTS and 'rebecca' in (r.get('tpu_name') or '')]
     rows.sort(key=lambda r: (PREFERENCE.index(r['accelerator']), r['resource_id']))
     for r in rows:
