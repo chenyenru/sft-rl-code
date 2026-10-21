@@ -15,6 +15,7 @@ V4 = json.loads((EVAL / 'manifest-v4.json').read_text())
 V5 = json.loads((EVAL / 'manifest-v5.json').read_text())
 V6 = json.loads((EVAL / 'manifest-v6.json').read_text())
 V7 = json.loads((EVAL / 'manifest-v7.json').read_text())
+V8 = json.loads((EVAL / 'manifest-v8.json').read_text())
 
 
 def test_sources_compile():
@@ -35,7 +36,8 @@ def test_v1_protocol_carried_unchanged():
   assert V5['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v4.json').read_bytes()).hexdigest()
   assert V6['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v5.json').read_bytes()).hexdigest()
   assert V7['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v6.json').read_bytes()).hexdigest()
-  for m in (V2, V3, V4, V5, V6, V7):
+  assert V8['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v7.json').read_bytes()).hexdigest()
+  for m in (V2, V3, V4, V5, V6, V7, V8):
     for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
       assert m[key] == V1[key], key
     for key, value in V1['decoding'].items():
@@ -149,8 +151,36 @@ def test_guarded_verdicts_hold_only_for_their_signature():
   assert s.layout_status('v6e-32') == 'disabled' and s.layout_disabled('v6e-32', 'aime')
 
 
+def test_v8_adds_only_the_same_hardware_control():
+  for key in V7:
+    if key not in ('version', 'status', 'manifest_sha256', 'supersedes', 'evaluator', 'engine', 'compatible_manifests'):
+      assert V8[key] == V7[key], key
+  assert {k for k in V7['evaluator'] if V7['evaluator'][k] != V8['evaluator'][k]} == {'code_revision'}
+  assert {k for k in V7['engine'] if V7['engine'][k] != V8['engine'][k]} == {'layout_probe'}
+  assert {k: v for k, v in V8['engine']['layout_probe'].items() if k != 'control'} == V7['engine']['layout_probe']
+  c = V8['engine']['layout_probe']['control']
+  lay, v = c['layout'], V8['engine']['layouts'][c['accelerator']]
+  assert (lay['hosts'], lay['local_devices'], lay['ep'], lay['tp'], lay['fsdp']) == (v['hosts'], v['local_devices'], v['ep'], v['tp'], v['fsdp'])
+  batch = lay['pdbs']['heldout'] * lay['hosts'] * lay['local_devices']
+  assert batch == 16 and batch % (lay['fsdp'] * lay['ep']) == 0 and 'extra_overrides' not in lay   # the v5p-64 reference layout, cache unsplit
+  assert 'probe_outcome_v7' in V8 and '2026-10-21' in V8['probe_outcome_v7']['decided_by']
+
+
+def test_control_offered_once_per_signature():
+  import supervisor  # pylint: disable=import-outside-toplevel
+  s = _stub({})
+  s.inspection_open = lambda label: True
+  sig = s.layout_signature('v6e-32')
+  s.state['layouts'] = {'v6e-32': dict(status='disabled', signature=sig)}
+  if (supervisor.RUN_DIR / supervisor.CONTROL['reference_probe']).exists():
+    assert s.choose('v6e-32', [('sft-update618', 'heldout')])[0] == ('base-step0', 'heldout', 'control')
+  s.state['controls'] = {'v6e-32': dict(for_signature=sig, passed=False)}
+  choice, why = s.choose('v6e-32', [('sft-update618', 'heldout')])
+  assert choice is None and 'disabled' in why
+
+
 def test_layouts():
-  e = V7['engine']
+  e = V8['engine']
   for acc, lay in e['layouts'].items():
     devices = lay['hosts'] * lay['local_devices']
     assert lay['fsdp'] * lay['ep'] * lay['tp'] == devices, acc
@@ -206,7 +236,7 @@ def test_probe_report():
   same = [row(i, list(range(300, 340)), i < 8) for i in range(16)]
   late = [row(i, list(range(300, 336)) + [7, 7, 7, 7], i < 9) for i in range(16)]      # diverges after 36 tokens
   bad = [row(i, list(range(500, 540)), False) for i in range(16)]
-  spec = V7['engine']['layout_probe']
+  spec = V8['engine']['layout_probe']
   assert supervisor.probe_report(same, ref, spec, prompts, 8192)['passed']
   assert supervisor.probe_report(late, ref, spec, prompts, 8192)['passed']
   r = supervisor.probe_report(bad, ref, spec, prompts, 8192)

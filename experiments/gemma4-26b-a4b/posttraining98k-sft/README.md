@@ -113,7 +113,18 @@ both disclosed in `layout_change_v4`.
   3 × cache on every topology, which matches the measured 17.5 GB on v6e-8 and 48.1 GB on v5p-64.
 - **Fix:** both are fixed. The v6e-32 guard is re-armed with the same probe and pass rule.
 
-Rows written under v4, v5 and v6 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every
+[`eval/manifest-v8.json`](eval/manifest-v8.json) is in force. It adds a same-hardware control for the v6e-32; the
+probe outcome is in `probe_outcome_v7`.
+- **Memory:** fine. The v7 v6e-32 used 3.6 GB of 31.2 GB after init.
+- **Probe:** it failed the pre-agreed rule. The first 32 tokens matched the v5p-64 outputs on 12 of 16 questions, and 14
+  were needed.
+- **Why that looks like hardware:** 4 outputs are identical over all 8,192 tokens. Two divergences start at the first
+  token, which comes from prefill, and prefill is not touched by the cache change. That points to v6e-vs-v5p numerics.
+- **Control (user's choice):** the next v6e-32 re-runs the probe questions with the cache unsplit at batch 16.
+  - Compared with the split-cache probe on the same hardware, it decides under the same rule.
+  - Compared with the v5p-64 reference, it is disclosed. Only the hardware differs there.
+
+Rows written under v4–v7 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every
 result, the bucket path and each W&B run's config.
 
 - Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
