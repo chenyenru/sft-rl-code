@@ -14,6 +14,7 @@ V3 = json.loads((EVAL / 'manifest-v3.json').read_text())
 V4 = json.loads((EVAL / 'manifest-v4.json').read_text())
 V5 = json.loads((EVAL / 'manifest-v5.json').read_text())
 V6 = json.loads((EVAL / 'manifest-v6.json').read_text())
+V7 = json.loads((EVAL / 'manifest-v7.json').read_text())
 
 
 def test_sources_compile():
@@ -33,7 +34,8 @@ def test_v1_protocol_carried_unchanged():
   assert V4['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v3.json').read_bytes()).hexdigest()
   assert V5['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v4.json').read_bytes()).hexdigest()
   assert V6['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v5.json').read_bytes()).hexdigest()
-  for m in (V2, V3, V4, V5, V6):
+  assert V7['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v6.json').read_bytes()).hexdigest()
+  for m in (V2, V3, V4, V5, V6, V7):
     for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
       assert m[key] == V1[key], key
     for key, value in V1['decoding'].items():
@@ -125,8 +127,30 @@ def test_turn_cut_sensitivity():
   assert score.mcnemar(base, rows, 'primary', scoring='turn_cut')['c_other_only'] == 5
 
 
+def test_v7_changes_only_the_maxtext_pin_and_guard_notes():
+  for key in V6:
+    if key not in ('version', 'status', 'manifest_sha256', 'supersedes', 'evaluator', 'engine', 'compatible_manifests'):
+      assert V7[key] == V6[key], key
+  assert V7['compatible_manifests'] == [V7['supersedes']['sha256']] + V6['compatible_manifests']
+  assert V7['evaluator']['files'] == V6['evaluator']['files']
+  assert V7['evaluator']['maxtext_fork_commits'][1:] == V6['evaluator']['maxtext_fork_commits']
+  pins = {f for f in V6['evaluator']['maxtext_file_sha256'] if V6['evaluator']['maxtext_file_sha256'][f] != V7['evaluator']['maxtext_file_sha256'][f]}
+  assert pins == {'inference/maxengine/maxengine.py'}, pins
+  assert {k for k in V6['engine'] if V6['engine'][k] != V7['engine'][k]} == {'kv_note', 'layout_probe'}
+  assert {k for k in V6['engine']['layout_probe'] if V6['engine']['layout_probe'][k] != V7['engine']['layout_probe'][k]} == {'applies_to'}
+
+
+def test_guarded_verdicts_hold_only_for_their_signature():
+  s = _stub(dict(layouts={'v6e-32': dict(status='disabled', signature='old-maxtext')},
+                 disabled_layouts={'v6e-32/heldout': dict(pdbs=1.0, signature='old-maxtext'), 'v6e-32/aime': dict(reason='x')}))
+  assert s.layout_status('v6e-32') == 'unvalidated'           # the v5 failure named the old MaxText commit
+  assert not s.layout_disabled('v6e-32', 'heldout') and not s.layout_disabled('v6e-32', 'aime')
+  s.disable_layout('v6e-32', 'probe failed')
+  assert s.layout_status('v6e-32') == 'disabled' and s.layout_disabled('v6e-32', 'aime')
+
+
 def test_layouts():
-  e = V6['engine']
+  e = V7['engine']
   for acc, lay in e['layouts'].items():
     devices = lay['hosts'] * lay['local_devices']
     assert lay['fsdp'] * lay['ep'] * lay['tp'] == devices, acc
@@ -146,7 +170,7 @@ def test_v6e32_choice_and_probe_gate():
   assert s.layout_status('v6e-32') == 'unvalidated'
   choice, why = s.choose('v6e-32', [('base-step0', 'heldout')])
   assert choice is None and 'probe needs' in why          # no reviewed base outputs yet
-  s.state['layouts'] = {'v6e-32': dict(status='validated')}
+  s.state['layouts'] = {'v6e-32': dict(status='validated', signature=s.layout_signature('v6e-32'))}
   assert s.choose('v6e-32', [('sft-update103', 'aime')])[0] == ('sft-update103', 'aime', False)
   s.state['placements'] = {'x': dict(phase='RUNNING', accelerator='v6e-32', label='sft-update103', budget_class='aime')}
   assert s.choose('v6e-32', [('sft-update103', 'aime'), ('sft-update309', 'heldout')])[0] == ('sft-update309', 'heldout', False)
@@ -182,7 +206,7 @@ def test_probe_report():
   same = [row(i, list(range(300, 340)), i < 8) for i in range(16)]
   late = [row(i, list(range(300, 336)) + [7, 7, 7, 7], i < 9) for i in range(16)]      # diverges after 36 tokens
   bad = [row(i, list(range(500, 540)), False) for i in range(16)]
-  spec = V6['engine']['layout_probe']
+  spec = V7['engine']['layout_probe']
   assert supervisor.probe_report(same, ref, spec, prompts, 8192)['passed']
   assert supervisor.probe_report(late, ref, spec, prompts, 8192)['passed']
   r = supervisor.probe_report(bad, ref, spec, prompts, 8192)
@@ -230,14 +254,15 @@ def test_never_publishes_to_hugging_face():
 
 
 def test_assigned_v6e32_slots_are_accepted():
-  """Registration check (live board, 2026-10-20): the eval's v6e-32 capacity is exactly the three requested us-east5-b slots,
-  and each passes the supervisor's slot filters (region, rebecca TPU, v5 layout, board and central reservation for the eval)."""
+  """Live board check: the eval's v6e-32 capacity is drawn only from the three slots requested for it (us-east5-b, 2026-10-20;
+  one may be lent elsewhere, as :0 to the base-sampling helper on 2026-10-21), and each passes the supervisor's slot filters
+  (region, rebecca TPU, layout, board and central reservation for the eval)."""
   import urllib.request  # pylint: disable=import-outside-toplevel
   import supervisor  # pylint: disable=import-outside-toplevel
   with urllib.request.urlopen(supervisor.BOARD, timeout=25) as r:
     rows = json.load(r)['resources']
   mine = [r for r in rows if r.get('accelerator') == 'v6e-32' and (r.get('reservation') or {}).get('experiment_id') == supervisor.EXPERIMENT_ID]
-  assert sorted(r['resource_id'] for r in mine) == [f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)]
+  assert mine and {r['resource_id'] for r in mine} <= {f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)}
   central = supervisor.jobman('central_reservations')
   for r in mine:
     assert r['region'] == supervisor.REGION and r['zone'] == 'us-east5-b' and 'rebecca' in r['tpu_name'] and r['accelerator'] in supervisor.LAYOUTS

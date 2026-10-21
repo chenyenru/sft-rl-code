@@ -105,7 +105,15 @@ both disclosed in `layout_change_v4`.
   and dataset, and `results/comparison.json` holds McNemar vs step 0 under both scorings.
 - **Base held-out 0–15:** 8 of 16 completions contain `<|turn>`. Strict goes 6 → 9 under the cut, and primary stays 6.
 
-Rows written under v4 and v5 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every
+[`eval/manifest-v7.json`](eval/manifest-v7.json) is in force. It is v6 plus MaxText fork db29bf3a, disclosed in
+`layout_change_v7`; generation is unchanged.
+- **First problem:** the v6e-32 probe ran out of memory while loading the model. `from_pretrained` built its decode-batch
+  KV cache replicated over batch: 30.97 GB per chip, plus 1.47 GB of params.
+- **Second problem:** MaxEngine also kept an eager, unsharded decode-batch cache on device 0. So chip 0 held params +
+  3 × cache on every topology, which matches the measured 17.5 GB on v6e-8 and 48.1 GB on v5p-64.
+- **Fix:** both are fixed. The v6e-32 guard is re-armed with the same probe and pass rule.
+
+Rows written under v4, v5 and v6 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every
 result, the bucket path and each W&B run's config.
 
 - Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
