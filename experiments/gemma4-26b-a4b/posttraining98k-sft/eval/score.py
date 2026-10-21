@@ -9,6 +9,9 @@ Per completion (score_row):
 - AIME cross-check: integer exact match of the last \\boxed{} of scored_text against int(gold).
 - diagnostics: truncated, extraction_failure, format, repetition, language mixing, stray braces, length.
 Aggregates (summarize) and the exact McNemar test (mcnemar) work on the scored rows.
+
+Sensitivity (manifest v6, user decision 2026-10-21; disclosed post-hoc analysis, primary scoring unchanged): turn_cut()
+re-scores each completion cut before its first <|turn> token (id 105), from the recorded tokens.
 """
 import json
 import math
@@ -19,6 +22,7 @@ import subprocess
 import sys
 
 INPUTS = Path('/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs')
+TURN_OPEN = 105  # <|turn>: the base model opens a fake next user turn with it; not a stop in the fixed protocol
 SCRIPTS = {
     'Thai': [(0x0E00, 0x0E7F)],
     'CJK': [(0x3040, 0x30FF), (0x3100, 0x312F), (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF)],
@@ -150,6 +154,27 @@ def score_row(row, question, gold, dataset, mv, answers):
           no_boxed=last is None))
 
 
+def turn_cut(scored, question, gold, dataset, mv, answers, tok):
+  """Sensitivity score of one scored row: the completion cut before its first <|turn> (id 105) in completion_token_ids.
+  The kept tokens are decoded with tokenizer.json (skip_special_tokens); a completion without <|turn> keeps its recorded
+  text. Both graders and the AIME check run exactly as in score_row; a cut completion counts as stopped, not truncated."""
+  ids = scored['completion_token_ids']
+  k = ids.index(TURN_OPEN) if TURN_OPEN in ids else None
+  if k is None:
+    text, finish, n = scored['text'], scored['finish_reason'], scored['generated_tokens']
+  else:
+    text, finish, n = tok.decode(ids[:k], skip_special_tokens=True), 'turn', k
+  base = {key: scored[key] for key in ('label', 'dataset', 'index', 'id', 'prompt_sha256', 'prompt_tokens', 'stop_token_id', 'logprob_sum')
+          if key in scored}
+  r = score_row(dict(base, completion_token_ids=ids[:k] if k is not None else ids, generated_tokens=n, finish_reason=finish, text=text),
+                question, gold, dataset, mv, answers)
+  return dict(rule='cut before the first <|turn> (105)', cut_at=k, generated_tokens=n, finish_reason=finish,
+              primary=dict(correct=r['primary']['correct'], parse_success=r['primary']['parse_success'], normalized=r['primary']['normalized'],
+                           method=r['primary']['method']),
+              secondary=dict(correct=r['secondary']['correct'], parsed=r['secondary']['parsed']), aime_int_correct=r['aime_int_correct'],
+              truncated=r['diagnostics']['truncated'], extraction_failure=r['diagnostics']['extraction_failure'])
+
+
 def pct(values, q):
   if not values:
     return None
@@ -174,15 +199,23 @@ def summarize(rows):
         repetition=sum(x['repetition'] for x in d), language_mixing=sum(x['language_mixing'] for x in d),
         scripts={s: sum(s in x['scripts'] for x in d) for s in SCRIPTS},
         stray_braces=sum(bool(x['stray_braces']) for x in d), no_boxed=sum(x['no_boxed'] for x in d),
+        turn_cut=(dict(rows_with_turn=sum(r['turn_cut']['cut_at'] is not None for r in rs),
+                       correct_primary=sum(r['turn_cut']['primary']['correct'] for r in rs),
+                       correct_secondary=sum(r['turn_cut']['secondary']['correct'] for r in rs),
+                       aime_int_correct=(sum(bool(r['turn_cut']['aime_int_correct']) for r in rs) if ds.startswith('aime') else None),
+                       truncated=sum(r['turn_cut']['truncated'] for r in rs), extraction_failure=sum(r['turn_cut']['extraction_failure'] for r in rs))
+                  if all('turn_cut' in r for r in rs) else None),
         length=dict(mean=round(statistics.fmean(lengths), 1) if lengths else None, median=pct(lengths, 0.5), p95=pct(lengths, 0.95),
                     max=max(lengths) if lengths else None))
   return out
 
 
-def mcnemar(base, other, key='primary'):
-  """Exact two-sided McNemar test on paired rows (same dataset/index). b = base right only, c = other right only."""
-  a = {(r['dataset'], r['index']): r[key]['correct'] for r in base}
-  o = {(r['dataset'], r['index']): r[key]['correct'] for r in other}
+def mcnemar(base, other, key='primary', scoring=None):
+  """Exact two-sided McNemar test on paired rows (same dataset/index). b = base right only, c = other right only.
+  scoring='turn_cut' uses the sensitivity scores (row['turn_cut'][key])."""
+  pick = (lambda r: r[key]['correct']) if scoring is None else (lambda r: r[scoring][key]['correct'])
+  a = {(r['dataset'], r['index']): pick(r) for r in base}
+  o = {(r['dataset'], r['index']): pick(r) for r in other}
   assert set(a) == set(o), 'paired test needs the same questions'
   b = sum(1 for k in a if a[k] and not o[k])
   c = sum(1 for k in a if o[k] and not a[k])

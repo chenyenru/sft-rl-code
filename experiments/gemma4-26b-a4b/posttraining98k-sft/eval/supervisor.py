@@ -2,7 +2,8 @@
 
 Protocol: eval/manifest-v5.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moved
 the SFT update-103/309 checkpoints to the regenerated run; v4 sized decode batches to the validated KV loads; v5 adds
-the guarded v6e-32 layout with the KV cache sharded on batch, see layout_change_v5). The
+the guarded v6e-32 layout with the KV cache sharded on batch, see layout_change_v5; v6 adds the disclosed post-hoc
+turn-cut sensitivity score, see sensitivity_analysis). The
 supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
 Rows written under a compatible earlier manifest (compatible_manifests: identical protocol and evaluator) stay valid.
 
@@ -25,8 +26,9 @@ Jobman before staging; a placement with no assignable work drains and closes its
 Per placement: stage the bundle (git archive of this commit and its MaxText/tunix submodules, tokenizer, prompts),
 build the runtime (eval/runtime/host_setup.sh), start runner.py on every host under worker/tracked_entry.py, then
 lease jobs by writing <run>/jobs/<seq>.json to every host and collect <run>/out/<seq>.jsonl from host 0 after all
-hosts report the same sha256. Collected jobs are scored on the controller (score.py), logged to W&B and kept
-under results/<label>/jobs/. Failed, stale or lost placements are stopped, their claim closed and their open job
+hosts report the same sha256. Collected jobs are scored on the controller (score.py) under the pre-registered rules and,
+as a disclosed sensitivity analysis, with each completion cut before its first <|turn> (score.turn_cut); both go to the
+summaries, W&B and the McNemar comparison. Jobs are kept under results/<label>/jobs/. Failed, stale or lost placements are stopped, their claim closed and their open job
 returned to the queue; failures without progress are counted per TPU instance and never stop the eval unless
 JOBMAN_RETRY_LIMIT is set. A RESOURCE_EXHAUSTED failure disables that accelerator/budget layout (not retried
 unchanged).
@@ -58,7 +60,7 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
-MANIFEST_PATH = HERE / 'manifest-v5.json'
+MANIFEST_PATH = HERE / 'manifest-v6.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
@@ -788,6 +790,7 @@ class Supervisor:
     if INSPECTION_UNIT in job['units']:
       self.inspect(label, scored)
     self.wandb_log(label, dict(job=job['job_id'], dataset=job['dataset'], **{f'job/{k}': v for k, v in s.items() if isinstance(v, (int, float))},
+                               **{f'job/turn_cut/{k}': v for k, v in (s.get('turn_cut') or {}).items() if isinstance(v, (int, float))},
                                questions_done=sum(len(json.loads((jobs_dir / f'{j}.meta.json').read_text())['job']['indexes'])
                                                   for j in set(ls['done_units'].values()))))
     return True
@@ -834,12 +837,39 @@ class Supervisor:
       out = []
       for r in rows:
         g = golds[r['index']]
-        out.append(score.score_row(dict(r, question=g['question'], budget=MANIFEST['decoding']['max_new_tokens'][dataset],
-                                        accelerator=p['accelerator'], decode_batch=p['decode_batch']),
-                                   g['question'], g['gold'], dataset, mv, answers))
+        scored = score.score_row(dict(r, question=g['question'], budget=MANIFEST['decoding']['max_new_tokens'][dataset],
+                                      accelerator=p['accelerator'], decode_batch=p['decode_batch']),
+                                 g['question'], g['gold'], dataset, mv, answers)
+        scored['turn_cut'] = score.turn_cut(scored, g['question'], g['gold'], dataset, mv, answers, self.tokenizer())
+        out.append(scored)
       return out
     finally:
       mv.close()
+
+  def tokenizer(self):
+    if getattr(self, '_tok', None) is None:
+      self._tok = protocol.tokenizer()
+    return self._tok
+
+  def backfill_turn_cut(self):
+    """Add the sensitivity score to rows scored before manifest v6 (same rows, primary scores untouched)."""
+    answers = None
+    for f in sorted((RUN_DIR / 'results').glob('*/jobs/*.scored.jsonl')) if (RUN_DIR / 'results').exists() else []:
+      rows = [json.loads(x) for x in f.read_text().splitlines()]
+      if all('turn_cut' in r for r in rows):
+        continue
+      answers = answers or score.answers_module()
+      mv = score.MathVerify()
+      try:
+        for r in rows:
+          if 'turn_cut' not in r:
+            r['turn_cut'] = score.turn_cut(r, r['question'], r['gold'], r['dataset'], mv, answers, self.tokenizer())
+      finally:
+        mv.close()
+      tmp = f.with_name('.' + f.name + '.tmp')
+      tmp.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
+      tmp.replace(f)
+      log(f'turn-cut sensitivity backfilled: {f.relative_to(RUN_DIR)} ({len(rows)} rows)')
 
   def inspect(self, label, scored):
     prompts = self.prompts['datasets']['heldout445']
@@ -926,7 +956,7 @@ class Supervisor:
       dest = RUN_DIR / 'results' / label
       gen = dest / 'generations.jsonl'
       gen.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
-      summ = dict(label=label, checkpoint=c, identity=ls.get('identity'), load_parameters_path=ls.get('load_parameters_path'),
+      summ = dict(label=label, checkpoint=c, identity=ls.get('identity'), sensitivity_analysis=MANIFEST['sensitivity_analysis'], load_parameters_path=ls.get('load_parameters_path'),
                   manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA, row_manifest_sha256s=row_manifests, metric=MANIFEST['scoring']['metric_names'], shots=0,
                   max_new_tokens=MANIFEST['decoding']['max_new_tokens'], datasets=score.summarize(rows),
                   generations=str(gen), generations_sha256=hashlib.sha256(gen.read_bytes()).hexdigest(),
@@ -941,6 +971,8 @@ class Supervisor:
       ls['final'] = dict(at=time.time(), summary=str(dest / 'summary.json'))
       self.save()
       flat = {f'{ds}/{k}': v for ds, s in summ['datasets'].items() for k, v in s.items() if isinstance(v, (int, float))}
+      flat.update({f'{ds}/turn_cut/{k}': v for ds, s in summ['datasets'].items() for k, v in (s.get('turn_cut') or {}).items()
+                   if isinstance(v, (int, float))})
       self.wandb_log(label, None, summary=dict(flat, manifest_sha256=MANIFEST_SHA, generations_sha256=summ['generations_sha256']))
       log(f'{label} complete: ' + ', '.join(f'{ds} {s["correct_primary"]}/{s["total"]}' for ds, s in summ['datasets'].items()))
     self.compare()
@@ -957,20 +989,35 @@ class Supervisor:
       other = self.label_rows(c['label'])
       hb = [r for r in base if r['dataset'] == 'heldout445']
       ho = [r for r in other if r['dataset'] == 'heldout445']
-      out[c['label']] = dict(heldout445_primary=score.mcnemar(hb, ho, 'primary'), heldout445_strict=score.mcnemar(hb, ho, 'secondary'),
-                             aime_counts={ds: dict(base=sum(r['primary']['correct'] for r in base if r['dataset'] == ds),
-                                                   other=sum(r['primary']['correct'] for r in other if r['dataset'] == ds), total=30)
-                                          for ds in ('aime2024', 'aime2025')})
+      out[c['label']] = dict(
+          heldout445_primary=score.mcnemar(hb, ho, 'primary'), heldout445_strict=score.mcnemar(hb, ho, 'secondary'),
+          sensitivity_turn_cut=dict(heldout445_primary=score.mcnemar(hb, ho, 'primary', scoring='turn_cut'),
+                                    heldout445_strict=score.mcnemar(hb, ho, 'secondary', scoring='turn_cut')),
+          aime_counts={ds: dict(base=sum(r['primary']['correct'] for r in base if r['dataset'] == ds),
+                                other=sum(r['primary']['correct'] for r in other if r['dataset'] == ds),
+                                base_strict=sum(r['secondary']['correct'] for r in base if r['dataset'] == ds),
+                                other_strict=sum(r['secondary']['correct'] for r in other if r['dataset'] == ds),
+                                turn_cut=dict(base=sum(r['turn_cut']['primary']['correct'] for r in base if r['dataset'] == ds),
+                                              other=sum(r['turn_cut']['primary']['correct'] for r in other if r['dataset'] == ds),
+                                              base_strict=sum(r['turn_cut']['secondary']['correct'] for r in base if r['dataset'] == ds),
+                                              other_strict=sum(r['turn_cut']['secondary']['correct'] for r in other if r['dataset'] == ds)),
+                                total=30) for ds in ('aime2024', 'aime2025')})
     path = RUN_DIR / 'results' / 'comparison.json'
     old = json.loads(path.read_text()) if path.exists() else {}
     if out and out != old.get('comparisons'):
       atomic(path, dict(at=time.time(), base=base_label, manifest_sha256=MANIFEST_SHA, test='exact two-sided McNemar on heldout445',
+                        primary='pre-registered scoring (heldout445_primary / heldout445_strict)',
+                        sensitivity=MANIFEST['sensitivity_analysis']['label'] + ': ' + MANIFEST['sensitivity_analysis']['rule'],
                         comparisons=out))
       for label, v in out.items():
         self.wandb_log(label, None, summary={'mcnemar_vs_base/primary_b': v['heldout445_primary']['b_base_only'],
                                              'mcnemar_vs_base/primary_c': v['heldout445_primary']['c_other_only'],
                                              'mcnemar_vs_base/primary_p': v['heldout445_primary']['p_two_sided'],
-                                             'mcnemar_vs_base/strict_p': v['heldout445_strict']['p_two_sided']})
+                                             'mcnemar_vs_base/strict_p': v['heldout445_strict']['p_two_sided'],
+                                             'mcnemar_vs_base/turn_cut/primary_b': v['sensitivity_turn_cut']['heldout445_primary']['b_base_only'],
+                                             'mcnemar_vs_base/turn_cut/primary_c': v['sensitivity_turn_cut']['heldout445_primary']['c_other_only'],
+                                             'mcnemar_vs_base/turn_cut/primary_p': v['sensitivity_turn_cut']['heldout445_primary']['p_two_sided'],
+                                             'mcnemar_vs_base/turn_cut/strict_p': v['sensitivity_turn_cut']['heldout445_strict']['p_two_sided']})
 
   # ------------------------------------------------------------------------------------------- per placement
   def drive(self, p):
@@ -1180,6 +1227,7 @@ class Supervisor:
   def run(self):
     self.started_at = time.time()
     log(f'supervisor start code {CODE_SHA} manifest {MANIFEST_SHA[:12]} bundle {self.bundle["key"]}')
+    self.backfill_turn_cut()
     while True:
       t0 = time.time()
       try:
