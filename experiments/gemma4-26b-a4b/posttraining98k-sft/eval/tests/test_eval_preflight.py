@@ -254,15 +254,17 @@ def test_never_publishes_to_hugging_face():
 
 
 def test_assigned_v6e32_slots_are_accepted():
-  """Live board check: the eval's v6e-32 capacity is drawn only from the three slots requested for it (us-east5-b, 2026-10-20;
-  one may be lent elsewhere, as :0 to the base-sampling helper on 2026-10-21), and each passes the supervisor's slot filters
-  (region, rebecca TPU, layout, board and central reservation for the eval)."""
+  """Live board check: the eval's v6e-32 capacity is drawn only from the slots the user gave it -- the three requested us-east5-b
+  slots (2026-10-20) and the six moved from the completed SFT (2026-10-21, "yes to the eval for now"); any may be lent elsewhere --
+  and each passes the supervisor's slot filters (region and zone, rebecca TPU, layout, board and central reservation for the eval)."""
   import urllib.request  # pylint: disable=import-outside-toplevel
   import supervisor  # pylint: disable=import-outside-toplevel
   with urllib.request.urlopen(supervisor.BOARD, timeout=25) as r:
     rows = json.load(r)['resources']
   mine = [r for r in rows if r.get('accelerator') == 'v6e-32' and (r.get('reservation') or {}).get('experiment_id') == supervisor.EXPERIMENT_ID]
-  assert mine and {r['resource_id'] for r in mine} <= {f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)}
+  given = ({f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)} | {f'us-east5-v6e32-five-20260914:{i}' for i in range(5)}
+           | {'us-east5-b-v6e32-extra-20260915:0'})
+  assert mine and {r['resource_id'] for r in mine} <= given
   central = supervisor.jobman('central_reservations')
   for r in mine:
     assert r['region'] == supervisor.REGION and r['zone'] == 'us-east5-b' and 'rebecca' in r['tpu_name'] and r['accelerator'] in supervisor.LAYOUTS
