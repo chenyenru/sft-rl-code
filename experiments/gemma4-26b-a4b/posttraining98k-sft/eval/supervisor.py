@@ -392,6 +392,8 @@ class Supervisor:
     if p.get('probe') and not p.get('probe_done'):
       return dict(job_id=f'probe-{p["accelerator"]}-heldout445-000-{len(PROBE["indexes"]) - 1:03d}', dataset='heldout445',
                   indexes=list(PROBE['indexes']), units=[], lease=uuid.uuid4().hex[:12], probe=True)
+    if p.get('probe'):
+      return None  # a probe slice drains after its probe; the slot is then claimed again in queue order (another stream may lead)
     if self.layout_status(p['accelerator']) != 'validated':
       return None
     todo = self.pending_units(p['label'], p['budget_class'])
