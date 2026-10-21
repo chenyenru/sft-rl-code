@@ -283,20 +283,27 @@ def test_never_publishes_to_hugging_face():
     assert 'push_to_hub' not in text and 'upload_file' not in text and 'HfApi' not in text, f
 
 
-def test_assigned_v6e32_slots_are_accepted():
-  """Live board check: the eval's v6e-32 capacity is drawn only from the slots the user gave it -- the three requested us-east5-b
-  slots (2026-10-20) and the six moved from the completed SFT (2026-10-21, "yes to the eval for now"); any may be lent elsewhere --
-  and each passes the supervisor's slot filters (region and zone, rebecca TPU, layout, board and central reservation for the eval)."""
+def test_assigned_slots_are_accepted():
+  """Live board check: the eval's v6e-32 and v5p-32 capacity is drawn only from slots the user gave it, and each passes the
+  supervisor's slot filters (region and zone, rebecca TPU, manifest layout, board and central reservation for the eval).
+  v6e-32: the three requested us-east5-b slots (2026-10-20), the six from the completed SFT and the two from the completed
+  RL-Zero r1 (2026-10-21); v5p-32: the r1 slot (2026-10-21). Any may be lent elsewhere."""
   import urllib.request  # pylint: disable=import-outside-toplevel
   import supervisor  # pylint: disable=import-outside-toplevel
   with urllib.request.urlopen(supervisor.BOARD, timeout=25) as r:
     rows = json.load(r)['resources']
-  mine = [r for r in rows if r.get('accelerator') == 'v6e-32' and (r.get('reservation') or {}).get('experiment_id') == supervisor.EXPERIMENT_ID]
-  given = ({f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)} | {f'us-east5-v6e32-five-20260914:{i}' for i in range(5)}
-           | {'us-east5-b-v6e32-extra-20260915:0'})
-  assert mine and {r['resource_id'] for r in mine} <= given
+  given = {
+      'v6e-32': ({f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)} | {f'us-east5-v6e32-five-20260914:{i}' for i in range(5)}
+                 | {'us-east5-b-v6e32-extra-20260915:0', 'us-east5-b-v6e32-two-20261016:0', 'us-east5-b-v6e32-two-20261016:1'}, 'us-east5-b'),
+      'v5p-32': ({'east5-v5p32-extra-20260915:0'}, 'us-east5-a'),
+  }
   central = supervisor.jobman('central_reservations')
-  for r in mine:
-    assert r['region'] == supervisor.REGION and r['zone'] == 'us-east5-b' and 'rebecca' in r['tpu_name'] and r['accelerator'] in supervisor.LAYOUTS
-    assert central.get(r['tpu_name']) == supervisor.EXPERIMENT_ID, r['tpu_name']
-  assert supervisor.LAYOUTS['v6e-32']['guarded'] and 'v6e-32' in supervisor.PREFERENCE
+  for acc, (slots, zone) in given.items():
+    mine = [r for r in rows if r.get('accelerator') == acc and (r.get('reservation') or {}).get('experiment_id') == supervisor.EXPERIMENT_ID]
+    assert {r['resource_id'] for r in mine} <= slots, (acc, sorted(r['resource_id'] for r in mine))
+    for r in mine:
+      assert r['region'] == supervisor.REGION and r['zone'] == zone and 'rebecca' in r['tpu_name'] and r['accelerator'] in supervisor.LAYOUTS
+      assert central.get(r['tpu_name']) == supervisor.EXPERIMENT_ID, r['tpu_name']
+  assert supervisor.LAYOUTS['v6e-32']['guarded'] and not supervisor.LAYOUTS['v5p-32'].get('guarded')   # v5p-32: validated layout
+  lay = supervisor.LAYOUTS['v5p-32']
+  assert lay['hosts'] * lay['local_devices'] == 16 and lay['tp'] <= 2 and lay['pdbs'] == {'heldout': 0.5, 'aime': 0.5}
