@@ -4,7 +4,8 @@ Protocol: eval/manifest-v5.json (the v1 protocol plus evaluator code, file hashe
 the SFT update-103/309 checkpoints to the regenerated run; v4 sized decode batches to the validated KV loads; v5 adds
 the guarded v6e-32 layout with the KV cache sharded on batch, see layout_change_v5; v6 adds the disclosed post-hoc
 turn-cut sensitivity score, see sensitivity_analysis; v7 fixes the MaxText init memory that failed the v6e-32 probe and
-re-arms its guard, see layout_change_v7). The
+re-arms its guard, see layout_change_v7; v8 adds the same-hardware control for the v6e-32 probe, see
+layout_probe.control). The
 supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
 Rows written under a compatible earlier manifest (compatible_manifests: identical protocol and evaluator) stay valid.
 
@@ -61,7 +62,7 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
-MANIFEST_PATH = HERE / 'manifest-v7.json'
+MANIFEST_PATH = HERE / 'manifest-v8.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
@@ -86,6 +87,7 @@ SFT_ACCELERATORS = set(ENGINE['sft_priority_accelerators'])
 UNIT_SIZE = {'heldout': 16, 'aime': 8}
 COMPATIBLE = {MANIFEST_SHA, *MANIFEST.get('compatible_manifests', [])}
 PROBE = MANIFEST['engine']['layout_probe']
+CONTROL = PROBE.get('control')  # same-hardware control for a guarded layout whose cross-hardware probe failed
 CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'jobman_ops.py', 'protocol.py', 'score.py'))
                           + MANIFEST_BYTES).hexdigest()[:16]
 STALE_HEARTBEAT = 15 * 60
@@ -392,7 +394,10 @@ class Supervisor:
     if p.get('probe') and not p.get('probe_done'):
       return dict(job_id=f'probe-{p["accelerator"]}-heldout445-000-{len(PROBE["indexes"]) - 1:03d}', dataset='heldout445',
                   indexes=list(PROBE['indexes']), units=[], lease=uuid.uuid4().hex[:12], probe=True)
-    if p.get('probe'):
+    if p.get('control') and not p.get('probe_done'):
+      return dict(job_id=f'control-{p["accelerator"]}-heldout445-000-{len(PROBE["indexes"]) - 1:03d}', dataset='heldout445',
+                  indexes=list(PROBE['indexes']), units=[], lease=uuid.uuid4().hex[:12], control=True)
+    if p.get('probe') or p.get('control'):
       return None  # a probe slice drains after its probe; the slot is then claimed again in queue order (another stream may lead)
     if self.layout_status(p['accelerator']) != 'validated':
       return None
@@ -478,11 +483,23 @@ class Supervisor:
         return [r for r in rows if r['index'] in PROBE['indexes']], m
     return None
 
+  def control_pending(self, acc):
+    """A same-hardware control is due: the manifest defines one for this accelerator, the layout (this signature) failed its
+    cross-hardware probe, the control has not run for this signature, and its reference probe outputs exist."""
+    if not CONTROL or CONTROL['accelerator'] != acc or not (RUN_DIR / CONTROL['reference_probe']).exists():
+      return False
+    done = self.state.setdefault('controls', {}).get(acc) or {}
+    return done.get('for_signature') != self.layout_signature(acc) and self.inspection_open(PROBE['label'])
+
   def choose(self, acc, wanted):
     """((label, budget_class, probe), None) for a new placement on this accelerator, or (None, reason)."""
     live = [x for x in self.live_placements() if x['accelerator'] == acc]
     status = self.layout_status(acc)
     if status == 'disabled':
+      if self.control_pending(acc):
+        if live:
+          return None, f'{acc} same-hardware control already placed'
+        return (PROBE['label'], 'heldout', 'control'), None
       return None, f'{acc} layout disabled: {self.state["layouts"][acc].get("reason", "")[:160]}'
     if status == 'unvalidated':
       if live:
@@ -567,21 +584,23 @@ class Supervisor:
         verdicts[rid] = f'probe failed: {str(e)[-200:]}'
         continue
       self.claim(rid, ident, node_id, acc, *choice)
-      verdicts[rid] = f'CLAIMED for {choice[0]}/{choice[1]}' + (' (layout probe)' if choice[2] else '')
+      verdicts[rid] = f'CLAIMED for {choice[0]}/{choice[1]}' + {True: ' (layout probe)', 'control': ' (same-hardware control)'}.get(choice[2], '')
       break
     return verdicts
 
   def claim(self, rid, ident, node_id, acc, label, budget_class, probe=False):
     session = uuid.uuid4().hex[:12]
     c = jobman('claim', experiment=EXPERIMENT_ID, shard=f'placement-{session}', resource_id=rid, tpu_name=ident['tpu_name'])
-    lay = LAYOUTS[acc]
+    control = probe == 'control'
+    lay = CONTROL['layout'] if control else LAYOUTS[acc]
     devices = lay['hosts'] * lay['local_devices']
     pdbs = lay['pdbs'][budget_class]
     batch = int(pdbs * devices)
     assert batch == pdbs * devices and batch % (lay['fsdp'] * lay['ep']) == 0 and lay['fsdp'] * lay['ep'] * lay['tp'] == devices, (acc, lay)
     p = dict(session=session, resource_id=rid, tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=node_id, accelerator=acc,
              hosts=lay['hosts'], label=label, budget_class=budget_class, decode_batch=batch, pdbs=pdbs, claim=c, claimed_at=time.time(),
-             phase='STAGING', seq=0, job=None, collected=[], run=f'{HOST_BASE}/run/{session}', probe=probe)
+             phase='STAGING', seq=0, job=None, collected=[], run=f'{HOST_BASE}/run/{session}', probe=probe is True, control=control,
+             layout=lay if control else None)
     self.state['placements'][session] = p
     fail = self.state['node_failures'].setdefault(node_id, dict(count=0, history=[]))
     fail.setdefault('tpu_name', ident['tpu_name'])
@@ -633,7 +652,7 @@ class Supervisor:
   def task(self, p, worker):
     c = next(x for x in checkpoints() if x['label'] == p['label'])
     ls = self.label_state(p['label'])
-    lay = LAYOUTS[p['accelerator']]
+    lay = p.get('layout') or LAYOUTS[p['accelerator']]
     new = MANIFEST['decoding']['max_new_tokens'][protocol.CLASS_DATASETS[p['budget_class']][0]]
     prefill = ENGINE['max_prefill_predict_length']
     overrides = [o.format(tokenizer_dir=f'{p["src"]}/{EXPERIMENT_REL}/assets/tokenizer', load_parameters_path=ls['load_parameters_path'],
@@ -721,7 +740,12 @@ class Supervisor:
     dest, tails = (self.collect_logs(p, reason) if collect else (None, ''))
     self.stop_units(p)
     acc = p['accelerator']
-    if (self.layout_status(acc) == 'unvalidated' and not p.get('probe_done') and p.get('started_at')
+    if p.get('control') and not p.get('probe_done') and p.get('started_at') and not reason.startswith('slice gone'):
+      self.state.setdefault('controls', {})[acc] = dict(at=time.time(), for_signature=self.layout_signature(acc), passed=False,
+                                                        failed=f'{reason[:300]} {tails[-400:]}')
+    if p.get('control'):
+      tails = ''  # the control's own layout is not a manifest layout: nothing else is disabled
+    elif (self.layout_status(acc) == 'unvalidated' and not p.get('probe_done') and p.get('started_at')
         and not reason.startswith('slice gone')):
       # The runner started on an unvalidated layout and failed before producing outputs (memory, compile, load, sharding).
       self.disable_layout(acc, f'failed before producing outputs: {reason[:300]} {tails[-400:]}', session=p['session'], logs=str(dest))
@@ -795,6 +819,9 @@ class Supervisor:
     if job.get('probe'):
       self.collect_probe(p, job, body, rows, sums[0])
       return True
+    if job.get('control'):
+      self.collect_control(p, job, body, rows, sums[0])
+      return True
     label = p['label']
     jobs_dir = RUN_DIR / 'results' / label / 'jobs'
     jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -857,6 +884,49 @@ class Supervisor:
       log(f'layout {acc} validated by probe {p["session"]}: {report["metrics"]}')
     else:
       self.disable_layout(acc, f'probe failed: {report["problems"]} {report["metrics"]}', session=p['session'], report=str(d / f'{stem}.json'))
+    self.save()
+
+  def collect_control(self, p, job, body, rows, summary):
+    """Same-hardware control: decides the guarded layout by comparing it with the earlier probe outputs (same hardware, cache
+    split vs unsplit) under the probe rule; the comparison with the validated-layout reference (hardware only) is disclosure."""
+    acc = p['accelerator']
+    d = RUN_DIR / 'results' / 'layout-probes'
+    stem = f'{acc}-control-{p["session"]}'
+    (d / f'{stem}.raw.jsonl').write_bytes(body)
+    scored = self.score_rows(rows, job['dataset'], p)
+    with open(d / f'{stem}.scored.jsonl', 'w') as f:
+      f.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in scored)
+    split = [json.loads(x) for x in (RUN_DIR / CONTROL['reference_probe']).read_text().splitlines()]
+    ref, ref_meta = self.probe_reference()
+    prompts, budget = self.prompts['datasets']['heldout445'], MANIFEST['decoding']['max_new_tokens']['heldout445']
+    decide = probe_report(scored, split, PROBE, prompts, budget)
+    hardware = probe_report(scored, ref, PROBE, prompts, budget)
+    report = dict(passed=decide['passed'], accelerator=acc, session=p['session'], node_id=p['node_id'], decode_batch=p['decode_batch'],
+                  layout=p['layout'], manifest_sha256=MANIFEST_SHA, summary=summary,
+                  decision=dict(compared_with=CONTROL['reference_probe'], rule=CONTROL['rule'], **decide),
+                  disclosure_hardware_only=dict(compared_with=dict(job=ref_meta['job']['job_id'], accelerator=ref_meta['accelerator'],
+                                                                   decode_batch=ref_meta.get('decode_batch')), **hardware))
+    atomic(d / f'{stem}.json', report)
+    (d / f'{stem}.md').write_text('\n'.join([
+        f'# Same-hardware control {acc} ({p["session"]}): {"PASS" if decide["passed"] else "FAIL"}', '',
+        f'decides: control (unsplit cache, batch {p["decode_batch"]}) vs the split-cache probe on {acc}: {decide["metrics"]} {decide["problems"]}',
+        f'discloses: control vs {ref_meta["accelerator"]} reference (hardware only): {hardware["metrics"]}', '']) + '\n')
+    sig = self.layout_signature(acc)
+    self.state.setdefault('controls', {})[acc] = dict(at=time.time(), for_signature=sig, passed=decide['passed'], report=str(d / f'{stem}.json'),
+                                                      decision=decide['metrics'], hardware_only=hardware['metrics'])
+    if decide['passed']:
+      self.state.setdefault('layouts', {})[acc] = dict(status='validated', at=time.time(), session=p['session'], signature=sig,
+                                                       report=str(d / f'{stem}.json'), via='same-hardware control', metrics=decide['metrics'])
+      for bc in LAYOUTS[acc]['pdbs']:
+        if (self.state['disabled_layouts'].get(f'{acc}/{bc}') or {}).get('signature') == sig:
+          self.state['disabled_layouts'].pop(f'{acc}/{bc}')
+      log(f'layout {acc} validated by same-hardware control {p["session"]}: {decide["metrics"]}; hardware-only {hardware["metrics"]}')
+    else:
+      log(f'layout {acc} stays disabled: same-hardware control failed {decide["problems"]} {decide["metrics"]}')
+    p['collected'].append(dict(job_id=job['job_id'], sha256=summary['sha256'], control=True))
+    p.update(probe_done=True, job=None, last_progress_at=time.time())
+    p['seq'] += 1
+    self.state['node_failures'].setdefault(p['node_id'], dict(count=0, history=[]))['count'] = 0
     self.save()
 
   def score_rows(self, rows, dataset, p):
@@ -1249,7 +1319,7 @@ class Supervisor:
                        experiment=EXPERIMENT_ID, lifecycle=lifecycle, manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA,
                        bundle_key=self.bundle['key'], phase=phase, wanted=[f'{a}/{b}' for a, b in wanted], placements=active,
                        capacity=verdicts, labels=labels, disabled_layouts=self.state['disabled_layouts'],
-                       layouts={acc: self.layout_status(acc) for acc in LAYOUTS},
+                       layouts={acc: self.layout_status(acc) for acc in LAYOUTS}, controls=self.state.get('controls'),
                        failures_without_progress={k: v['count'] for k, v in self.state['node_failures'].items() if v['count']},
                        wandb_error=self.state.get('wandb_error'), wandb_pending=len(self.state.get('wandb_pending', [])))
     atomic(RUN_DIR / 'supervisor-status.json', self.status)
