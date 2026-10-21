@@ -1,0 +1,615 @@
+{
+  "manifest": "gemma4-26b-a4b-pt98k-sft-eval",
+  "version": 6,
+  "written_at": "2026-10-20",
+  "status": "EVALUATOR_PINNED, SENSITIVITY SCORE ADDED (sensitivity_analysis). Protocol, primary scoring, checkpoints and layouts are v5 unchanged; the scorer additionally reports a disclosed post-hoc turn-cut score.",
+  "manifest_sha256": "sha256 of this file's bytes; recorded in manifest-v6.sha256, every result row and summary, the bucket prefix and each W&B run config (manifest_sha256)",
+  "supersedes": {
+    "path": "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/manifest-v5.json",
+    "sha256": "5d68467163e99644a268191644929e9b6877916a0f49373b174158047d5caad9",
+    "relation": "adds the turn-cut sensitivity score (sensitivity_analysis); generation and primary scoring identical to v5",
+    "protocol_base": {
+      "path": "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/manifest-v1.json",
+      "sha256": "9fb7d029b15c4dac5d443a8c0f0130018153f90549ee7d86cbf7a04019ac193e"
+    }
+  },
+  "purpose": "Measure whether PostTraining9.8k SFT helps Gemma 4 26B-A4B base: identical protocol for the untouched base (step 0) and the SFT checkpoints, paired comparison on the same questions.",
+  "experiment": "gemma4-26b-a4b-posttraining98k-sft-20261020",
+  "jobman_experiment": "gemma4-26b-a4b-posttraining98k-sft-eval-20261020",
+  "checkpoints": [
+    {
+      "label": "base-step0",
+      "optimizer_step": 0,
+      "model": "google/gemma-4-26B-A4B@24548b62aa021d562695c04aaf7758a1ea47990b",
+      "uri": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items",
+      "note": "the exact weights the SFT starts from (recipe.json base_checkpoint)",
+      "metadata_object": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/_CHECKPOINT_METADATA",
+      "load_parameters_path": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items",
+      "format": "OCDBT (items/manifest.ocdbt present); MaxText default restore flags, as the SFT recipe loads it"
+    },
+    {
+      "label": "sft-update103",
+      "optimizer_step": 103,
+      "trainer_step": 206,
+      "epoch": 0.33,
+      "uri": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/206",
+      "item": "model_params",
+      "load_parameters_path": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/206/model_params",
+      "checkpoint_metadata": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/206/_CHECKPOINT_METADATA",
+      "item_note": "tunix CheckpointManager.save writes items model_params and optimizer_state (third_party/tunix/tunix/sft/checkpoint_manager.py); the supervisor uses a checkpoint only after reading <uri>/_CHECKPOINT_METADATA and finding <uri>/model_params/_METADATA, and records a blocker instead of guessing when the item is named differently",
+      "source_run": "gemma4-26b-a4b-pt98k-sft-r1-regen309",
+      "source_code": "sft-rl-code branch gemma4-posttraining98k-sft commit 97f23c5f16ea00b3c4b8de51ba3b9f3352ed7836 (regen309 variant)",
+      "provenance": "regenerated: identical training from the base (same data order, seed, batch, LR schedule over 618 updates, layout) stopped at update 309; reproduces the deleted production save up to TPU numerics"
+    },
+    {
+      "label": "sft-update309",
+      "optimizer_step": 309,
+      "trainer_step": 618,
+      "epoch": 1.0,
+      "uri": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/618",
+      "item": "model_params",
+      "load_parameters_path": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/618/model_params",
+      "checkpoint_metadata": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/618/_CHECKPOINT_METADATA",
+      "item_note": "tunix CheckpointManager.save writes items model_params and optimizer_state (third_party/tunix/tunix/sft/checkpoint_manager.py); the supervisor uses a checkpoint only after reading <uri>/_CHECKPOINT_METADATA and finding <uri>/model_params/_METADATA, and records a blocker instead of guessing when the item is named differently",
+      "source_run": "gemma4-26b-a4b-pt98k-sft-r1-regen309",
+      "source_code": "sft-rl-code branch gemma4-posttraining98k-sft commit 97f23c5f16ea00b3c4b8de51ba3b9f3352ed7836 (regen309 variant)",
+      "provenance": "regenerated: identical training from the base (same data order, seed, batch, LR schedule over 618 updates, layout) stopped at update 309; reproduces the deleted production save up to TPU numerics"
+    },
+    {
+      "label": "sft-update618",
+      "optimizer_step": 618,
+      "trainer_step": 1236,
+      "epoch": 2.0,
+      "uri": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/1236",
+      "item": "model_params",
+      "load_parameters_path": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/1236/model_params",
+      "checkpoint_metadata": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/1236/_CHECKPOINT_METADATA",
+      "item_note": "tunix CheckpointManager.save writes items model_params and optimizer_state (third_party/tunix/tunix/sft/checkpoint_manager.py); the supervisor uses a checkpoint only after reading <uri>/_CHECKPOINT_METADATA and finding <uri>/model_params/_METADATA, and records a blocker instead of guessing when the item is named differently",
+      "source_run": "gemma4-26b-a4b-pt98k-sft-r1",
+      "provenance": "the production run's own final save",
+      "expected_metadata_sha256": "d66c7e2838324e09f2d2238fab9f2f25df0316f84361a303f734e91b8cb41710",
+      "commit_timestamp_nsecs": 1792499550283362662
+    }
+  ],
+  "checkpoint_note": "Update 103 replaces the planned update 100 so that every evaluated step is a saved checkpoint (one every 103 updates). Each SFT checkpoint is identified by its _CHECKPOINT_METADATA sha256, recorded in results when evaluated.",
+  "datasets": {
+    "heldout445": {
+      "path": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/heldout445-validation.parquet",
+      "sha256": "be5dfae05b69d056c857add6fa3a416e15e7bbe90f7a8a15699fb29466d9e8e1",
+      "split": "validation (group-disjoint 95/5 split of the PostTraining pool)",
+      "rows": 445,
+      "selection": "all rows, file order",
+      "fields": {
+        "question": "problem",
+        "gold": "reference_answer",
+        "id": "id"
+      },
+      "composition": {
+        "math": 244,
+        "omni_math": 134,
+        "olympiadbench": 34,
+        "numina_olympiads_ref": 26,
+        "olymmath": 7
+      },
+      "contamination_check": "0 exact (normalized) problem matches and 0 shared problem_group_sha256 with the 9,888 training rows (checked 2026-10-20)",
+      "max_new_tokens": 8192
+    },
+    "aime2024": {
+      "path": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/aime2024.json",
+      "sha256": "2d1a4ce3e58ac69b69b157a66d2d10c3168d389924dff5b1e3ea8037013aa036",
+      "source": "rllm/DeepScaleR test/math/aime.json (copy from gemma4-base-deepscaler-eval-asia-20261005)",
+      "rows": 30,
+      "selection": "all",
+      "fields": {
+        "question": "problem",
+        "gold": "answer"
+      },
+      "max_new_tokens": 16384
+    },
+    "aime2025": {
+      "path": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/aime2025.parquet",
+      "sha256": "90610649ccd164761d94b9b31b33fecc824be8063aa6e9a9972e10ed04ec0f35",
+      "source": "mnoukhov/aime_2025_openinstruct (copy from ngu-section5-20260916/aime2025)",
+      "rows": 30,
+      "selection": "all",
+      "fields": {
+        "question": "problem",
+        "gold": "answer"
+      },
+      "max_new_tokens": 16384
+    },
+    "aime_contamination_check": "0 exact (normalized) matches with the training problems; shared 12-word spans are only answer-format boilerplate (checked 2026-10-20)"
+  },
+  "prompt": {
+    "shots": 0,
+    "system_prompt": null,
+    "user_content": "the question text verbatim (the same form as the training user turns; held-out messages[0].content == problem for 445/445)",
+    "template_file": "experiments/gemma4-26b-a4b/posttraining98k-sft/worker/chat-template.jinja",
+    "template_sha256": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+    "rendered": "<bos><|turn>user\\n{question}<turn|>\\n<|turn>model\\n",
+    "thinking_mode": "no Gemma native thinking (<|think|>/channel tokens unused); the model writes the training target format <think>...</think>\\n\\boxed{answer} as plain text",
+    "tokenizer_json_sha256": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+    "max_prompt_tokens": {
+      "heldout445": 611,
+      "aime2024": 401,
+      "aime2025": 779
+    }
+  },
+  "prompts": {
+    "sha256": "9010d3432147e65f1c7f3f621da538cde26343b41891db3c696c0ef0d681e370",
+    "bytes": 464496,
+    "rows": {
+      "heldout445": 445,
+      "aime2024": 30,
+      "aime2025": 30
+    },
+    "builder": "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/protocol.py build_prompts(): jinja2 render of worker/chat-template.jinja (asserted equal to prompt.rendered), tokenizers.Tokenizer(tokenizer.json).encode(prompt, add_special_tokens=False); exactly one leading <bos> (id 2). The TPU runner re-tokenizes with the runtime transformers AutoTokenizer and refuses any difference (0/505 differences on the CPU check, 2026-10-20)."
+  },
+  "decoding": {
+    "mode": "greedy (argmax), one sample per question",
+    "seeds": "none needed (deterministic up to TPU numerics)",
+    "stop_token_ids": [
+      106,
+      1
+    ],
+    "stop_tokens": [
+      "<turn|>",
+      "<eos>"
+    ],
+    "max_new_tokens": {
+      "heldout445": 8192,
+      "aime2024": 16384,
+      "aime2025": 16384
+    },
+    "completion_slicing": "generated tokens after the prompt, decoded with special tokens skipped, cut at the first stop token",
+    "truncation": "an output that reaches max_new_tokens without a stop token is TRUNCATED; it is still scored and is counted separately",
+    "implementation": "OfflineEngine(eos_ids=[106, 1], enable_batch_prefill=False, min_decode_steps=10, synchronous_detokenization=True); a sequence ends at the first stop token or after max_new_tokens generated tokens (stop token included in the count), so a completion without a stop token has exactly max_new_tokens tokens; text = transformers decode(skip_special_tokens=True) of the tokens before the stop"
+  },
+  "scoring": {
+    "primary": {
+      "grader": "AfterPretraining/data/answers.py: extract_final_answer(response, problem) then answers_equivalent(parsed.normalized, gold, problem) (the grader of every earlier held-out-445 number)",
+      "file": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/answers.py",
+      "sha256": "fe6cb885ce4857bd5c5b91dd404319bba1f33b9c8e7aa585f03143dd39555909",
+      "scored_text": "the completion after the last </think> if present, otherwise the whole completion"
+    },
+    "secondary": {
+      "grader": "Math-Verify 0.9.0 strict (LatexExtraction+ExprExtraction, no fallback, first match; gold wrapped as $\\boxed{gold}$), as gemma4-math-transfer-20260915/scoring_worker.py",
+      "file": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/mathverify_scoring_worker.py",
+      "sha256": "4ecfefaedcd4cfcda2fe5db8f0db81b2f1bf8454c679ec06fb9f6a8309250c63",
+      "aime_cross_check": "integer exact match of the last \\boxed{} against int(gold)"
+    },
+    "why_two": "answers.py is permissive and can credit malformed numeric fragments (GEMMA-HELDOUT-COMPARISON-20260907.md); the strict score bounds that effect",
+    "metric_names": {
+      "primary": "answers.py equivalence (answers-v2-post-think-conclusion)",
+      "secondary": "Math-Verify 0.9.0 strict",
+      "aime": "integer exact match of last \\boxed{}"
+    },
+    "secondary_scored_text": "the same scored_text as the primary grader (after the last </think> if present, else the whole completion)",
+    "implementation": "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/score.py score_row(); scoring runs on the us-east5 controller after collection",
+    "environment": {
+      "venv": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/venv",
+      "python": "3.12",
+      "packages": {
+        "math-verify": "0.9.0",
+        "latex2sympy2-extended": "1.11.0",
+        "antlr4-python3-runtime": "4.13.2",
+        "sympy": "1.14.0",
+        "mpmath": "1.3.0",
+        "pyarrow": "21.0.0",
+        "tokenizers": "0.22.2",
+        "jinja2": "3.1.6"
+      },
+      "note": "math-verify is importable, so answers.py also uses its own math_verify fallback inside answers_equivalent"
+    }
+  },
+  "diagnostics_per_checkpoint": {
+    "truncated": "count of outputs without a stop token within the budget",
+    "extraction_failure": "count of outputs where answers.py finds no final answer",
+    "format": "has <think> and </think>, exactly one \\boxed{} after </think>",
+    "length": "mean / median / p95 generated tokens, and ratio to step 0",
+    "repetition": "outputs whose last 2,000 characters contain a 50-character span repeated >= 5 times",
+    "language_mixing": "outputs containing Thai, CJK, Cyrillic, Arabic or Devanagari characters (the Qwen3-4B 9.8k SFT emitted Thai in 65 of 94 audited outputs)",
+    "stray_braces": "outputs whose final boxed answer has unbalanced braces or text after it before the stop"
+  },
+  "diagnostics_implementation": {
+    "format": "\"<think>\" and \"</think>\" present and exactly one balanced \\boxed{} after the last </think>",
+    "repetition": "any 50-character substring of the last 2,000 characters occurring >= 5 times (str.count, non-overlapping)",
+    "language_mixing": "any character in Thai U+0E00-0E7F; CJK U+3040-30FF, U+3100-312F, U+3400-4DBF, U+4E00-9FFF, U+AC00-D7AF, U+F900-FAFF; Cyrillic U+0400-04FF; Arabic U+0600-06FF, U+0750-077F; Devanagari U+0900-097F",
+    "stray_braces": "the last \\boxed{ of scored_text is unclosed, or non-whitespace text follows its closing brace",
+    "length": "generated tokens before the stop token: mean, median, p95, max; ratio to step 0 in the report"
+  },
+  "comparison": {
+    "primary_test": "paired exact McNemar test on heldout445 (primary grader), each SFT checkpoint vs base-step0; report the discordant counts (b, c) and two-sided p",
+    "secondary": "same for the strict grader; AIME is reported as counts only (60 questions are too few for a test)",
+    "report": "correct/total per dataset and checkpoint, metric name, shot count (0), generation budget, truncation and extraction-failure counts, checkpoint identity (URI + metadata sha256), links to this manifest, the generations JSONL and the W&B run"
+  },
+  "inspection_before_full_run": "for each checkpoint, generate the first 16 heldout445 questions, then read the rendered prompts, raw completions, slicing at the stop token, and the scorer's extraction before launching the rest",
+  "inspection": {
+    "unit": "heldout445 questions 0-15 run alone as the first job of each checkpoint",
+    "automatic_checks": [
+      "the generated prompt equals the manifest rendering of the question",
+      "no stop token inside the sliced completion",
+      "finish_reason stop carries a stop token id; length means exactly max_new_tokens tokens",
+      "extraction flags consistent"
+    ],
+    "report": "results/<label>/inspection.json and inspection.md (prompt, completion head/tail, stop, extraction, gold, both graders)",
+    "manual_approval_labels": [
+      "base-step0"
+    ],
+    "approval": "results/<label>/inspection-approved.json written by the reviewer after reading inspection.md; SFT checkpoints proceed on the automatic checks with the same report"
+  },
+  "evaluator": {
+    "code_revision": "e5b652ebb64edb832336e76e35f6cb3989365cbb",
+    "repo": "chenyenru/sft-rl-code",
+    "branch": "gemma4-posttraining98k-sft-eval",
+    "worktree": "/home/rebecca/repo/sft-rl-code-gemma4-pt98k-eval",
+    "files": {
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/runner.py": "f32deebf3c00e3305a7f92bae1548a3684d41f3c35beb5e2e6efddf6e5002de1",
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/protocol.py": "c355a9eff371c878474a5dd5dbd20424ce583c5c2192a414a3c8ec69b2330921",
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/score.py": "ab65a4c221d4cffafdafc895366bfd8edc339b29ce69b7853e6cb50636785cc5",
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/runtime/host_setup.sh": "8b5bde6e1d972b089fdb510bd90e360b9449b8b1d2876a3ca7848ec4615b715e",
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/manifest-v1.json": "9fb7d029b15c4dac5d443a8c0f0130018153f90549ee7d86cbf7a04019ac193e",
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/worker/chat-template.jinja": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+      "experiments/gemma4-26b-a4b/posttraining98k-sft/worker/tracked_entry.py": "143fdf1e113378e9815ea0ea4381a677a37e692a5f328d303e6e6a0db508f81a"
+    },
+    "maxtext_commit": "e1ffe26d420d5d351320d5b70171ad793dfc2959",
+    "maxtext_branch": "sft-rl/gemma4-eval",
+    "maxtext_base": "d1e1677e63148c14a96006c31d917ba5bc9b5034 (sft-rl/qwen35-dense, the SFT recipe's MaxText)",
+    "maxtext_fork_commits": [
+      "e1ffe26d420d5d351320d5b70171ad793dfc2959 maxengine: opt-in batch sharding of the decode-state KV cache",
+      "b008867c54f1ca32c32807bddd743ea37bcefb5d offline_engine: opt-in synchronous detokenization for multi-host meshes",
+      "3e8bd0381abe8c382b0458968f97653bced187ca attention: mask cached sliding-window decode entries by token age"
+    ],
+    "tunix_commit": "496759ed44752d7125927329c5408828dfb09d45",
+    "maxtext_file_sha256": {
+      "layers/attention_op.py": "20f7af8bf740febfbc854588aaff7acb6588d97aba6fbe97d652b76f95b1be00",
+      "layers/attentions.py": "878112cdc61dccc34ce335c2970922ae3927936e1d72d23950c63815b8b95477",
+      "inference/offline_engine.py": "3781064cf0c662464120d16b403edd1558b38720646b5b235c419219fb002a44",
+      "inference/maxengine/maxengine.py": "2f2a1ceac92bbcf59670d996c74bfb8b86774cf360d7a44c70e725c638d912e2",
+      "inference/kvcache.py": "1b758ebd23583b87e867322c0494c86748d19b36b7f232a6273f17d0c92869be",
+      "models/gemma4.py": "6f4a0414383b5c33c1d2b5c11d3eccb14bbdac618325ab4d9ab0ff3541f5442b",
+      "common/checkpointing.py": "deb83e12e360740775cf7b30b0ca7de10fe4392ac12d5fe857e1937d23084e3a",
+      "configs/base.yml": "eaa7e907a3b45ece1ee34efe0191e2a66496bf7321ac7110c6382da102ad414e",
+      "configs/models/gemma4-26b.yml": "4d3d662cea45bec3194741cfe596d56937048c8818de6b0cfcad2cc98c706a4a",
+      "utils/maxtext_utils.py": "2316104ef21181fc1f1bf8c4c9236d58c37a7e5c8b4427e87fa17d13fffbb6b0",
+      "configs/types.py": "9f3363773b3e6cc85f981f246d490bba885a3883c202bbebc237497fec780376"
+    },
+    "runtime": {
+      "recipe": "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/runtime/host_setup.sh",
+      "python": "3.12.14 (uv)",
+      "install": [
+        "-e third_party/maxtext[tpu-post-train] --resolution=lowest",
+        "-e third_party/tunix --no-deps",
+        "wandb==0.28.0",
+        "google-jetstream @ JetStream 29329e8e73820993f77cfc8efe34eb2a73f5de98 (--no-deps)",
+        "tensorflow==2.20.0 tensorflow-text==2.20.1"
+      ],
+      "expected_versions": {
+        "jax": "0.11.0",
+        "jaxlib": "0.11.0",
+        "flax": "0.12.8",
+        "orbax-checkpoint": "0.12.4",
+        "transformers": "5.12.1",
+        "tokenizers": "0.22.2",
+        "google-tunix": "0.1.8 (editable fork)",
+        "google-jetstream": "0.3.0",
+        "numpy": "2.1.3",
+        "tensorflow": "2.20.0",
+        "tensorflow-text": "2.20.1"
+      },
+      "versions_note": "measured from the same recipe on CPU (2026-10-20); each host records its actual versions in setup-<key>.json, kept with the results",
+      "tensorflow_pin_reason": "JetStream token_utils imports seqio -> tensorflow_text; the lowest-resolved tensorflow-text 2.21.0 wheel references icudt77_dat but defines icudt77l_dat and fails to import; 2.20.0/2.20.1 is the pair of the earlier Gemma 4 OfflineEngine evals"
+    }
+  },
+  "engine": {
+    "kind": "MaxText OfflineEngine (this repo's fork), checkpoints loaded directly with load_parameters_path",
+    "precision": "bfloat16 weights, activations and KV cache",
+    "model_name": "gemma4-26b",
+    "scan_layers": false,
+    "max_prefill_predict_length": 1024,
+    "max_target_length": {
+      "heldout": 9216,
+      "aime": 17408
+    },
+    "maxtext_overrides": [
+      "model_name=gemma4-26b",
+      "use_multimodal=false",
+      "scan_layers=false",
+      "tokenizer_path={tokenizer_dir}",
+      "load_parameters_path={load_parameters_path}",
+      "attention=dot_product",
+      "sparse_matmul=true",
+      "megablox=true",
+      "dtype=bfloat16",
+      "weight_dtype=bfloat16",
+      "ici_fsdp_parallelism={fsdp}",
+      "ici_expert_parallelism={ep}",
+      "ici_tensor_parallelism={tp}",
+      "allow_split_physical_axes=true",
+      "num_vocab_tiling=16",
+      "per_device_batch_size={pdbs}",
+      "skip_jax_distributed_system=true",
+      "max_prefill_predict_length={prefill}",
+      "max_target_length={target}",
+      "decode_sampling_strategy=greedy",
+      "return_log_prob=true",
+      "async_checkpointing=false",
+      "quantize_kvcache=false"
+    ],
+    "synchronous_detokenization": true,
+    "min_decode_steps": 10,
+    "layouts": {
+      "v5p-64": {
+        "hosts": 8,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 4,
+        "pdbs": {
+          "heldout": 0.5,
+          "aime": 0.5
+        }
+      },
+      "v5p-32": {
+        "hosts": 4,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 2,
+        "pdbs": {
+          "heldout": 0.5,
+          "aime": 0.5
+        }
+      },
+      "v5p-16": {
+        "hosts": 2,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 1,
+        "pdbs": {
+          "heldout": 0.5,
+          "aime": 0.5
+        }
+      },
+      "v6e-8": {
+        "hosts": 1,
+        "local_devices": 8,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 1,
+        "pdbs": {
+          "heldout": 0.5,
+          "aime": 0.5
+        }
+      },
+      "v6e-32": {
+        "hosts": 8,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 4,
+        "pdbs": {
+          "heldout": 1.0,
+          "aime": 1.0
+        },
+        "cache_batch_shards": 16,
+        "extra_overrides": [
+          "inference_kv_cache_batch_axes=[data,fsdp,fsdp_transpose,expert]"
+        ],
+        "guarded": true
+      }
+    },
+    "batch": "decode batch = per_device_batch_size x devices, a multiple of fsdp x ep; recorded with every job (results/<label>/jobs/*.meta.json); greedy outputs do not depend on batch composition up to TPU numerics",
+    "accelerator_preference": [
+      "v5p-64",
+      "v6e-32",
+      "v5p-32",
+      "v5p-16",
+      "v6e-8"
+    ],
+    "sft_priority_accelerators": [
+      "v5p-64",
+      "v5p-32"
+    ],
+    "excluded": {
+      "v6e-16": "decode batch must be a multiple of fsdp x ep = 8: batch 8 x 9,216 is 1.125x its validated load (the ratio that OOMed the v5p-64 on 2026-10-20) and AIME is 2.1x"
+    },
+    "kv_note": "Validated loads (batch x max_target_length, all ran): v6e-8 8 x 8,192; v5p-16 8 x 8,192; v5p-32 16 x 8,192; v5p-64 32 x 8,192. Failed: v6e-32 16 x 8,192 (OOM, 2026-10-05); v5p-64 32 x 9,216 (OOM at the first decode step: 1.99G needed, 1.19G free; 2026-10-20 22:04 UTC). Measured (manifest v4): v5p-64 decode batch 16 x 9,216: 48.06 GB of 95.73 GB HBM in use after engine init (2026-10-20 22:24 UTC); with the batch-32 OOM this puts the cache at ~310 KB per position per chip and weights at ~2 GB per chip on that mesh.",
+    "validated_kv_load": {
+      "v5p-64": 262144,
+      "v5p-32": 131072,
+      "v5p-16": 65536,
+      "v6e-8": 65536,
+      "v6e-32": 65536
+    },
+    "kv_load_rule": "KV load per chip = decode batch x max_target_length / cache_batch_shards (the decode state holds prefill and AR caches per slot, sharded on tensor and, with inference_kv_cache_batch_axes, on batch). Held-out layouts stay at or below the validated load of their mesh; v6e-32 uses the v6e-8 validated per-chip load (same 31.25 GB chips, tp2). AIME (17,408 positions per slot) needs 1.06x on the replicated-cache meshes and runs there under the OOM guard.",
+    "aime_kv_load_ratio_max": 1.07,
+    "oom_guard": "a RESOURCE_EXHAUSTED failure disables that accelerator/budget class at that per_device_batch_size (not retried unchanged); hosts record HBM in use/peak/limit after init and after each job",
+    "layout_probe": {
+      "applies_to": "layouts marked guarded: v6e-32",
+      "label": "base-step0",
+      "indexes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "prefix_tokens": 32,
+      "min_prefix_equal": 14,
+      "max_correct_delta": 2,
+      "procedure": "the first placement of a guarded layout re-runs base-step0 held-out 0-15 and compares with the outputs of a validated layout; it passes when the automatic inspection checks are clean, the first 32 generated tokens match for at least 14 of 16 questions and the primary-correct counts differ by at most 2; only then do its jobs count. A failure before the probe produces outputs, or a failed probe, disables the layout. Probe outputs are kept under results/layout-probes/ and never counted."
+    }
+  },
+  "inputs_sha256": {
+    "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/heldout445-validation.parquet": "be5dfae05b69d056c857add6fa3a416e15e7bbe90f7a8a15699fb29466d9e8e1",
+    "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/aime2024.json": "2d1a4ce3e58ac69b69b157a66d2d10c3168d389924dff5b1e3ea8037013aa036",
+    "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/aime2025.parquet": "90610649ccd164761d94b9b31b33fecc824be8063aa6e9a9972e10ed04ec0f35",
+    "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/answers.py": "fe6cb885ce4857bd5c5b91dd404319bba1f33b9c8e7aa585f03143dd39555909",
+    "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/mathverify_scoring_worker.py": "4ecfefaedcd4cfcda2fe5db8f0db81b2f1bf8454c679ec06fb9f6a8309250c63",
+    "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/tokenizer/tokenizer.json": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+    "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/tokenizer/tokenizer_config.json": "e8ca2612e1e9cd7f258aee62c053050019adc92b14a9b3a015c6ec8715b6a2e4"
+  },
+  "outputs": {
+    "local": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/results/<label>/",
+    "bucket": "gs://rebecca_east5/gemma4-posttraining98k-sft/eval/<manifest_sha256[:12]>/<label>/ (create-once objects, same region)",
+    "wandb": "project gemma4-posttraining98k-sft, one run per checkpoint, config.manifest_sha256 = this file's sha256",
+    "bucket_prefix": "gs://rebecca_east5/gemma4-posttraining98k-sft/eval/<manifest_sha256[:12]>/",
+    "job_files": "results/<label>/jobs/<job>.raw.jsonl (runner output), .scored.jsonl, .meta.json",
+    "final": "results/<label>/generations.jsonl, summary.json, inspection.json; results/comparison.json"
+  },
+  "wandb": {
+    "entity": "yec01764",
+    "project": "gemma4-posttraining98k-sft",
+    "run_prefix": "gemma4-pt98k-eval",
+    "runs": "one per checkpoint: gemma4-pt98k-eval-<label>-<manifest_sha256[:8]>, logged from the controller"
+  },
+  "protocol_summary": {
+    "shots": 0,
+    "prompt": "<bos><|turn>user\\n{question}<turn|>\\n<|turn>model\\n",
+    "decoding": "greedy",
+    "max_new_tokens": {
+      "heldout445": 8192,
+      "aime2024": 16384,
+      "aime2025": 16384
+    },
+    "stop_token_ids": [
+      106,
+      1
+    ],
+    "primary": "answers.py",
+    "secondary": "Math-Verify 0.9.0 strict",
+    "precision": "bf16"
+  },
+  "never": "nothing is published to Hugging Face; no cross-region copies",
+  "checkpoint_change": {
+    "at": "2026-10-20",
+    "decided_by": "user (via the SFT session): regenerate the update-103 and update-309 checkpoints",
+    "what": {
+      "sft-update103": {
+        "v2": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/206",
+        "v3": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/206"
+      },
+      "sft-update309": {
+        "v2": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/618",
+        "v3": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1-regen309/checkpoints/618"
+      },
+      "sft-update618": {
+        "v2": "gs://rebecca_east5/gemma4-posttraining98k-sft/gemma4-26b-a4b-pt98k-sft-r1/checkpoints/1236",
+        "v3": "unchanged"
+      }
+    },
+    "why": "tunix's default checkpoint preservation (keep the latest 3; the SFT recipe did not override it) deleted the production run's checkpoints 206, 412 and 618 as later ones were saved. After the run completed 618 updates (12:34 UTC) only 824, 1030 and 1236 remain.",
+    "consequence": "Updates 103 and 309 are evaluated from a regenerated run that repeats the identical training, not from the production run's own saves; the two match up to TPU numerics. The production run's 206/618 were never evaluated: the eval had read their _CHECKPOINT_METADATA (sha256 8e437818a2418148ba4a07e5f2d458dfb326ffe683305a99009857e49c3d70f2 and 2dd9cd6627197bcc677635fd1d1bd96d958cdd6b149d6dcc56d9a777cb6b5193) but generated nothing before they were deleted. The labels, optimizer steps, trainer steps and model_params item are unchanged."
+  },
+  "checkpoint_commit_rule": "a checkpoint is used only when <uri>/_CHECKPOINT_METADATA has a non-null commit_timestamp_nsecs (Orbax writes the file when a save starts) and <uri>/model_params/_METADATA exists; its metadata sha256 is recorded, and re-read right before each placement starts (a changed or missing checkpoint blocks instead of loading)",
+  "compatible_manifests": [
+    "5d68467163e99644a268191644929e9b6877916a0f49373b174158047d5caad9",
+    "89425010ad8e2a558290ec5df98eeedfea6e302ea5ae3e751357485b1d74da8f"
+  ],
+  "layout_change_v4": {
+    "at": "2026-10-20",
+    "kind": "material change: decode batch (topology unchanged)",
+    "why": "The first placement under v3 (us-east5-a v5p-64, base-step0 held-out 0-15, per_device_batch_size 1 = decode batch 32 x 9,216 positions) failed at its first decode step with RESOURCE_EXHAUSTED and produced no outputs. v2/v3 had allowed 1.125x the validated KV load; the v5p-64 shows the validated points have no such headroom.",
+    "what": {
+      "v5p-64": {
+        "v3": {
+          "pdbs": {
+            "heldout": 1.0,
+            "aime": 0.5
+          }
+        },
+        "v4": {
+          "pdbs": {
+            "heldout": 0.5,
+            "aime": 0.5
+          }
+        }
+      },
+      "v5p-32": {
+        "v3": {
+          "pdbs": {
+            "heldout": 1.0,
+            "aime": 0.5
+          }
+        },
+        "v4": {
+          "pdbs": {
+            "heldout": 0.5,
+            "aime": 0.5
+          }
+        }
+      },
+      "v5p-16": {
+        "v3": {
+          "pdbs": {
+            "heldout": 1.0,
+            "aime": 1.0
+          }
+        },
+        "v4": {
+          "pdbs": {
+            "heldout": 0.5,
+            "aime": 0.5
+          }
+        }
+      },
+      "v6e-8": {
+        "v3": {
+          "pdbs": {
+            "heldout": 1.0,
+            "aime": 0.5
+          }
+        },
+        "v4": {
+          "pdbs": {
+            "heldout": 0.5,
+            "aime": 0.5
+          }
+        }
+      },
+      "v6e-16": {
+        "v3": "held-out only, per_device_batch_size 0.5",
+        "v4": "excluded"
+      }
+    },
+    "unchanged": "prompts, decoding (greedy, budgets 8192/16384, stops [106, 1]), scoring, checkpoints; greedy outputs do not depend on decode batch up to TPU numerics; every job records its accelerator and decode batch",
+    "also": "runner.py logs HBM (no effect on generation)"
+  },
+  "layout_change_v5": {
+    "at": "2026-10-20",
+    "decided_by": "user (via the top session): \"v6e-32s + adapt the eval\"; three new us-east5-b v6e-32s are planned for this eval",
+    "kind": "material change: topology, decode batch and KV-cache sharding for jobs run on v6e-32",
+    "what": {
+      "layout": "v6e-32: 8 hosts x 4 chips, ep4 tp2 fsdp4, per_device_batch_size 1 (decode batch 32) for held-out and AIME",
+      "cache": "decode-state KV cache sharded on batch over (data, fsdp, fsdp_transpose, expert) = 16 ways, in addition to tensor: inference_kv_cache_batch_axes, MaxText fork commit e1ffe26d; parameter loading and prefill unchanged",
+      "load": "per chip 32 x 9,216 / 16 = 18,432 (held-out) and 32 x 17,408 / 16 = 34,816 (AIME) positions, vs 65,536 validated on v6e-8"
+    },
+    "why": "A v6e-32 with tp2 (Gemma 4 global layers have 2 KV heads) has fsdp x ep = 16, so the decode batch must be >= 16; with the cache replicated over batch that is 2x the v6e-8 load and OOMed on 2026-10-05. ep8/tp4 cannot shard 2 KV heads.",
+    "evidence": "CPU, 32 devices ep4/tp2/fsdp4, tiny Gemma 4 (global + 16-token sliding-window layers, 8 experts), 40 prompts over 32 slots, greedy fp32: outputs identical to the replicated cache 40/40; per-device cache 16x smaller; generate-step temp memory unchanged.",
+    "guard": "unvalidated on TPU: the first v6e-32 placement runs the layout probe (engine.layout_probe) before any of its jobs count; a failure before the probe produces outputs, or a failed probe, disables the layout",
+    "unchanged": "prompts, decoding (greedy, budgets 8192/16384, stops [106, 1]), scoring, checkpoints, and the layouts of v4 (their engine code path is unchanged: inference_kv_cache_batch_axes defaults to [])"
+  },
+  "sensitivity_analysis": {
+    "label": "disclosed post-hoc sensitivity analysis",
+    "decided_by": "user, 2026-10-21 (answer in the SFT session to \"How should the eval report this?\": \"Add as a sensitivity score (Recommended)\")",
+    "why": "Base step 0 inspection (held-out 0-15, 2026-10-20): the base model often answers and then opens a fake next user turn, \"\\n<|turn>user\\n\" + the question again, stopping only at the next <turn|>. <|turn> (id 105) is not a stop in the fixed protocol (stops [106, 1]), so the repeated question is part of the scored text. 8 of 16 completions contained it; cut at the first <|turn>, strict went 6 -> 9 and primary 6 -> 6 (one gained, one lost). The SFT model, trained to end with <turn|>, is not expected to do this, so the pre-registered scoring can inflate the SFT-vs-base gap.",
+    "rule": "each completion is cut before its first <|turn> token (id 105) in completion_token_ids; the kept tokens are decoded with tokenizer.json (tokenizers 0.22.2, skip_special_tokens=True); a completion without <|turn> keeps its recorded text; the primary grader (answers.py), the strict grader (Math-Verify) and the AIME integer check are applied to the cut text exactly as in scoring (scored_text after the last </think> if present); a cut completion counts as stopped, not truncated",
+    "computed_from": "the recorded tokens of the pre-registered run: no regeneration (with greedy decoding the cut equals stopping at <|turn>, up to TPU numerics)",
+    "implementation": "experiments/gemma4-26b-a4b/posttraining98k-sft/eval/score.py turn_cut(); every scored row carries turn_cut; rows scored before v6 are backfilled",
+    "reported": "next to the primary numbers for every checkpoint (base, SFT updates 103/309/618) and dataset (heldout445, aime2024, aime2025), for both graders; results/comparison.json holds the exact McNemar test vs step 0 on heldout445 under both scorings and both graders, and AIME counts under both",
+    "primary": "unchanged: the pre-registered scores remain the primary numbers"
+  }
+}

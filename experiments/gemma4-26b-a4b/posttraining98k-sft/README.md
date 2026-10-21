@@ -95,8 +95,18 @@ both disclosed in `layout_change_v4`.
 - **v6e-32 layout:** ep4/tp2/fsdp4 with decode batch 32, for both held-out and AIME.
 - **Guard:** the first v6e-32 placement runs the layout probe before any of its jobs count.
 
-Rows written under v4 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every result, the
-bucket path and each W&B run's config.
+[`eval/manifest-v6.json`](eval/manifest-v6.json) is in force. It is v5 plus a disclosed post-hoc sensitivity score
+(`sensitivity_analysis`), at the user's choice on 2026-10-21.
+- **Why:** the base model often answers, then opens a fake next user turn (`\n<|turn>user\n` plus the question again).
+  The fixed stops [106, 1] leave that repeated question in the scored text.
+- **Rule:** each completion is cut before its first `<|turn>` (id 105), decoded from the recorded tokens and graded with
+  both graders exactly as before. Nothing is regenerated.
+- **Reporting:** the pre-registered scores stay primary. The turn-cut scores appear next to them for every checkpoint
+  and dataset, and `results/comparison.json` holds McNemar vs step 0 under both scorings.
+- **Base held-out 0–15:** 8 of 16 completions contain `<|turn>`. Strict goes 6 → 9 under the cut, and primary stays 6.
+
+Rows written under v4 and v5 stay valid (`compatible_manifests`). The in-force manifest's sha256 goes into every
+result, the bucket path and each W&B run's config.
 
 - Jobman experiment: `gemma4-26b-a4b-posttraining98k-sft-eval-20261020`.
 - Supervisor: `gemma4-pt98k-eval-supervisor.service` ([`eval/supervisor.py`](eval/supervisor.py)), run from the worktree

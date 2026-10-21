@@ -13,6 +13,7 @@ V2 = json.loads((EVAL / 'manifest-v2.json').read_text())
 V3 = json.loads((EVAL / 'manifest-v3.json').read_text())
 V4 = json.loads((EVAL / 'manifest-v4.json').read_text())
 V5 = json.loads((EVAL / 'manifest-v5.json').read_text())
+V6 = json.loads((EVAL / 'manifest-v6.json').read_text())
 
 
 def test_sources_compile():
@@ -31,7 +32,8 @@ def test_v1_protocol_carried_unchanged():
   assert V3['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v2.json').read_bytes()).hexdigest()
   assert V4['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v3.json').read_bytes()).hexdigest()
   assert V5['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v4.json').read_bytes()).hexdigest()
-  for m in (V2, V3, V4, V5):
+  assert V6['supersedes']['sha256'] == hashlib.sha256((EVAL / 'manifest-v5.json').read_bytes()).hexdigest()
+  for m in (V2, V3, V4, V5, V6):
     for key in ('datasets', 'prompt', 'comparison', 'diagnostics_per_checkpoint', 'inspection_before_full_run'):
       assert m[key] == V1[key], key
     for key, value in V1['decoding'].items():
@@ -86,8 +88,45 @@ def test_v5_adds_only_the_guarded_v6e32_layout():
     assert V5['engine'][key] == V4['engine'][key], key
 
 
+def test_v6_adds_only_the_sensitivity_score():
+  for key in V5:
+    if key not in ('version', 'status', 'manifest_sha256', 'supersedes', 'evaluator', 'compatible_manifests'):
+      assert V6[key] == V5[key], key
+  changed = {f for f in V5['evaluator']['files'] if V5['evaluator']['files'][f] != V6['evaluator']['files'][f]}
+  assert changed == {'experiments/gemma4-26b-a4b/posttraining98k-sft/eval/score.py'}, changed
+  for key in ('maxtext_commit', 'tunix_commit', 'maxtext_file_sha256', 'runtime'):
+    assert V6['evaluator'][key] == V5['evaluator'][key], key
+  assert V6['compatible_manifests'] == [V6['supersedes']['sha256']] + V5['compatible_manifests']
+  sa = V6['sensitivity_analysis']
+  assert sa['label'] == 'disclosed post-hoc sensitivity analysis' and '2026-10-21' in sa['decided_by'] and '105' in sa['rule']
+
+
+def test_turn_cut_sensitivity():
+  import protocol, score  # pylint: disable=import-outside-toplevel
+  tok = protocol.tokenizer()
+  # the base-model pattern of q10: a correct short answer, then a fake user turn repeating a question (its last line is graded)
+  ids = tok.encode('So $x = 6$.', add_special_tokens=False).ids + [105] + tok.encode('user\nFind $x$ such that $x + 2 = 10$.',
+                                                                                   add_special_tokens=False).ids
+  row = dict(label='t', dataset='heldout445', index=0, id='0', prompt_sha256='', prompt_tokens=1, completion_token_ids=ids, generated_tokens=len(ids),
+             finish_reason='stop', stop_token_id=106, text=tok.decode(ids, skip_special_tokens=True), logprob_sum=None)
+  answers = score.answers_module()
+  mv = score.MathVerify()
+  try:
+    full = score.score_row(row, 'q', '6', 'heldout445', mv, answers)
+    cut = score.turn_cut(full, 'q', '6', 'heldout445', mv, answers, tok)
+    plain = score.turn_cut(dict(full, completion_token_ids=ids[:4]), 'q', '6', 'heldout445', mv, answers, tok)
+  finally:
+    mv.close()
+  assert not full['primary']['correct']                                            # the repeated question's last line is graded
+  assert cut['cut_at'] == ids.index(105) and cut['finish_reason'] == 'turn' and cut['primary']['correct'] and cut['secondary']['correct']
+  assert plain['cut_at'] is None and plain['primary']['correct'] == full['primary']['correct']   # no <|turn>: recorded text kept
+  rows = [dict(full, dataset='h', index=i, turn_cut=cut if i % 2 else dict(cut, primary=dict(correct=False))) for i in range(10)]
+  base = [dict(r, turn_cut=dict(cut, primary=dict(correct=False))) for r in rows]
+  assert score.mcnemar(base, rows, 'primary', scoring='turn_cut')['c_other_only'] == 5
+
+
 def test_layouts():
-  e = V5['engine']
+  e = V6['engine']
   for acc, lay in e['layouts'].items():
     devices = lay['hosts'] * lay['local_devices']
     assert lay['fsdp'] * lay['ep'] * lay['tp'] == devices, acc
@@ -143,7 +182,7 @@ def test_probe_report():
   same = [row(i, list(range(300, 340)), i < 8) for i in range(16)]
   late = [row(i, list(range(300, 336)) + [7, 7, 7, 7], i < 9) for i in range(16)]      # diverges after 36 tokens
   bad = [row(i, list(range(500, 540)), False) for i in range(16)]
-  spec = V5['engine']['layout_probe']
+  spec = V6['engine']['layout_probe']
   assert supervisor.probe_report(same, ref, spec, prompts, 8192)['passed']
   assert supervisor.probe_report(late, ref, spec, prompts, 8192)['passed']
   r = supervisor.probe_report(bad, ref, spec, prompts, 8192)
