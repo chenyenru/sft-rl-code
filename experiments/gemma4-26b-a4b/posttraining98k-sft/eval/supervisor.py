@@ -411,8 +411,22 @@ class Supervisor:
     return dict(job_id=f'{first["dataset"]}-{idx[0]:03d}-{idx[-1]:03d}', dataset=first['dataset'], indexes=idx,
                 units=[u['unit'] for u in group], lease=uuid.uuid4().hex[:12])
 
+  def queue_order(self):
+    """Optional <run-dir>/queue-order.json {"order": [[label, class], ...], ...}: listed streams come first, in that order; the
+    rest keep manifest order. Ordering only: which questions run, and how, is unchanged."""
+    f = RUN_DIR / 'queue-order.json'
+    try:
+      return [tuple(x) for x in json.loads(f.read_text())['order']] if f.exists() else []
+    except (ValueError, KeyError, TypeError) as e:
+      self.state['queue_order_error'] = str(e)[:200]
+      return []
+
   def wanted(self):
-    """(label, class) pairs with assignable units beyond what active placements without a job will take."""
+    """(label, class) pairs with assignable units beyond what active placements without a job will take, in queue order."""
+    order = self.queue_order()
+    return sorted(self._wanted(), key=lambda pair: order.index(pair) if pair in order else len(order))
+
+  def _wanted(self):
     out = []
     for c in checkpoints():
       for bc in ('heldout', 'aime'):
