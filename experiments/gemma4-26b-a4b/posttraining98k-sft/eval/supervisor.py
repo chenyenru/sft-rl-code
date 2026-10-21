@@ -3,7 +3,8 @@
 Protocol: eval/manifest-v5.json (the v1 protocol plus evaluator code, file hashes and engine settings, as v2; v3 moved
 the SFT update-103/309 checkpoints to the regenerated run; v4 sized decode batches to the validated KV loads; v5 adds
 the guarded v6e-32 layout with the KV cache sharded on batch, see layout_change_v5; v6 adds the disclosed post-hoc
-turn-cut sensitivity score, see sensitivity_analysis). The
+turn-cut sensitivity score, see sensitivity_analysis; v7 fixes the MaxText init memory that failed the v6e-32 probe and
+re-arms its guard, see layout_change_v7). The
 supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
 Rows written under a compatible earlier manifest (compatible_manifests: identical protocol and evaluator) stay valid.
 
@@ -60,7 +61,7 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/posttraining98k-sft'
-MANIFEST_PATH = HERE / 'manifest-v6.json'
+MANIFEST_PATH = HERE / 'manifest-v7.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
@@ -422,21 +423,33 @@ class Supervisor:
     return out
 
   # ------------------------------------------------------------------------------------------- guarded layouts
+  def layout_signature(self, acc):
+    """A guarded layout's identity: its manifest entry and the MaxText commit it runs. A changed signature is a new layout."""
+    return hashlib.sha256((json.dumps(LAYOUTS[acc], sort_keys=True) + MANIFEST['evaluator']['maxtext_commit']).encode()).hexdigest()[:12]
+
   def layout_status(self, acc):
-    """validated | unvalidated | disabled. Unguarded layouts are validated by earlier evals."""
+    """validated | unvalidated | disabled. Unguarded layouts are validated by earlier evals; a guarded layout's verdict holds
+    only for the signature it was reached with."""
     if not LAYOUTS[acc].get('guarded'):
       return 'validated'
-    return self.state.setdefault('layouts', {}).get(acc, {}).get('status', 'unvalidated')
+    entry = self.state.setdefault('layouts', {}).get(acc) or {}
+    return entry.get('status', 'unvalidated') if entry.get('signature') == self.layout_signature(acc) else 'unvalidated'
 
   def layout_disabled(self, acc, bc):
-    """An OOM disable names the per_device_batch_size that failed; a smaller batch in a later manifest is a new layout."""
+    """An OOM disable names the per_device_batch_size that failed (a smaller batch later is a new layout); a guarded layout's
+    disable holds only for its signature."""
     d = self.state['disabled_layouts'].get(f'{acc}/{bc}')
-    return bool(d) and d.get('pdbs') in (None, LAYOUTS[acc]['pdbs'].get(bc))
+    if not d:
+      return False
+    if LAYOUTS[acc].get('guarded'):
+      return d.get('signature') == self.layout_signature(acc)
+    return d.get('pdbs') in (None, LAYOUTS[acc]['pdbs'].get(bc))
 
   def disable_layout(self, acc, reason, **extra):
-    self.state.setdefault('layouts', {})[acc] = dict(status='disabled', at=time.time(), reason=reason, **extra)
+    sig = self.layout_signature(acc)
+    self.state.setdefault('layouts', {})[acc] = dict(status='disabled', at=time.time(), reason=reason, signature=sig, **extra)
     for bc in LAYOUTS[acc]['pdbs']:
-      self.state['disabled_layouts'][f'{acc}/{bc}'] = dict(at=time.time(), reason=reason[:500])
+      self.state['disabled_layouts'][f'{acc}/{bc}'] = dict(at=time.time(), reason=reason[:500], signature=sig)
     log(f'layout {acc} disabled: {reason[:300]}')
 
   def probe_reference(self):
@@ -698,7 +711,8 @@ class Supervisor:
       self.disable_layout(acc, f'failed before producing outputs: {reason[:300]} {tails[-400:]}', session=p['session'], logs=str(dest))
     if 'RESOURCE_EXHAUSTED' in tails:
       self.state['disabled_layouts'][f'{p["accelerator"]}/{p["budget_class"]}'] = dict(
-          at=time.time(), session=p['session'], pdbs=p['pdbs'], decode_batch=p['decode_batch'], reason='RESOURCE_EXHAUSTED; not retried unchanged')
+          at=time.time(), session=p['session'], pdbs=p['pdbs'], decode_batch=p['decode_batch'], reason='RESOURCE_EXHAUSTED; not retried unchanged',
+          signature=self.layout_signature(p['accelerator']))
     f = self.state['node_failures'].setdefault(p['node_id'], dict(count=0, history=[]))
     f['count'] += 1
     f['history'] = (f['history'] + [dict(at=time.time(), session=p['session'], reason=reason[:500], logs=str(dest))])[-30:]
@@ -823,7 +837,7 @@ class Supervisor:
     self.state['node_failures'].setdefault(p['node_id'], dict(count=0, history=[]))['count'] = 0  # measured progress
     if report['passed']:
       self.state.setdefault('layouts', {})[acc] = dict(status='validated', at=time.time(), session=p['session'], report=str(d / f'{stem}.json'),
-                                                       metrics=report['metrics'])
+                                                       metrics=report['metrics'], signature=self.layout_signature(acc))
       log(f'layout {acc} validated by probe {p["session"]}: {report["metrics"]}')
     else:
       self.disable_layout(acc, f'probe failed: {report["problems"]} {report["metrics"]}', session=p['session'], report=str(d / f'{stem}.json'))
