@@ -287,14 +287,16 @@ def test_assigned_slots_are_accepted():
   """Live board check: the eval's v6e-32 and v5p-32 capacity is drawn only from slots the user gave it, and each passes the
   supervisor's slot filters (region and zone, rebecca TPU, manifest layout, board and central reservation for the eval).
   v6e-32: the three requested us-east5-b slots (2026-10-20), the six from the completed SFT and the two from the completed
-  RL-Zero r1 (2026-10-21); v5p-32: the r1 slot (2026-10-21). Any may be lent elsewhere."""
+  RL-Zero r1 and the two of the new two-20261021 spot queue (2026-10-21); v5p-32: the r1 slot (2026-10-21). Any may be lent
+  elsewhere."""
   import urllib.request  # pylint: disable=import-outside-toplevel
   import supervisor  # pylint: disable=import-outside-toplevel
   with urllib.request.urlopen(supervisor.BOARD, timeout=25) as r:
     rows = json.load(r)['resources']
   given = {
       'v6e-32': ({f'us-east5-b-v6e32-three-20261020:{i}' for i in range(3)} | {f'us-east5-v6e32-five-20260914:{i}' for i in range(5)}
-                 | {'us-east5-b-v6e32-extra-20260915:0', 'us-east5-b-v6e32-two-20261016:0', 'us-east5-b-v6e32-two-20261016:1'}, 'us-east5-b'),
+                 | {'us-east5-b-v6e32-extra-20260915:0', 'us-east5-b-v6e32-two-20261016:0', 'us-east5-b-v6e32-two-20261016:1',
+                    'us-east5-b-v6e32-two-20261021:0', 'us-east5-b-v6e32-two-20261021:1'}, 'us-east5-b'),
       'v5p-32': ({'east5-v5p32-extra-20260915:0'}, 'us-east5-a'),
   }
   central = supervisor.jobman('central_reservations')
