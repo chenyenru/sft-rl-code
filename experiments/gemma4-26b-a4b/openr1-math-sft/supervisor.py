@@ -17,7 +17,11 @@ Each tick (60 s):
 - Retention (user, 2026-10-22, "Pinned + epoch ends + latest 2"): keep the pinned learning-curve checkpoints, the final,
   the latest two committed and the latest two verified; delete other checkpoints only after a newer one commits, at most
   two per tick, logged in checkpoint-deletions.jsonl.
-- An attempt that fails out of memory before measuring progress marks its layout failed; it is not used again.
+- An attempt that fails out of memory before measuring progress marks its layout failed; it is not used again. v6e-32
+  is guarded (unmeasured at 16384 tokens on 31 GB chips): any failure before its first optimizer step disables it.
+- Shared us-east5 pool (user 2026-10-22, "Join pool first (SFT > A > B > C)"): once pool.json lists this run, every
+  tick publishes its intent under pool.lock (waiting/target while selecting, placed while it holds a slice) and
+  selection follows pool_choice(); see launch.py.
 - On completion: confirm the final checkpoint, collect outputs (same region), sync W&B, and close the claim and the
   experiment record.
 
@@ -52,6 +56,7 @@ CK = RECIPE['checkpoints']
 PERIOD = CK['every_updates'] * MPU  # trainer steps between saves
 PINNED = set(CK['pinned_updates']) | {UPDATES}
 OOM_MARKERS = ('RESOURCE_EXHAUSTED', 'Ran out of memory', 'out of memory', 'Out of memory')
+GUARDED = {'v6e-32'}  # one failure before the first optimizer step disables it (no 16384-token measurement yet)
 GEMMA = RECIPE['data_tokenizer_key']
 
 
@@ -66,7 +71,9 @@ def expected_microbatch_completions():
 
 
 EXPECTED = expected_microbatch_completions()
-FILLER = RECIPE['microbatch_rows'] * RECIPE['max_length']  # PostTraining9.8k: residual 131072 = 16 x 8192 on every microbatch
+# The per-device-batch-0.5 filler rows are fully weighted (PostTraining9.8k: residual 131072 = 16 x 8192 on every
+# microbatch); with per_device_batch_size 1 (v5p-32) there are none. So the residual is constant per accelerator.
+FILLER = RECIPE['microbatch_rows'] * RECIPE['max_length']
 
 
 def save(path, value):
@@ -169,7 +176,8 @@ def note_restores(state, hosts, step):
 
 
 def check_data_order(state, ident):
-  """Compare the newly logged microbatches' total_weights with the predicted completion tokens. Returns a blocker or None."""
+  """Compare the newly logged microbatches' total_weights with the predicted completion tokens. Returns a blocker or None.
+  The residual must be one constant per accelerator (its filler rows); a different constant on another layout is fine."""
   p = launch.ssh(f"grep -a -o 'completed step: [0-9]*, .*total_weights: [0-9]*' {launch.RUN}/sft-worker.log | tail -n 600", ident,
                  worker=0, check=False, timeout=120)
   seen = {}
@@ -183,12 +191,13 @@ def check_data_order(state, ident):
     if k > len(EXPECTED):
       return f'logged microbatch {k} beyond the {len(EXPECTED)} in the data'
     residual = seen[k] - EXPECTED[k - 1]
-    state.setdefault('order_residual', residual)
-    if residual != state['order_residual']:
-      return (f'microbatch {k}: total_weights {seen[k]} - predicted {EXPECTED[k - 1]} = {residual}, '
-              f'expected the constant {state["order_residual"]}')
+    acc = state.get('accelerator')
+    expected = state.setdefault('order_residual', {}).setdefault(acc, residual)
+    if residual != expected:
+      return (f'microbatch {k} on {acc}: total_weights {seen[k]} - predicted {EXPECTED[k - 1]} = {residual}, '
+              f'expected the constant {expected} seen on this accelerator')
     state['order_checked_through'] = k
-  state['order_residual_is_filler'] = state.get('order_residual') == FILLER if 'order_residual' in state else None
+  state['order_residual_whole_filler_rows'] = {a: r % RECIPE['max_length'] == 0 for a, r in (state.get('order_residual') or {}).items()}
   return None
 
 
@@ -226,34 +235,43 @@ def tick(args, sv):
   status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid()), at=now, experiment=launch.EXPERIMENT_ID,
                 optimizer_step=state.get('optimizer_step'), total_optimizer_steps=UPDATES,
                 verified_checkpoints=sorted(int(k) for k in state.get('verified_checkpoints', {})), wandb_urls=state.get('wandb_urls'))
+  status['pool'] = dict(member=launch.pool_member(), run=launch.POOL_RUN, usable=launch.usable_accelerators())
   if state.get('completed'):
+    launch.publish_intent()
     status.update(phase='COMPLETED', final_checkpoint=state.get('final_checkpoint'), outputs=state.get('outputs'))
     return status
   if state.get('paused'):
+    launch.publish_intent()
     status.update(phase='PAUSED', reason=state['paused'])
     return status
   held = state.get('claim') and not state.get('claim_closed')
   if state.get('blocked'):
+    launch.publish_intent()
     status.update(phase='BLOCKED', reason=state['blocked'])
     return status
   life = launch.lifecycle()
   if life != 'ACTIVE':
     if held:  # stops the processes if any and closes the claim, so a pause never leaves a slice held
       launch.cmd_stop(argparse.Namespace(**vars(args), reason=f'Jobman lifecycle {life}'))
+    launch.publish_intent()
     status.update(phase='HELD_LIFECYCLE', reason=f'Jobman lifecycle is {life}; nothing is claimed until it is ACTIVE')
     return status
+  if held:
+    launch.publish_intent(placed=True, target=state.get('resource_id'), run_id=state.get('run_id'))
   if state.get('completion_ready') and not held:
     finalize_recorded_completion(state)
     return finalize(args, state, status)
   if not held:
     limit = os.environ.get('JOBMAN_RETRY_LIMIT')
     if limit and sv.get('failures', 0) >= int(limit):
+      launch.publish_intent()
       status.update(phase='BLOCKED_RETRY_LIMIT', failures=sv['failures'])
       return status
     ident, described = launch.cmd_select(args)
     if ident is None:
-      status.update(phase='WAITING_FOR_CAPACITY', reason='no us-east5 v5p-64/v5p-32/v6e-32 slot is READY, healthy, '
-                    'unreserved, unclaimed and idle', candidates=described, layout_failed=launch.failed_layouts())
+      status.update(phase='WAITING_FOR_CAPACITY', reason='no usable us-east5 slot is READY, healthy, unclaimed and idle '
+                    '(pool slots by pool priority once pool.json lists this run; otherwise unreserved slots only)',
+                    candidates=described, layout_failed=launch.failed_layouts())
       return status
     state = launch.cmd_claim(args, ident, described)
     status.update(tpu_name=ident['tpu_name'], node_id=state['node_id'], accelerator=state['accelerator'])
@@ -294,6 +312,7 @@ def tick(args, sv):
     return status
   if step > state.get('optimizer_step', 0) and step > (state.get('attempt_restored_step') or 0):
     state.update(optimizer_step=step, progress_at=now)
+    state.setdefault('layout_validated', {}).setdefault(state['accelerator'], dict(at=now, run_id=state['run_id'], optimizer_step=step))
     sv['failures'] = 0
   elif step > state.get('optimizer_step', 0):
     state.update(optimizer_step=step)  # restored checkpointed progress, not new measured progress
@@ -307,7 +326,7 @@ def tick(args, sv):
                 optimizer_step=state.get('optimizer_step'), progress_at=state.get('progress_at'), log_age=round(now - last_log),
                 attempt_restored_step=state.get('attempt_restored_step'),
                 data_order=dict(checked_through=state.get('order_checked_through'), residual=state.get('order_residual'),
-                                residual_is_filler=state.get('order_residual_is_filler'),
+                                residual_whole_filler_rows=state.get('order_residual_whole_filler_rows'),
                                 unchecked=state.get('order_unchecked_microbatches', 0)),
                 verified_checkpoints=sorted(int(k) for k in state.get('verified_checkpoints', {})),
                 hosts=[dict(worker=i, state=s.get('state'), phase=s.get('phase'), step=st, exit_code=s.get('exit_code'),
@@ -356,9 +375,12 @@ def tick(args, sv):
     dest = collect_failure(args, state, ident, reason)
     if not state.get('progress_at', 0) > state['running'] and dest is not None:
       text = ''.join(f.read_text(errors='replace') for f in dest.glob('worker-*.log'))
+      acc = state['accelerator']
       if any(m in text for m in OOM_MARKERS):
-        state.setdefault('layout_failed', {})[state['accelerator']] = dict(at=now, run_id=state['run_id'], reason='out of memory before progress')
-        launch.save_state(args, state)
+        state.setdefault('layout_failed', {})[acc] = dict(at=now, run_id=state['run_id'], reason='out of memory before progress')
+      elif acc in GUARDED and acc not in state.get('layout_validated', {}):
+        state.setdefault('layout_failed', {})[acc] = dict(at=now, run_id=state['run_id'], reason=f'guarded layout failed before its first optimizer step: {reason}')
+      launch.save_state(args, state)
     launch.cmd_stop(argparse.Namespace(**vars(args), reason=reason[:200]))
     status.update(phase='PENDING_RECOVERY', reason=reason, layout_failed=state.get('layout_failed'))
   return status

@@ -171,20 +171,138 @@ def failed_layouts():
   return json.loads(p.read_text()).get('layout_failed', {}) if p.exists() else {}
 
 
-def candidates():
-  """Every rebecca us-east5 slot of a recipe accelerator whose layout has not failed, in preference order."""
+# ------------------------------------------------------------------------------------- shared us-east5 pool (2026-10-22)
+# The user put this run first in the us-east5 pool ("Join pool first (SFT > A > B > C)"). The pool and its protocol
+# belong to the PostTraining9.8k RLVR controllers (pool.json there): fcntl pool.lock around every placement decision,
+# pool-state/<run>.json intents, and pool_choice() below, copied verbatim (tests/test_preflight.py compares it with
+# the RLVR controller's). Pool slots keep their nominal RLVR owner on the board and in the central reservation; the
+# Jobman claim names the run that trains. This run takes part only once pool.json lists it (runs["SFT"]); until then it
+# uses unreserved slots only, as before.
+POOL_DIR = Path('/home/rebecca/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
+POOL_FILE = POOL_DIR / 'pool.json'
+POOL_RUN = 'SFT'
+POOL_FRESH = 1800   # an intent binds others only while it is this recent and its run's controller unit is active
+POOL_SKIP = 600     # a slot whose launch failed (busy chips, reserved, claimed, probe error) is passed over this long
+
+
+def pool():
+  return json.loads(POOL_FILE.read_text())
+
+
+def pool_member():
+  """True when pool.json lists this run under POOL_RUN with this experiment and gives it a priority."""
+  try:
+    p = pool()
+  except (OSError, ValueError):
+    return False
+  r = (p.get('runs') or {}).get(POOL_RUN) or {}
+  return r.get('experiment') == EXPERIMENT_ID and POOL_RUN in (p.get('priority') or [])
+
+
+def pool_experiments():
+  return {r['experiment'] for r in pool()['runs'].values()} if pool_member() else set()
+
+
+class pool_lock:
+  """One placement decision at a time across the pool controllers (the RLVR controllers' lock file)."""
+  def __enter__(self):
+    import fcntl  # pylint: disable=import-outside-toplevel
+    self.f = (POOL_DIR / 'pool.lock').open('a')
+    fcntl.flock(self.f, fcntl.LOCK_EX)
+    return self
+
+  def __exit__(self, *exc):
+    import fcntl  # pylint: disable=import-outside-toplevel
+    fcntl.flock(self.f, fcntl.LOCK_UN)
+    self.f.close()
+
+
+def write_intent(**kw):
+  """This run's pool intent (same fields as the RLVR controllers'); call under pool_lock."""
+  d = POOL_DIR / 'pool-state'
+  d.mkdir(exist_ok=True)
+  rec = dict(run=POOL_RUN, experiment=EXPERIMENT_ID, at=time.time(), waiting=False, placed=False, target=None, usable=[], skip=[])
+  rec.update(kw)
+  t = d / (POOL_RUN + '.json.tmp')
+  t.write_text(json.dumps(rec, indent=1))
+  t.replace(d / (POOL_RUN + '.json'))
+  return rec
+
+
+def publish_intent(**kw):
+  if pool_member():
+    with pool_lock():
+      write_intent(**kw)
+
+
+def read_intents():
+  out = {}
+  for p in (POOL_DIR / 'pool-state').glob('*.json'):
+    try:
+      out[p.stem] = json.loads(p.read_text())
+    except (OSError, ValueError):
+      pass
+  return out
+
+
+def units_alive():
+  """Pool runs whose controller unit may still act (only inactive/failed units are dead; unreadable counts as alive)."""
+  out = set()
+  for r, x in pool()['runs'].items():
+    try:
+      state = subprocess.run(['systemctl', '--user', 'show', '-p', 'ActiveState', '--value', x['unit']], capture_output=True,
+                             text=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+      state = ''
+    if state not in ('inactive', 'failed'):
+      out.add(r)
+  return out
+
+
+# --- verbatim from /home/rebecca/grpo-gsm8k-20260912/pt98k-sft309-rlvr-beta0-20261020/controller.py (compressed style kept)
+def pool_choice(run,priority,intents,ready,now,alive,fresh=POOL_FRESH):
+ live={r:x for r,x in intents.items() if r!=run and r in alive and now-float(x.get('at',0))<fresh}
+ taken={x.get('target') for x in live.values() if x.get('target')}
+ avail=[(rid,acc) for rid,acc in ready if rid not in taken]
+ for h in priority[:priority.index(run)]:
+  x=live.get(h)
+  if not x or not x.get('waiting'):continue
+  if x.get('target'):return None
+  usable,skip=set(x.get('usable') or []),set(x.get('skip') or [])
+  if any(acc in usable and rid not in skip for rid,acc in avail):return None
+ me=intents.get(run) or {}
+ usable,skip=set(me.get('usable') or []),set(me.get('skip') or [])
+ return next((rid for rid,acc in avail if acc in usable and rid not in skip),None)
+# --- end verbatim
+
+
+def usable_accelerators():
   failed = failed_layouts()
-  rows = [r for r in board_resources()
-          if r.get('region') == REGION and r.get('accelerator') in RECIPE['layouts'] and r.get('accelerator') not in failed
-          and 'rebecca' in (r.get('tpu_name') or '')]
-  return sorted(rows, key=lambda r: (PREFERENCE.index(r['accelerator']), r['resource_id']))
+  return [a for a in PREFERENCE if a not in failed]
+
+
+def candidates(claimed=None):
+  """Rebecca us-east5 slots of a usable accelerator, in preference order then pool order: pool members (any pool-run
+  owner) when this run is in the pool, otherwise and besides only slots without another experiment's board reservation."""
+  usable = usable_accelerators()
+  members = pool()['members'] if pool_member() else []
+  rows = []
+  for r in board_resources():
+    if r.get('region') != REGION or r.get('accelerator') not in usable or 'rebecca' not in (r.get('tpu_name') or ''):
+      continue
+    if claimed is not None and r['resource_id'] in claimed:
+      continue
+    rid = r['resource_id']
+    rows.append(((PREFERENCE.index(r['accelerator']), members.index(rid) if rid in members else len(members), rid), r))
+  return [r for _, r in sorted(rows, key=lambda x: x[0])]
 
 
 def launchable(row, claimed, central):
   """(identity, described) when the slot may be used now; otherwise the reason it may not."""
   rid = row['resource_id']
+  pool_owner_ok = pool_experiments() if rid in (pool()['members'] if pool_member() else []) else set()
   owner = (row.get('reservation') or {}).get('experiment_id')
-  if owner and owner != EXPERIMENT_ID:
+  if owner and owner != EXPERIMENT_ID and owner not in pool_owner_ok:
     return f'reserved for {owner} ({(row.get("reservation") or {}).get("kind")})'
   if rid in claimed:
     return f'claimed by {claimed[rid]}'
@@ -193,14 +311,14 @@ def launchable(row, claimed, central):
   try:
     ident = node(rid)
     held = central.get(ident['tpu_name'])
-    if held and held != EXPERIMENT_ID:
+    if held and held != EXPERIMENT_ID and held not in pool_owner_ok:
       return f'central capacity reservation for {held}'
     described = describe(ident)
     if described.get('state') != 'READY' or described.get('health') not in (None, 'HEALTHY'):
       return f'{described.get("state")} {described.get("health")}'
     if len(described.get('networkEndpoints', [])) != hosts(ident):
       return f'{len(described.get("networkEndpoints", []))} hosts, layout needs {hosts(ident)}'
-    idle = devices_idle(ident)
+    idle = devices_idle(ident)  # a failed SSH raises: it never counts as idle
     if idle != ['IDLE'] * hosts(ident):
       return f'chips not idle: {idle}'
   except (SystemExit, subprocess.CalledProcessError, RuntimeError, subprocess.TimeoutExpired) as e:
@@ -211,6 +329,7 @@ def launchable(row, claimed, central):
 def cmd_candidates(args):
   claimed = {r['resource_id']: r['experiment_id'] for r in claim_rows()}
   central = central_reservations()
+  print(f'pool member: {pool_member()}  usable: {usable_accelerators()}')
   for row in candidates():
     verdict = launchable(row, claimed, central) if args.probe else (
         (row.get('reservation') or {}).get('experiment_id') or row.get('cloud_state'))
@@ -218,21 +337,48 @@ def cmd_candidates(args):
 
 
 def cmd_select(args):
-  """Bind the first launchable slot. Returns (identity, described) or (None, reasons)."""
+  """Choose and bind one slot. In the pool: publish this run's intent and take pool_choice()'s slot under pool.lock,
+  then probe only that slot; a failed probe skips it for POOL_SKIP. Outside the pool: the first launchable unreserved
+  slot. Returns (identity, described) or (None, reasons)."""
   claimed = {r['resource_id']: r['experiment_id'] for r in claim_rows()}
   central = central_reservations()
+  state = load_state(args)
+  now = time.time()
+  skip = {k: v for k, v in (state.get('pool_skip') or {}).items() if v > now}
+  ready = [r for r in candidates(claimed) if r.get('cloud_state') == 'READY']
+  usable = usable_accelerators()
+  if pool_member():
+    members = pool()['members']
+    # A non-member slot is a candidate only without another experiment's reservation (checked again by launchable).
+    ready = [r for r in ready if r['resource_id'] in members or (r.get('reservation') or {}).get('experiment_id') in (None, EXPERIMENT_ID)]
+    with pool_lock():
+      write_intent(waiting=True, usable=usable, skip=sorted(skip))
+      choice = pool_choice(POOL_RUN, pool()['priority'], read_intents(), [(r['resource_id'], r['accelerator']) for r in ready], now,
+                           units_alive())
+      write_intent(waiting=True, usable=usable, skip=sorted(skip), target=choice)
+    order = [r for r in ready if r['resource_id'] == choice]
+  else:
+    order = [r for r in ready if r['resource_id'] not in skip]
   reasons = {}
-  for row in candidates():
+  for row in order:
     verdict = launchable(row, claimed, central)
     if isinstance(verdict, str):
       reasons[row['resource_id']] = verdict
+      skip[row['resource_id']] = time.time() + POOL_SKIP
       continue
     ident, described = verdict
     state = load_state(args)
+    state['pool_skip'] = skip
     if state.get('resource_id') != row['resource_id']:
       state.update(resource_id=row['resource_id'], staged_node_id=None, setup_unit=None)
     save_state(args, state)
     return ident, described
+  state = load_state(args)
+  state['pool_skip'] = skip
+  save_state(args, state)
+  publish_intent(waiting=True, usable=usable, skip=sorted(skip))
+  if not order:
+    reasons['_'] = f'pool member={pool_member()}: no READY slot chosen ({len(ready)} READY candidates)'
   return None, reasons
 
 
@@ -251,17 +397,30 @@ from jobman.external import ExternalRuns
 q = json.loads(sys.stdin.read())
 DB = Database(); STORE = ExternalRuns(DB)
 active = {'RUNNING', 'UNKNOWN', 'LAUNCHING'}
-life = DB.experiment_states().get(q['experiment'])
-if life is None or life['lifecycle'] != 'ACTIVE':  # a pause or completion set elsewhere is never overridden
-    raise SystemExit('Jobman lifecycle is %s, not ACTIVE: not claiming' % (life['lifecycle'] if life is not None else None))
-for r in STORE.rows():
-    if r['resource_id'] == q['rid'] and r['state'] in active:
-        raise SystemExit('Active claim on the slice: %s %s' % (r['experiment_id'], r['state']))
-DB.register_experiment_shards(q['experiment'], [q['shard']])
-c = STORE.claim(q['experiment'], q['shard'], q['rid'], expected_tpu_name=q['node'])
+import yaml
+from jobman.board import default_registry_path
+from jobman.board_assignments import request_lock
+with request_lock(DB.root):  # the same lock the pool controllers claim under
+    life = DB.experiment_states().get(q['experiment'])
+    if life is None or life['lifecycle'] != 'ACTIVE':  # a pause or completion set elsewhere is never overridden
+        raise SystemExit('Jobman lifecycle is %s, not ACTIVE: not claiming' % (life['lifecycle'] if life is not None else None))
+    for r in STORE.rows():
+        if r['resource_id'] == q['rid'] and r['state'] in active:
+            raise SystemExit('Active claim on the slice: %s %s' % (r['experiment_id'], r['state']))
+        if r['experiment_id'] == q['experiment'] and r['state'] in active:
+            raise SystemExit('This run already holds an active claim: %s' % r['resource_id'])
+    allowed = set(q['pool_experiments']) | {q['experiment']}
+    data = yaml.safe_load(default_registry_path(DB).read_text())
+    others = [e['id'] for e in data['experiments'] if e['id'] not in allowed and q['rid'] in e.get('assigned_resource_ids', [])]
+    if others:
+        raise SystemExit('Resource assigned to %s' % others)
+    DB.register_experiment_shards(q['experiment'], [q['shard']])
+    c = STORE.claim(q['experiment'], q['shard'], q['rid'], expected_tpu_name=q['node'])
 print(json.dumps(dict(run_id=c['run_id'], claim_token=c['claim_token'])))
 '''
-  q = dict(rid=state['resource_id'], experiment=EXPERIMENT_ID, shard=SHARD, node=ident['tpu_name'])
+  members = pool()['members'] if pool_member() else []
+  q = dict(rid=state['resource_id'], experiment=EXPERIMENT_ID, shard=SHARD, node=ident['tpu_name'],
+           pool_experiments=sorted(pool_experiments()) if state['resource_id'] in members else [])
   del note
   return jobman_json(code, stdin=json.dumps(q))
 
@@ -292,12 +451,19 @@ def cmd_claim(args, ident=None, described=None):
     return state
   ident = ident or identity(state)
   described = described or describe(ident)
-  claim = jobman_claim(state, ident, f'{TITLE}: claimed {ident["tpu_name"]} ({ident["accelerator"]}) before staging')
+  try:
+    claim = jobman_claim(state, ident, f'{TITLE}: claimed {ident["tpu_name"]} ({ident["accelerator"]}) before staging')
+  except (RuntimeError, SystemExit):
+    state.setdefault('pool_skip', {})[state['resource_id']] = time.time() + POOL_SKIP  # try other slots meanwhile
+    save_state(args, state)
+    publish_intent(waiting=True, usable=usable_accelerators(), skip=sorted(state['pool_skip']))
+    raise
   state.update(claim=claim, run_id=claim['run_id'], tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=str(described.get('id')),
                accelerator=ident['accelerator'], claimed_at=time.time())
   for k in ('claim_closed', 'stopped', 'running', 'units'):
     state.pop(k, None)
   save_state(args, state)
+  publish_intent(placed=True, target=state['resource_id'], run_id=claim['run_id'])
   jobman('RUNNING', state, dict(phase='STAGING', tracking=dict(root=RUN, wandb_project=RECIPE['tracking']['wandb_project'])))
   return state
 
