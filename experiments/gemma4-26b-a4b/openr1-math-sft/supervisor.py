@@ -104,7 +104,36 @@ def collect_failure(args, state, ident, reason):
   return dest
 
 
+PRESTART_TRIES = 3  # stage/setup/start errors on one claim before the slot is released and skipped (pool, 2026-10-22)
+
+
+def release_slot(args, state, reason):
+  """Close the claim and pass this slot over for POOL_SKIP, so a slice this run cannot use is not held from the pool."""
+  launch.cmd_stop(argparse.Namespace(**vars(args), reason=reason[:200]))
+  state = launch.load_state(args)
+  state.setdefault('pool_skip', {})[state['resource_id']] = time.time() + launch.POOL_SKIP
+  state.pop('prestart_errors', None)
+  launch.save_state(args, state)
+  launch.publish_intent(waiting=bool(launch.usable_accelerators()), usable=launch.usable_accelerators(), skip=sorted(state['pool_skip']))
+
+
 def prepare_and_start(args, state, ident, status, sv):
+  """Under a held claim: stage, set up, start; after PRESTART_TRIES errors on this claim release the slot."""
+  try:
+    return _prepare_and_start(args, state, ident, status, sv)
+  except Exception as e:  # pylint: disable=broad-except
+    state = launch.load_state(args)
+    n = state['prestart_errors'] = state.get('prestart_errors', 0) + 1
+    launch.save_state(args, state)
+    record_failure(sv, f'pre-start error {n}/{PRESTART_TRIES} on {state.get("resource_id")}: {str(e)[-300:]}')
+    if n >= PRESTART_TRIES:
+      release_slot(args, state, f'{n} pre-start errors: {str(e)[-150:]}')
+      status.update(phase='PENDING_RECOVERY', reason=f'released {state.get("resource_id")} after {n} pre-start errors: {str(e)[-300:]}')
+      return status
+    raise
+
+
+def _prepare_and_start(args, state, ident, status, sv):
   """Under a held claim: stage when the instance or the committed code changed, set up the runtime, start."""
   launch.jobman('RUNNING', state, dict(phase='STAGING', observed_at=time.time(), node_id=state.get('node_id')))
   if state.get('staged_node_id') != state.get('node_id') or state.get('bundle_key') != launch.bundle_key()[0]:
@@ -112,8 +141,10 @@ def prepare_and_start(args, state, ident, status, sv):
     state = launch.load_state(args)
   setup = launch.setup_status(state, ident)
   if not state.get('setup_unit') or any(s.startswith('STOPPED') for s in setup):
-    if state.get('setup_unit'):
-      record_failure(sv, 'runtime setup stopped without READY: ' + ' | '.join(s[-200:] for s in setup if s.startswith('STOPPED'))[:900])
+    if state.get('setup_unit'):  # counted as a pre-start error; the next tick runs setup again
+      state.pop('setup_unit', None)
+      launch.save_state(args, state)
+      raise RuntimeError('runtime setup stopped without READY: ' + ' | '.join(s[-200:] for s in setup if s.startswith('STOPPED'))[:600])
     launch.cmd_setup(args)
     status.update(phase='SETTING_UP')
     return status
@@ -122,6 +153,8 @@ def prepare_and_start(args, state, ident, status, sv):
     return status
   launch.cmd_start(args)
   state = launch.load_state(args)
+  state.pop('prestart_errors', None)
+  launch.save_state(args, state)
   status.update(phase='STARTED', run_id=state.get('run_id'), accelerator=state.get('accelerator'))
   return status
 
@@ -380,6 +413,7 @@ def tick(args, sv):
         state.setdefault('layout_failed', {})[acc] = dict(at=now, run_id=state['run_id'], reason='out of memory before progress')
       elif acc in GUARDED and acc not in state.get('layout_validated', {}):
         state.setdefault('layout_failed', {})[acc] = dict(at=now, run_id=state['run_id'], reason=f'guarded layout failed before its first optimizer step: {reason}')
+      state.setdefault('pool_skip', {})[state['resource_id']] = now + launch.POOL_SKIP  # try other slots meanwhile
       launch.save_state(args, state)
     launch.cmd_stop(argparse.Namespace(**vars(args), reason=reason[:200]))
     status.update(phase='PENDING_RECOVERY', reason=reason, layout_failed=state.get('layout_failed'))

@@ -86,3 +86,12 @@ def test_data_order_residual_is_per_accelerator(monkeypatch):
   assert supervisor.check_data_order(state, {}) is None and state['order_residual'] == {'v5p-64': 262144, 'v5p-32': 0}
   monkeypatch.setattr(supervisor.launch, 'ssh', lambda *a, **k: log([(6, exp[6] + 0)]))  # microbatch 6 carrying 7's rows
   assert 'microbatch 6' in (supervisor.check_data_order(state, {}) or '')
+
+
+def test_cannot_place_publishes_not_waiting_and_failures_skip_the_slot():
+  src = (HERE / 'launch.py').read_text()
+  assert "publish_intent(waiting=False, usable=[], skip=sorted(skip))" in src  # every layout failed
+  assert "publish_intent(waiting=bool(usable), usable=usable, skip=sorted(skip))" in src
+  sup = (HERE / 'supervisor.py').read_text()
+  assert "state.setdefault('pool_skip', {})[state['resource_id']] = now + launch.POOL_SKIP" in sup  # failed attempt, no progress
+  assert 'PRESTART_TRIES = 3' in sup and 'release_slot(args, state' in sup  # stage/setup errors release the slot

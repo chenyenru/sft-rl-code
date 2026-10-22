@@ -347,6 +347,9 @@ def cmd_select(args):
   skip = {k: v for k, v in (state.get('pool_skip') or {}).items() if v > now}
   ready = [r for r in candidates(claimed) if r.get('cloud_state') == 'READY']
   usable = usable_accelerators()
+  if pool_member() and not usable:  # every layout failed: this run cannot place, so it holds nobody back
+    publish_intent(waiting=False, usable=[], skip=sorted(skip))
+    return None, {'_': f'every layout failed: {sorted(failed_layouts())}'}
   if pool_member():
     members = pool()['members']
     # A non-member slot is a candidate only without another experiment's reservation (checked again by launchable).
@@ -376,7 +379,7 @@ def cmd_select(args):
   state = load_state(args)
   state['pool_skip'] = skip
   save_state(args, state)
-  publish_intent(waiting=True, usable=usable, skip=sorted(skip))
+  publish_intent(waiting=bool(usable), usable=usable, skip=sorted(skip))
   if not order:
     reasons['_'] = f'pool member={pool_member()}: no READY slot chosen ({len(ready)} READY candidates)'
   return None, reasons
