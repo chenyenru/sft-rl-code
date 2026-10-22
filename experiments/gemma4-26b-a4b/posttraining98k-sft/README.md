@@ -168,3 +168,44 @@ How it runs:
   with direct metadata reads.
 
 Nothing is published to Hugging Face.
+
+## Evaluation results (final, 2026-10-22, manifest v8 `8fcdaccd`)
+
+Zero-shot greedy decoding with the training chat template. Budgets: 8,192 new tokens for held-out and 16,384 for AIME.
+Primary = answers.py and strict = Math-Verify, both as pre-registered. Cut = the disclosed post-hoc sensitivity score, with
+each output cut before its first `<|turn>` (user decision, 2026-10-21).
+
+| Checkpoint | Held-out 445: primary / strict | Cut: primary / strict | AIME 2024 | AIME 2025 | Held-out truncated | Format OK | Median tokens |
+|---|---|---|---|---|---|---|---|
+| base step 0 | 43 / 52 | 46 / 63 | 0/30 | 0/30 | 233 | 0 | 8,192 |
+| SFT update 103 | 131 / 128 | 131 / 128 | 1/30 | 0/30 | 22 | 423 | 537 |
+| SFT update 309 | 140 / 137 | 140 / 137 | 2/30 | 0/30 | 24 | 419 | 523 |
+| SFT update 618 | 140 / 136 | 140 / 136 | 1/30 | 0/30 | 22 | 422 | 527 |
+
+The AIME integer check agrees with both graders on every checkpoint. No checkpoint shows language mixing. Only the base
+has stray braces after its final box (51 held-out outputs).
+
+Paired exact McNemar test against step 0 on held-out. b = questions only the base got right; c = only the SFT checkpoint.
+
+| Checkpoint | Primary | Strict | Cut, primary | Cut, strict |
+|---|---|---|---|---|
+| update 103 | b=11, c=99, p=7.4e-19 | b=12, c=88, p=1.9e-15 | b=13, c=98, p=2.7e-17 | b=14, c=79, p=3.6e-12 |
+| update 309 | b=10, c=107, p=1.2e-21 | b=16, c=101, p=2.9e-16 | b=11, c=105, p=2.1e-20 | b=17, c=91, p=2.1e-13 |
+| update 618 | b=7, c=104, p=2.8e-23 | b=11, c=95, p=7.7e-18 | b=7, c=101, p=1.8e-22 | b=11, c=84, p=4.5e-15 |
+
+How to read this:
+- **Held-out:** SFT helps strongly from update 103 on, and flattens between update 309 and 618.
+- **AIME:** SFT does not help (at most 2 of 60).
+- **Base failure mode:** the base mostly fails by looping until it runs out of tokens. It also often opens a fake next user
+  turn, which the turn-cut sensitivity score accounts for.
+
+Disclosures:
+- **Hardware mix.** Rows came from v5p-64 (decode batch 16), v6e-32 (batch 32, KV cache sharded on batch) and v6e-8 (batch 4).
+  - On the same 16 questions, v5p and v6e agreed on the first 32 tokens for 12/16 and were identical for 7/16. These are near-tie flips.
+  - Each job's accelerator is recorded in `jobs/*.meta.json`.
+- **Checkpoint provenance.** Updates 103 and 309 come from the regenerated, identical `r1-regen309` run (manifest v3).
+
+Artifacts:
+- `/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/results/<label>/{summary.json,generations.jsonl,inspection.*}` and
+  `results/comparison.json`, mirrored in `gs://rebecca_east5/gemma4-posttraining98k-sft/eval/8fcdaccdb13f/`.
+- W&B runs `gemma4-pt98k-eval-base-step0-5d684671` and `gemma4-pt98k-eval-sft-update{103,309,618}-8fcdaccd`.
