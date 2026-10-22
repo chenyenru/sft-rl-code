@@ -1,0 +1,214 @@
+{
+ "schema_version": 1,
+ "experiment": "gemma4-26b-a4b-openr1-math-sft-20261022",
+ "title": "Gemma 4 26B-A4B base · OpenR1-Math-220k default · full-data SFT, 1 epoch, seq 16384, linear decay · grid-first order · us-east5",
+ "requested": "2026-10-22: one full-data SFT run on OpenR1-Math-220k (default split, DeepSeek-R1 traces) instead of separate nested-subset runs. Its in-run checkpoints are the learning curve (examples seen) and the SFT starting points of the domain-mix ratio grid's RL arms; the grid's nested, source-stratified subsets come first in the data order so the checkpoints are exact.",
+ "user_choices": {
+  "date": "2026-10-22",
+  "model": "Gemma 4 26B-A4B first",
+  "max_length": "16,384",
+  "lr_schedule": "Linear decay, 3% warmup (after asking what OLMo and Open-R1 use: both decay linearly over the run)",
+  "recipe": "Your SFT recipe (PostTraining9.8k: batch 32, LR 1e-5, AdamW b2 0.95, wd 0.1, clip 1.0, bf16)",
+  "epochs": "1 epoch, single-pass arms",
+  "grid_sizes": "2,496 / 4,992 / 9,984 (whole updates of 32; the pool stays 10,000, 16 prompts are RL-only)",
+  "retention": "Pinned + epoch ends + latest 2"
+ },
+ "source_recipe": {
+  "experiment": "gemma4-26b-a4b-posttraining98k-sft-20261020",
+  "recipe": "experiments/gemma4-26b-a4b/posttraining98k-sft/recipe.json",
+  "commit": "97f23c5f16ea00b3c4b8de51ba3b9f3352ed7836"
+ },
+ "differences_from_source_recipe": [
+  "data: open-r1/OpenR1-Math-220k default @e4e141ec, one Math-Verify-verified R1 trace per problem, 62,560 rows",
+  "max_length 16384 instead of 8192 (R1 traces: median ~4.9k, p90 ~11.4k, p99 ~15.7k Gemma tokens)",
+  "1 epoch in file order (MaxText shuffling off): the grid pool first, then a seeded shuffle; the source recipe shuffled 2 epochs",
+  "LR schedule: linear warmup 3% then linear decay to 0 (MaxText wsd with 0.97 linear decay, final fraction 0) instead of cosine 5% warmup, final 0.1",
+  "checkpoints every 39 updates (pinned 78/156/312/624/1248 and the final) with the user's retention rule, instead of every 103 kept",
+  "layouts: v5p-64 and v6e-32 fsdp16 x tp2 (pdbs 0.5), v5p-32 fsdp16 (pdbs 1) at 16384 tokens; v6e-32 is unmeasured at 16384"
+ ],
+ "model": "google/gemma-4-26B-A4B",
+ "model_revision": "24548b62aa021d562695c04aaf7758a1ea47990b",
+ "base_checkpoint": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items",
+ "tokenizer_source": "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/tokenizer",
+ "tokenizer_json_sha256": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+ "dataset": "open-r1/OpenR1-Math-220k",
+ "dataset_config": "default",
+ "dataset_revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68",
+ "data_build": {
+  "code": "build_data.py",
+  "code_sha256": "d159fc82edd51f4838192d954acf32a45badfbd2f82ec25070ffe520eecd593c",
+  "manifest": "manifest-L16384.json",
+  "manifest_sha256": "f07bbeb0e909948fda942582109c72eb572f1afdcc4f6eb3800600c683a5c043",
+  "note": "experiments/openr1-math-sft-data: model-agnostic (eligible traces fit 16384 under the Qwen3.5 and Gemma 4 tokenizers)"
+ },
+ "data_tokenizer_key": "gemma4-26b-a4b-24548b62",
+ "data_dir": "/home/rebecca/openr1-math-sft-20261022/data/build-L16384",
+ "train_jsonl": "/home/rebecca/openr1-math-sft-20261022/data/build-L16384/train.jsonl",
+ "train_jsonl_sha256": "54ee5588f57f9070ba0328575a53687f97ff1e5cabf746edb9b3b865d37681d4",
+ "train_jsonl_bytes": 1058483064,
+ "train_jsonl_bucket": "gs://rebecca_east5/openr1-math-sft-data/L16384-54ee5588f57f9070/train.jsonl",
+ "order_jsonl": "/home/rebecca/openr1-math-sft-20261022/data/build-L16384/order.jsonl",
+ "order_jsonl_sha256": "07b3f5e8830bf196528ac2dfab8105ce775f711590e27d9e344bd0d934877ce5",
+ "grid_pool": "/home/rebecca/openr1-math-sft-20261022/data/build-L16384/grid-pool-10k.jsonl",
+ "grid_pool_sha256": "0a0593fba9a6e3421b06377e9984027fd3e1d2f9014ea1507850911248f6dccb",
+ "grid_pool_bucket": "gs://rebecca_east5/openr1-math-sft-data/L16384-54ee5588f57f9070/grid-pool-10k.jsonl",
+ "heldout": "/home/rebecca/openr1-math-sft-20261022/data/build-L16384/heldout-openr1-500.jsonl",
+ "heldout_sha256": "4c39e816794aa9435c505076704c2971c46dfffcf1337586dba95c3e8d158f31",
+ "heldout_bucket": "gs://rebecca_east5/openr1-math-sft-data/L16384-54ee5588f57f9070/heldout-openr1-500.jsonl",
+ "target_format": "the R1 generation verbatim: <think>reasoning</think> then the solution with \\boxed{answer}",
+ "training_rows": 62560,
+ "max_length": 16384,
+ "epochs": 1,
+ "data_order": "file order: the 10,000-problem grid pool (source-stratified; SFT arms = first 2,496 / 4,992 / 9,984 rows), then the rest in a seeded shuffle",
+ "packing": false,
+ "assistant_only_loss": true,
+ "global_batch_size": 32,
+ "optimizer_updates": 1955,
+ "microbatch_rows": 16,
+ "microbatches_per_update": 2,
+ "trainer_steps": 3910,
+ "tokens_per_update": {
+  "real_mean": 188912,
+  "padded": 524288,
+  "note": "real = 32 x mean rendered Gemma tokens (prompt + completion); no packing, so padded = 32 x 16384"
+ },
+ "gradient_accumulation_implementation": "optax.MultiSteps(chain(clip_by_global_norm(1.0), adamw), every_k_schedule=2, use_grad_mean=True); the trainer counts microbatches (MaxText gradient_accumulation_steps=1)",
+ "learning_rate": 1e-05,
+ "lr_schedule": "linear warmup over 3% then linear decay to 0 over 1955 updates (MaxText lr_schedule_type=wsd, warmup_steps_fraction 0.03, wsd_decay_steps_fraction 0.97, wsd_decay_style linear, learning_rate_final_fraction 0), on the inner AdamW count",
+ "lr_schedule_detail": {
+  "warmup_updates": 58,
+  "stable_updates": 1,
+  "decay_updates": 1896,
+  "final_lr": 0.0,
+  "reference": "Olmo 3 Think SFT (LinearWithWarmup, warmup 3%, alpha_f 0); OpenR1-Qwen-7B (linear, 10% warmup)"
+ },
+ "adam": {
+  "b1": 0.9,
+  "b2": 0.95,
+  "eps": 1e-08,
+  "weight_decay": 0.1
+ },
+ "gradient_clipping_threshold": 1.0,
+ "precision": {
+  "dtype": "bfloat16",
+  "weight_dtype": "bfloat16",
+  "mu_dtype": "bfloat16"
+ },
+ "checkpoints": {
+  "every_updates": 39,
+  "trainer_period": 78,
+  "pinned_updates": [
+   78,
+   156,
+   312,
+   624,
+   1248
+  ],
+  "pinned_rows": [
+   2496,
+   4992,
+   9984,
+   19968,
+   39936
+  ],
+  "final_update": 1955,
+  "grid_sft_updates": {
+   "2496": 78,
+   "4992": 156,
+   "9984": 312
+  },
+  "content": "full state: bf16 params, Adam mu/nu, MultiSteps accumulator and counters (~115 GiB each); data position = trainer step",
+  "tier": "regional bucket (multi-host TPU: no shared writable durable disk); async_checkpointing=false",
+  "loss_bound": "at most 39 updates of recomputation (~11-13 min at the estimated 17-19 s per update on a v5p-64)",
+  "retention": {
+   "rule": "keep pinned (78/156/312/624/1248), the final, the latest two committed and the latest two verified; delete any other checkpoint only after a newer one commits, at most two per tick, each logged in <run_dir>/checkpoint-deletions.jsonl",
+   "approved": "user 2026-10-22: \"Pinned + epoch ends + latest 2\" (exception to the AGENTS.md keep-all-unverified default for this run only)",
+   "delete_prefix": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/",
+   "storage": "~8 checkpoints x 115 GiB = ~0.9 TiB at the end (~$0.6/day); keeping all ~50 would be ~5.6 TiB (~$3.7/day)"
+  }
+ },
+ "maxtext_args": [
+  "model_name=gemma4-26b",
+  "use_multimodal=false",
+  "scan_layers=false",
+  "dtype=bfloat16",
+  "weight_dtype=bfloat16",
+  "mu_dtype=bfloat16",
+  "attention=flash",
+  "remat_policy=full",
+  "num_vocab_tiling=16",
+  "enable_dropout=false",
+  "dropout_rate=0.0",
+  "gradient_accumulation_steps=1",
+  "steps=3910",
+  "learning_rate_schedule_steps=1955",
+  "learning_rate=1e-5",
+  "lr_schedule_type=wsd",
+  "learning_rate_final_fraction=0.0",
+  "wsd_decay_steps_fraction=0.97",
+  "wsd_decay_style=linear",
+  "warmup_steps_fraction=0.03",
+  "opt_type=adamw",
+  "adam_b1=0.9",
+  "adam_b2=0.95",
+  "adam_eps=1e-8",
+  "adam_weight_decay=0.1",
+  "max_target_length=16384",
+  "gradient_clipping_threshold=0.0",
+  "hf_path=json",
+  "train_split=train",
+  "train_data_columns=[question,answer]",
+  "sft_train_on_completion_only=true",
+  "packing=false",
+  "num_epoch=1",
+  "enable_data_shuffling=false",
+  "eval_interval=-1",
+  "checkpoint_period=78",
+  "save_checkpoint_on_completion=true",
+  "async_checkpointing=false",
+  "grain_worker_count=0",
+  "convert_checkpoint_if_possible=false"
+ ],
+ "tracking": {
+  "wandb_entity": "yec01764",
+  "wandb_project": "gemma4-openr1-math-sft",
+  "wandb_run_name": "gemma4-26b-a4b-openr1-math-sft-r1"
+ },
+ "output": {
+  "bucket": "rebecca_east5",
+  "region": "us-east5",
+  "base_output_directory": "gs://rebecca_east5/gemma4-openr1-math-sft",
+  "run_name": "gemma4-26b-a4b-openr1-math-sft-r1"
+ },
+ "region": "us-east5",
+ "run_dir": "/home/rebecca/gemma4-openr1-math-sft-20261022",
+ "layouts": {
+  "v5p-64": {
+   "accelerator": "v5p-64",
+   "devices": 32,
+   "processes": 8,
+   "ici_fsdp_parallelism": 16,
+   "ici_tensor_parallelism": 2,
+   "per_device_batch_size": 0.5,
+   "note": "the PostTraining9.8k layout (~4.0 s per 16-row microbatch at 8192); one 16384-token row per fsdp shard, 95 GB HBM"
+  },
+  "v5p-32": {
+   "accelerator": "v5p-32",
+   "devices": 16,
+   "processes": 4,
+   "ici_fsdp_parallelism": 16,
+   "ici_tensor_parallelism": 1,
+   "per_device_batch_size": 1.0,
+   "note": "one 16384-token row per chip on 95 GB chips; about half the v5p-64 speed"
+  },
+  "v6e-32": {
+   "accelerator": "v6e-32",
+   "devices": 32,
+   "processes": 8,
+   "ici_fsdp_parallelism": 16,
+   "ici_tensor_parallelism": 2,
+   "per_device_batch_size": 0.5,
+   "note": "unmeasured at 16384 on 31.25 GB chips (state ~9.5 GB/chip): the first attempt is the measurement; an out-of-memory failure before progress marks the layout failed (launch-state.json layout_failed) and it is not used again"
+  }
+ }
+}

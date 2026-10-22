@@ -1,0 +1,224 @@
+{
+ "manifest": "gemma4-26b-a4b-openr1-math-sft-eval",
+ "version": 1,
+ "written_at": "2026-10-22",
+ "status": "PROTOCOL DRAFT, registered before any training or inference. Version 2 pins the evaluator code (runner/protocol/score file hashes, MaxText commit) and the prompt file hash before the first generation; the protocol below does not change.",
+ "purpose": "Learning curve of the OpenR1-Math full-data SFT (examples seen 0 -> 2,496 -> ... -> all) and the SFT starting points of the grid's RL arms: identical protocol for the base and every pinned checkpoint, paired comparisons on the same questions.",
+ "experiment": "gemma4-26b-a4b-openr1-math-sft-20261022",
+ "checkpoints": [
+  {
+   "label": "base-step0",
+   "optimizer_step": 0,
+   "rows_seen": 0,
+   "uri": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0",
+   "load_parameters_path": "gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items",
+   "note": "the exact weights the SFT starts from"
+  },
+  {
+   "label": "sft-update78",
+   "optimizer_step": 78,
+   "trainer_step": 156,
+   "rows_seen": 2496,
+   "grid_arm": "2496",
+   "uri": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/156",
+   "item": "model_params",
+   "load_parameters_path": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/156/model_params"
+  },
+  {
+   "label": "sft-update156",
+   "optimizer_step": 156,
+   "trainer_step": 312,
+   "rows_seen": 4992,
+   "grid_arm": "4992",
+   "uri": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/312",
+   "item": "model_params",
+   "load_parameters_path": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/312/model_params"
+  },
+  {
+   "label": "sft-update312",
+   "optimizer_step": 312,
+   "trainer_step": 624,
+   "rows_seen": 9984,
+   "grid_arm": "9984",
+   "uri": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/624",
+   "item": "model_params",
+   "load_parameters_path": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/624/model_params"
+  },
+  {
+   "label": "sft-update624",
+   "optimizer_step": 624,
+   "trainer_step": 1248,
+   "rows_seen": 19968,
+   "grid_arm": null,
+   "uri": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/1248",
+   "item": "model_params",
+   "load_parameters_path": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/1248/model_params"
+  },
+  {
+   "label": "sft-update1248",
+   "optimizer_step": 1248,
+   "trainer_step": 2496,
+   "rows_seen": 39936,
+   "grid_arm": null,
+   "uri": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/2496",
+   "item": "model_params",
+   "load_parameters_path": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/2496/model_params"
+  },
+  {
+   "label": "sft-update1955",
+   "optimizer_step": 1955,
+   "trainer_step": 3910,
+   "rows_seen": 62560,
+   "grid_arm": null,
+   "uri": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/3910",
+   "item": "model_params",
+   "load_parameters_path": "gs://rebecca_east5/gemma4-openr1-math-sft/gemma4-26b-a4b-openr1-math-sft-r1/checkpoints/3910/model_params"
+  }
+ ],
+ "checkpoint_commit_rule": "a checkpoint is used only after <uri>/_CHECKPOINT_METADATA has a non-null commit_timestamp_nsecs and <uri>/model_params/_METADATA exists",
+ "datasets": {
+  "math500": {
+   "path": "/home/rebecca/openr1-math-sft-20261022/data/eval-sets/math500.jsonl",
+   "sha256": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132",
+   "source": "HuggingFaceH4/MATH-500@6e4ed1a2",
+   "rows": 500,
+   "fields": {
+    "question": "problem",
+    "gold": "answer",
+    "id": "unique_id"
+   },
+   "max_new_tokens": 16384
+  },
+  "aime2024": {
+   "path": "/home/rebecca/openr1-math-sft-20261022/data/eval-sets/aime2024.json",
+   "sha256": "2d1a4ce3e58ac69b69b157a66d2d10c3168d389924dff5b1e3ea8037013aa036",
+   "source": "the PostTraining9.8k eval file",
+   "rows": 30,
+   "fields": {
+    "question": "problem",
+    "gold": "answer"
+   },
+   "max_new_tokens": 16384
+  },
+  "aime2025": {
+   "path": "/home/rebecca/openr1-math-sft-20261022/data/eval-sets/aime2025.parquet",
+   "sha256": "90610649ccd164761d94b9b31b33fecc824be8063aa6e9a9972e10ed04ec0f35",
+   "source": "the PostTraining9.8k eval file",
+   "rows": 30,
+   "fields": {
+    "question": "problem",
+    "gold": "answer"
+   },
+   "max_new_tokens": 16384
+  },
+  "aime2026": {
+   "path": "/home/rebecca/openr1-math-sft-20261022/data/eval-sets/aime2026.parquet",
+   "sha256": "ae72853349a46c5f08666feb42db2d09fb4ac4fd4768c726b29702df21c7768e",
+   "source": "MathArena/aime_2026@d61f4868",
+   "rows": 30,
+   "fields": {
+    "question": "problem",
+    "gold": "answer",
+    "id": "problem_idx"
+   },
+   "max_new_tokens": 16384,
+   "note": "postdates the training data (Feb 2025); problem 1 nevertheless appears verbatim in an OpenR1 aops_forum row (removed from training) and may be in pretraining data: report AIME 2026 with and without problem 1"
+  },
+  "openr1_heldout500": {
+   "path": "/home/rebecca/openr1-math-sft-20261022/data/build-L16384/heldout-openr1-500.jsonl",
+   "sha256": "4c39e816794aa9435c505076704c2971c46dfffcf1337586dba95c3e8d158f31",
+   "rows": 500,
+   "selection": "source-stratified, seeded; removed from training and from the grid pool before ordering",
+   "fields": {
+    "question": "problem",
+    "gold": "answer",
+    "id": "uuid"
+   },
+   "max_new_tokens": 16384,
+   "note": "in-distribution held-out: same sources, decontamination and trace filter as the training data"
+  },
+  "heldout445": {
+   "path": "/home/rebecca/openr1-math-sft-20261022/data/eval-sets/heldout445-validation.parquet",
+   "sha256": "be5dfae05b69d056c857add6fa3a416e15e7bbe90f7a8a15699fb29466d9e8e1",
+   "rows": 445,
+   "fields": {
+    "question": "problem",
+    "gold": "reference_answer",
+    "id": "id"
+   },
+   "max_new_tokens": 16384,
+   "note": "continuity with the PostTraining9.8k eval (its budget there was 8192); decontaminated out of the training data"
+  }
+ },
+ "decontamination": {
+  "rule": "Olmo 3 SFT rule: >= 50% of the eval item's word 8-grams (ignoring those mostly of 1-char tokens) occur in the training problem, or exact normalized match",
+  "removed_by_eval_set": {
+   "heldout445": 113,
+   "math500": 4,
+   "aime2026": 2
+  },
+  "file_sha256": "215b6c40615c0a40100d97e19cd48079c48bb18667334d36336899593a70fb45"
+ },
+ "prompt": {
+  "shots": 0,
+  "system_prompt": null,
+  "user_content": "the question text verbatim (the training user turn)",
+  "template_file": "experiments/gemma4-26b-a4b/openr1-math-sft/worker/chat-template.jinja",
+  "template_sha256": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+  "rendered": "<bos><|turn>user\\n{question}<turn|>\\n<|turn>model\\n",
+  "thinking_mode": "plain-text <think>...</think> as in the training targets; no Gemma native thinking tokens"
+ },
+ "decoding": {
+  "mode": "greedy, one sample per question",
+  "stop_token_ids": [
+   106,
+   1
+  ],
+  "stop_tokens": [
+   "<turn|>",
+   "<eos>"
+  ],
+  "max_new_tokens": 16384,
+  "engine_max_target_length": 17408,
+  "truncation": "an output reaching max_new_tokens without a stop is TRUNCATED: scored, and counted separately"
+ },
+ "scoring": {
+  "primary": {
+   "grader": "Math-Verify 0.9.0 strict (the PostTraining9.8k eval's secondary grader; the training traces were filtered with Math-Verify)",
+   "file": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/mathverify_scoring_worker.py",
+   "sha256": "4ecfefaedcd4cfcda2fe5db8f0db81b2f1bf8454c679ec06fb9f6a8309250c63"
+  },
+  "secondary": {
+   "grader": "AfterPretraining answers.py equivalence (the PostTraining9.8k primary)",
+   "file": "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/answers.py",
+   "sha256": "fe6cb885ce4857bd5c5b91dd404319bba1f33b9c8e7aa585f03143dd39555909"
+  },
+  "aime": "integer exact match of the last \\boxed{} against int(gold)",
+  "heldout445": "answers.py stays primary there, for continuity with the PostTraining9.8k numbers",
+  "scored_text": "the completion after the last </think> if present, otherwise the whole completion"
+ },
+ "comparison": {
+  "primary_test": "paired exact McNemar on MATH-500 and the OpenR1 held-out 500, each checkpoint vs base-step0 and vs the previous learning-curve point; AIME reported as counts (90 questions)",
+  "report": "correct/total, metric, shots (0), budget, truncation and extraction failures, checkpoint identity, links to this manifest, the generations and the W&B run"
+ },
+ "diagnostics": [
+  "truncated",
+  "extraction_failure",
+  "format (<think>, </think>, one \\boxed{} after it)",
+  "length mean/median/p95",
+  "repetition",
+  "language mixing",
+  "stray braces"
+ ],
+ "inspection_before_full_run": "base step 0 and the first SFT checkpoint: first 16 MATH-500 outputs reviewed (prompt, completion slicing, stopping, scoring) before the full set",
+ "evaluator": {
+  "reuse": "the PostTraining9.8k eval runner (branch gemma4-posttraining98k-sft-eval @813c96d: runner.py, protocol.py, score.py, supervisor) on MaxText fork db29bf3a (sft-rl/gemma4-eval), extended to these datasets on its own branch",
+  "pinned_in": "manifest-v2"
+ },
+ "cost": "~1,585 questions x 7 checkpoints + base at up to 16,384 new tokens; v6e-8 fits 4 x 17,408 (measured model 29.7 of 31.2 GB). Generations go to the regional bucket only",
+ "outputs": {
+  "bucket": "gs://rebecca_east5/gemma4-openr1-math-sft/eval/<manifest_sha256[:12]>/<label>/ (create-once, same region)",
+  "wandb": "project gemma4-openr1-math-sft, one run per checkpoint, config.manifest_sha256"
+ },
+ "never": "nothing is published to Hugging Face; no cross-region copies"
+}

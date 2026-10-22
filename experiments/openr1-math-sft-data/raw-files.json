@@ -1,0 +1,62 @@
+{
+ "repo": "open-r1/OpenR1-Math-220k",
+ "config": "default",
+ "revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68",
+ "files": {
+  "README.md": {
+   "bytes": 5131,
+   "sha256": null,
+   "blob_id": "4385da6d9e00a1b9b0633680f85cfdc4a4eae922"
+  },
+  "data/train-00000-of-00010.parquet": {
+   "bytes": 213636225,
+   "sha256": "ccc3a95e4875dc4cff9bec2f0fb1c93e4c9cbb24fb24853fd0b96c416e1a263c",
+   "blob_id": "8b0c1166192fe98bc4ecdbd0b70f1be5dbaf55e7"
+  },
+  "data/train-00001-of-00010.parquet": {
+   "bytes": 214580713,
+   "sha256": "a7d3eb54d97f7e1237a872947f2246de54a104be224646f62f588abdf6c7db60",
+   "blob_id": "889f156c6bd0dbc3f62a047e83c42d1b595e965d"
+  },
+  "data/train-00002-of-00010.parquet": {
+   "bytes": 214585972,
+   "sha256": "a44a2354bfa752541ab768b62edf01f3df4b9b2a7660774ab1eb6e7f19f0a86b",
+   "blob_id": "1eac0b9000554bfb86846cbc248ee517f0c778d8"
+  },
+  "data/train-00003-of-00010.parquet": {
+   "bytes": 216773329,
+   "sha256": "dd7d2f0f04d80b3ae08484b706c4f7fd9dd29eeff4038c36257a307c77b877e9",
+   "blob_id": "3cce392da545f89c4e9a8b483c87b20629b88426"
+  },
+  "data/train-00004-of-00010.parquet": {
+   "bytes": 214835490,
+   "sha256": "e358157990d7744643e25f1e692556ac5fd4a2212c008cf67475b14e040861ea",
+   "blob_id": "e32f83084d0d91341ccc3de48355335d30f419c6"
+  },
+  "data/train-00005-of-00010.parquet": {
+   "bytes": 214488314,
+   "sha256": "30254d14d17b63d1f7963488d53a2d26aa22070f71baa2fe601201b081e38060",
+   "blob_id": "ac83cd3cac8c60a79a066eb05be514496385105c"
+  },
+  "data/train-00006-of-00010.parquet": {
+   "bytes": 215593265,
+   "sha256": "b3bce93c06d4dc22788c04d0a1da5cbadb5b3db31046809c59a4ec26e96ebb52",
+   "blob_id": "c4e7af0d00a092addf8b803dccf034c938d683b2"
+  },
+  "data/train-00007-of-00010.parquet": {
+   "bytes": 216310260,
+   "sha256": "7def8029cf6d40f7493e9aa4be4b49c251ae7e0cb23b0b117c485e09ff5d5021",
+   "blob_id": "061a63a68ff1f678a9a2249a71c0470444dadfad"
+  },
+  "data/train-00008-of-00010.parquet": {
+   "bytes": 213801211,
+   "sha256": "29cf75a663e91039fc92bffd86a9ad845f992302da52d1fb1563b6c41ae777ed",
+   "blob_id": "043f7c2db5c577d2692995d2693a1f5aa5e6f515"
+  },
+  "data/train-00009-of-00010.parquet": {
+   "bytes": 215293135,
+   "sha256": "14df2775196a701b97a71cf0285fa75d97980fbda4db9ec9af9c2a07658ca256",
+   "blob_id": "d5bbf75dad58d3be8ae1c3c551f0e4841cd7df63"
+  }
+ }
+}

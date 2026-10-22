@@ -1,0 +1,717 @@
+{
+ "dataset": "open-r1/OpenR1-Math-220k",
+ "config": "default",
+ "revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68",
+ "raw_files": {
+  "README.md": {
+   "bytes": 5131,
+   "sha256": null,
+   "blob_id": "4385da6d9e00a1b9b0633680f85cfdc4a4eae922"
+  },
+  "data/train-00000-of-00010.parquet": {
+   "bytes": 213636225,
+   "sha256": "ccc3a95e4875dc4cff9bec2f0fb1c93e4c9cbb24fb24853fd0b96c416e1a263c",
+   "blob_id": "8b0c1166192fe98bc4ecdbd0b70f1be5dbaf55e7"
+  },
+  "data/train-00001-of-00010.parquet": {
+   "bytes": 214580713,
+   "sha256": "a7d3eb54d97f7e1237a872947f2246de54a104be224646f62f588abdf6c7db60",
+   "blob_id": "889f156c6bd0dbc3f62a047e83c42d1b595e965d"
+  },
+  "data/train-00002-of-00010.parquet": {
+   "bytes": 214585972,
+   "sha256": "a44a2354bfa752541ab768b62edf01f3df4b9b2a7660774ab1eb6e7f19f0a86b",
+   "blob_id": "1eac0b9000554bfb86846cbc248ee517f0c778d8"
+  },
+  "data/train-00003-of-00010.parquet": {
+   "bytes": 216773329,
+   "sha256": "dd7d2f0f04d80b3ae08484b706c4f7fd9dd29eeff4038c36257a307c77b877e9",
+   "blob_id": "3cce392da545f89c4e9a8b483c87b20629b88426"
+  },
+  "data/train-00004-of-00010.parquet": {
+   "bytes": 214835490,
+   "sha256": "e358157990d7744643e25f1e692556ac5fd4a2212c008cf67475b14e040861ea",
+   "blob_id": "e32f83084d0d91341ccc3de48355335d30f419c6"
+  },
+  "data/train-00005-of-00010.parquet": {
+   "bytes": 214488314,
+   "sha256": "30254d14d17b63d1f7963488d53a2d26aa22070f71baa2fe601201b081e38060",
+   "blob_id": "ac83cd3cac8c60a79a066eb05be514496385105c"
+  },
+  "data/train-00006-of-00010.parquet": {
+   "bytes": 215593265,
+   "sha256": "b3bce93c06d4dc22788c04d0a1da5cbadb5b3db31046809c59a4ec26e96ebb52",
+   "blob_id": "c4e7af0d00a092addf8b803dccf034c938d683b2"
+  },
+  "data/train-00007-of-00010.parquet": {
+   "bytes": 216310260,
+   "sha256": "7def8029cf6d40f7493e9aa4be4b49c251ae7e0cb23b0b117c485e09ff5d5021",
+   "blob_id": "061a63a68ff1f678a9a2249a71c0470444dadfad"
+  },
+  "data/train-00008-of-00010.parquet": {
+   "bytes": 213801211,
+   "sha256": "29cf75a663e91039fc92bffd86a9ad845f992302da52d1fb1563b6c41ae777ed",
+   "blob_id": "043f7c2db5c577d2692995d2693a1f5aa5e6f515"
+  },
+  "data/train-00009-of-00010.parquet": {
+   "bytes": 215293135,
+   "sha256": "14df2775196a701b97a71cf0285fa75d97980fbda4db9ec9af9c2a07658ca256",
+   "blob_id": "d5bbf75dad58d3be8ae1c3c551f0e4841cd7df63"
+  }
+ },
+ "max_length": 16384,
+ "seed": 42,
+ "ngram": 8,
+ "overlap_threshold": 0.5,
+ "audit_threshold": 0.2,
+ "pool": 10000,
+ "grid_sft": [
+  2496,
+  4992,
+  9984
+ ],
+ "checkpoint_rows": [
+  2496,
+  4992,
+  9984,
+  19968,
+  39936
+ ],
+ "heldout_rows": 500,
+ "batch": 32,
+ "tokenizers": {
+  "qwen3.5-4b-base-1001bb4d": {
+   "tokenizer_json_sha256": "fe000e3ed39ed12b8d2481d527d44f93c65d37e87645d2dcc80d1bf9d50d2927"
+  },
+  "gemma4-26b-a4b-24548b62": {
+   "tokenizer_json_sha256": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6"
+  }
+ },
+ "templates": {
+  "qwen3.5-4b-base-1001bb4d": {
+   "prompt": "<|im_start|>user\n{q}<|im_end|>\n<|im_start|>assistant\n",
+   "end": "<|im_end|>\n"
+  },
+  "gemma4-26b-a4b-24548b62": {
+   "prompt": "<bos><|turn>user\n{q}<turn|>\n<|turn>model\n",
+   "end": "<turn|>\n"
+  }
+ },
+ "eval_sets": {
+  "files": {
+   "aime2024-h4.parquet": "26139847601a5037c237d5928b195e7260ca8074cf4f264b794af42847f79ccf",
+   "aime2024.json": "2d1a4ce3e58ac69b69b157a66d2d10c3168d389924dff5b1e3ea8037013aa036",
+   "aime2025-matharena.parquet": "9f9066ff48ad2e31f9bf1b1ac6d5e80693195f987985f2859f89dd25ffa51c2d",
+   "aime2025.parquet": "90610649ccd164761d94b9b31b33fecc824be8063aa6e9a9972e10ed04ec0f35",
+   "aime2026.parquet": "ae72853349a46c5f08666feb42db2d09fb4ac4fd4768c726b29702df21c7768e",
+   "gsm8k-test.parquet": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+   "heldout445-validation.parquet": "be5dfae05b69d056c857add6fa3a416e15e7bbe90f7a8a15699fb29466d9e8e1",
+   "math500.jsonl": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132"
+  },
+  "rows": {
+   "math500": 500,
+   "aime2024": 30,
+   "aime2024_h4": 30,
+   "aime2025": 30,
+   "aime2025_matharena": 30,
+   "aime2026": 30,
+   "heldout445": 445,
+   "gsm8k_test": 1319
+  }
+ },
+ "stats": {
+  "problems": 93733,
+  "rows_without_usable_uuid": 724,
+  "generations": 193767,
+  "generations_math_verify_true": 124445,
+  "generations_reasoning_complete": 124170,
+  "generations_format_ok": 123306,
+  "problems_with_verified_trace": 65106,
+  "problems_llama_only_correct": 28627,
+  "problems_with_format_ok_trace": 64650,
+  "problems_with_trace_within_max_length": 63912,
+  "duplicates_removed": 767,
+  "decontamination_removed": 84,
+  "decontamination_removed_by_eval_set": {
+   "heldout445": 113,
+   "math500": 4,
+   "aime2026": 2
+  },
+  "decontamination_audit_kept": 150,
+  "clean_problems": 63061,
+  "grid_max_source_deviation_rows": 1.014,
+  "heldout": 500,
+  "trainable": 62561,
+  "training_rows": 62560,
+  "tail_dropped_for_whole_batches": 1,
+  "optimizer_updates": 1955
+ },
+ "training_rows": 62560,
+ "train_jsonl_sha256": "54ee5588f57f9070ba0328575a53687f97ff1e5cabf746edb9b3b865d37681d4",
+ "train_jsonl_bytes": 1058483064,
+ "order_jsonl_sha256": "07b3f5e8830bf196528ac2dfab8105ce775f711590e27d9e344bd0d934877ce5",
+ "grid_pool_sha256": "0a0593fba9a6e3421b06377e9984027fd3e1d2f9014ea1507850911248f6dccb",
+ "heldout_sha256": "4c39e816794aa9435c505076704c2971c46dfffcf1337586dba95c3e8d158f31",
+ "heldout_uuid_set_sha256": "edc3334fef31c38cadd64ca177de077c2716bda8754a4042acdc06c127ddd5b9",
+ "grid_pool_uuid_set_sha256": "4fa2fa4f626d3ba644851f6d0c489185c08c2cfa8acfbf0f305f1784880663a8",
+ "tail_dropped": [
+  "34253d86-5afc-5c9a-8768-7dbf5945c23a"
+ ],
+ "decontamination_sha256": "215b6c40615c0a40100d97e19cd48079c48bb18667334d36336899593a70fb45",
+ "prefixes": {
+  "2496": {
+   "rows": 2496,
+   "optimizer_updates": 78.0,
+   "jsonl_bytes": 40929608,
+   "jsonl_prefix_sha256": "bc767c4d61ffb5a75633361c03e17644491f4baaa2cbbdb0141d8f87ed9c7d77",
+   "uuid_set_sha256": "26a6f7f9aa310d286f26c3677d132bd4a0ba8a4a4975645f6e4b6b02a4a57c27",
+   "sources": {
+    "olympiads": 1743,
+    "cn_contest": 415,
+    "aops_forum": 250,
+    "amc_aime": 40,
+    "inequalities": 25,
+    "olympiads_ref": 15,
+    "number_theory": 8
+   }
+  },
+  "4992": {
+   "rows": 4992,
+   "optimizer_updates": 156.0,
+   "jsonl_bytes": 84124222,
+   "jsonl_prefix_sha256": "b40b563639a0d719908282e09e156fc8a9acacc50b0c0792ae382c42cb7ad4c8",
+   "uuid_set_sha256": "7fd38b3f65f67cdc4693fb826a946191c434cd05ea90ddfb2f94d96ba4ede8d0",
+   "sources": {
+    "olympiads": 3486,
+    "cn_contest": 830,
+    "aops_forum": 501,
+    "amc_aime": 79,
+    "inequalities": 49,
+    "olympiads_ref": 30,
+    "number_theory": 17
+   }
+  },
+  "9984": {
+   "rows": 9984,
+   "optimizer_updates": 312.0,
+   "jsonl_bytes": 168921064,
+   "jsonl_prefix_sha256": "590f7c4bff7d340bf6620ace056c498b9ff40c8110cff11bd294b6589e2c9b56",
+   "uuid_set_sha256": "0be6725bd3b0668168cac735bf437d4626561ed0e98833a3b9724f23fdf7e5a9",
+   "sources": {
+    "olympiads": 6973,
+    "cn_contest": 1660,
+    "aops_forum": 1001,
+    "amc_aime": 158,
+    "inequalities": 98,
+    "olympiads_ref": 61,
+    "number_theory": 33
+   }
+  },
+  "10000": {
+   "rows": 10000,
+   "optimizer_updates": 312.5,
+   "jsonl_bytes": 169180456,
+   "jsonl_prefix_sha256": "a048b1b6cfaae745a0680d18c12d93e424c85344c567d6d8387bff72dc252a95",
+   "uuid_set_sha256": "4fa2fa4f626d3ba644851f6d0c489185c08c2cfa8acfbf0f305f1784880663a8",
+   "sources": {
+    "olympiads": 6984,
+    "cn_contest": 1663,
+    "aops_forum": 1002,
+    "amc_aime": 158,
+    "inequalities": 99,
+    "olympiads_ref": 61,
+    "number_theory": 33
+   }
+  },
+  "19968": {
+   "rows": 19968,
+   "optimizer_updates": 624.0,
+   "jsonl_bytes": 336835459,
+   "jsonl_prefix_sha256": "14dfb7e7071847d60b7eea1bbf366cbd51473c20fc1b6df8f4c79e2e5bd20394",
+   "uuid_set_sha256": "97ca5335ae3a905882ec5bbed160f18ea3d5a547cfefd2c87956a2d332778c47",
+   "sources": {
+    "olympiads": 13928,
+    "cn_contest": 3295,
+    "aops_forum": 2029,
+    "amc_aime": 325,
+    "inequalities": 206,
+    "olympiads_ref": 122,
+    "number_theory": 63
+   }
+  },
+  "39936": {
+   "rows": 39936,
+   "optimizer_updates": 1248.0,
+   "jsonl_bytes": 675122000,
+   "jsonl_prefix_sha256": "cb0230388dea377c8d6b7a893df796cb49465480090a4c22093d9065b0f8cf43",
+   "uuid_set_sha256": "9f3844bda62d31b4179be5ad5d8ccf83dc54dc178f519bda6de6664b672d20ad",
+   "sources": {
+    "olympiads": 27874,
+    "cn_contest": 6621,
+    "aops_forum": 4025,
+    "amc_aime": 621,
+    "inequalities": 413,
+    "olympiads_ref": 248,
+    "number_theory": 134
+   }
+  },
+  "62560": {
+   "rows": 62560,
+   "optimizer_updates": 1955.0,
+   "jsonl_bytes": 1058483064,
+   "jsonl_prefix_sha256": "54ee5588f57f9070ba0328575a53687f97ff1e5cabf746edb9b3b865d37681d4",
+   "uuid_set_sha256": "427788990b5b0fcc093dd1b9322e29f74315e97b8d40ace1e40995cfde5ff8ba",
+   "sources": {
+    "olympiads": 43691,
+    "cn_contest": 10404,
+    "aops_forum": 6272,
+    "amc_aime": 990,
+    "inequalities": 616,
+    "olympiads_ref": 381,
+    "number_theory": 206
+   }
+  }
+ },
+ "sources": {
+  "olympiads": 43691,
+  "cn_contest": 10404,
+  "aops_forum": 6272,
+  "amc_aime": 990,
+  "inequalities": 616,
+  "olympiads_ref": 381,
+  "number_theory": 206
+ },
+ "heldout_sources": {
+  "olympiads": 349,
+  "cn_contest": 83,
+  "aops_forum": 50,
+  "amc_aime": 8,
+  "inequalities": 5,
+  "olympiads_ref": 3,
+  "number_theory": 2
+ },
+ "grid_sources": {
+  "olympiads": 6984,
+  "cn_contest": 1663,
+  "aops_forum": 1002,
+  "amc_aime": 158,
+  "inequalities": 99,
+  "olympiads_ref": 61,
+  "number_theory": 33
+ },
+ "question_types": {
+  "math-word-problem": 56968,
+  "MCQ": 5466,
+  "other": 126
+ },
+ "grid_question_types": {
+  "math-word-problem": 9093,
+  "MCQ": 887,
+  "other": 20
+ },
+ "token_lengths": {
+  "qwen3.5-4b-base-1001bb4d": {
+   "all_format_ok_traces": {
+    "n": 123306,
+    "mean": 5761.6,
+    "p50": 4790,
+    "p90": 11160,
+    "p99": 16642,
+    "max": 22647,
+    "sum": 710444008,
+    "over": {
+     "4096": 72369,
+     "8192": 26541,
+     "12288": 8980,
+     "16384": 1522,
+     "32768": 0
+    }
+   },
+   "selected_all": {
+    "n": 62560,
+    "mean": 5893.6,
+    "p50": 4947,
+    "p90": 11483,
+    "p99": 15619,
+    "max": 16383,
+    "sum": 368706652,
+    "over": {
+     "4096": 37666,
+     "8192": 14815,
+     "12288": 4830,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "selected_grid_10k": {
+    "n": 10000,
+    "mean": 5873.0,
+    "p50": 4910,
+    "p90": 11548,
+    "p99": 15679,
+    "max": 16373,
+    "sum": 58730275,
+    "over": {
+     "4096": 5984,
+     "8192": 2328,
+     "12288": 793,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "heldout_reference": {
+    "n": 500,
+    "mean": 6065.4,
+    "p50": 5216,
+    "p90": 11549,
+    "p99": 15526,
+    "max": 15979,
+    "sum": 3032719,
+    "over": {
+     "4096": 305,
+     "8192": 134,
+     "12288": 37,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "selected_completion": {
+    "n": 62560,
+    "mean": 5795.2,
+    "p50": 4844,
+    "p90": 11373,
+    "p99": 15500,
+    "max": 16326,
+    "sum": 362549536,
+    "over": {
+     "4096": 36906,
+     "8192": 14387,
+     "12288": 4653,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "problems_without_format_ok_trace_within": {
+    "8192": 12590,
+    "12288": 4152,
+    "16384": 676
+   },
+   "selected_by_source": {
+    "amc_aime": {
+     "n": 990,
+     "mean": 5728.3,
+     "p50": 4746,
+     "p90": 10882,
+     "p99": 15285,
+     "max": 16321,
+     "sum": 5671046,
+     "over": {
+      "4096": 577,
+      "8192": 219,
+      "12288": 68,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "aops_forum": {
+     "n": 6272,
+     "mean": 7205.1,
+     "p50": 6626,
+     "p90": 13014,
+     "p99": 15878,
+     "max": 16375,
+     "sum": 45190226,
+     "over": {
+      "4096": 4710,
+      "8192": 2240,
+      "12288": 815,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "cn_contest": {
+     "n": 10404,
+     "mean": 6011.3,
+     "p50": 5204,
+     "p90": 11114,
+     "p99": 15513,
+     "max": 16383,
+     "sum": 62541695,
+     "over": {
+      "4096": 6748,
+      "8192": 2317,
+      "12288": 738,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "inequalities": {
+     "n": 616,
+     "mean": 7328.6,
+     "p50": 7087,
+     "p90": 12591,
+     "p99": 15734,
+     "max": 16257,
+     "sum": 4514443,
+     "over": {
+      "4096": 476,
+      "8192": 224,
+      "12288": 64,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "number_theory": {
+     "n": 206,
+     "mean": 5978.1,
+     "p50": 5177,
+     "p90": 10865,
+     "p99": 15345,
+     "max": 15983,
+     "sum": 1231497,
+     "over": {
+      "4096": 128,
+      "8192": 47,
+      "12288": 13,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "olympiads": {
+     "n": 43691,
+     "mean": 5632.1,
+     "p50": 4620,
+     "p90": 11187,
+     "p99": 15558,
+     "max": 16378,
+     "sum": 246073137,
+     "over": {
+      "4096": 24664,
+      "8192": 9555,
+      "12288": 3054,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "olympiads_ref": {
+     "n": 381,
+     "mean": 9146.0,
+     "p50": 8836,
+     "p90": 14225,
+     "p99": 16129,
+     "max": 16259,
+     "sum": 3484608,
+     "over": {
+      "4096": 363,
+      "8192": 213,
+      "12288": 78,
+      "16384": 0,
+      "32768": 0
+     }
+    }
+   }
+  },
+  "gemma4-26b-a4b-24548b62": {
+   "all_format_ok_traces": {
+    "n": 123306,
+    "mean": 5771.1,
+    "p50": 4789,
+    "p90": 11192,
+    "p99": 16711,
+    "max": 22676,
+    "sum": 711614768,
+    "over": {
+     "4096": 72351,
+     "8192": 26764,
+     "12288": 9123,
+     "16384": 1594,
+     "32768": 0
+    }
+   },
+   "selected_all": {
+    "n": 62560,
+    "mean": 5903.5,
+    "p50": 4946,
+    "p90": 11513,
+    "p99": 15668,
+    "max": 16384,
+    "sum": 369322468,
+    "over": {
+     "4096": 37652,
+     "8192": 14941,
+     "12288": 4923,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "selected_grid_10k": {
+    "n": 10000,
+    "mean": 5881.4,
+    "p50": 4907,
+    "p90": 11579,
+    "p99": 15685,
+    "max": 16354,
+    "sum": 58814035,
+    "over": {
+     "4096": 5967,
+     "8192": 2354,
+     "12288": 797,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "heldout_reference": {
+    "n": 500,
+    "mean": 6081.2,
+    "p50": 5209,
+    "p90": 11632,
+    "p99": 15600,
+    "max": 16055,
+    "sum": 3040623,
+    "over": {
+     "4096": 305,
+     "8192": 135,
+     "12288": 41,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "selected_completion": {
+    "n": 62560,
+    "mean": 5806.4,
+    "p50": 4849,
+    "p90": 11411,
+    "p99": 15549,
+    "max": 16334,
+    "sum": 363246977,
+    "over": {
+     "4096": 36917,
+     "8192": 14501,
+     "12288": 4744,
+     "16384": 0,
+     "32768": 0
+    }
+   },
+   "problems_without_format_ok_trace_within": {
+    "8192": 12698,
+    "12288": 4230,
+    "16384": 713
+   },
+   "selected_by_source": {
+    "amc_aime": {
+     "n": 990,
+     "mean": 5741.6,
+     "p50": 4736,
+     "p90": 10941,
+     "p99": 15488,
+     "max": 16340,
+     "sum": 5684211,
+     "over": {
+      "4096": 580,
+      "8192": 221,
+      "12288": 69,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "aops_forum": {
+     "n": 6272,
+     "mean": 7233.9,
+     "p50": 6675,
+     "p90": 13088,
+     "p99": 15971,
+     "max": 16369,
+     "sum": 45371036,
+     "over": {
+      "4096": 4717,
+      "8192": 2274,
+      "12288": 840,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "cn_contest": {
+     "n": 10404,
+     "mean": 6012.5,
+     "p50": 5207,
+     "p90": 11120,
+     "p99": 15480,
+     "max": 16378,
+     "sum": 62554323,
+     "over": {
+      "4096": 6738,
+      "8192": 2328,
+      "12288": 745,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "inequalities": {
+     "n": 616,
+     "mean": 7336.9,
+     "p50": 7042,
+     "p90": 12505,
+     "p99": 15780,
+     "max": 16257,
+     "sum": 4519527,
+     "over": {
+      "4096": 475,
+      "8192": 227,
+      "12288": 65,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "number_theory": {
+     "n": 206,
+     "mean": 5985.5,
+     "p50": 5181,
+     "p90": 10936,
+     "p99": 15418,
+     "max": 16004,
+     "sum": 1233006,
+     "over": {
+      "4096": 128,
+      "8192": 47,
+      "12288": 13,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "olympiads": {
+     "n": 43691,
+     "mean": 5640.7,
+     "p50": 4626,
+     "p90": 11223,
+     "p99": 15606,
+     "max": 16384,
+     "sum": 246448397,
+     "over": {
+      "4096": 24651,
+      "8192": 9626,
+      "12288": 3109,
+      "16384": 0,
+      "32768": 0
+     }
+    },
+    "olympiads_ref": {
+     "n": 381,
+     "mean": 9217.8,
+     "p50": 8965,
+     "p90": 14270,
+     "p99": 16057,
+     "max": 16342,
+     "sum": 3511968,
+     "over": {
+      "4096": 363,
+      "8192": 218,
+      "12288": 82,
+      "16384": 0,
+      "32768": 0
+     }
+    }
+   }
+  }
+ },
+ "code_sha256": "d159fc82edd51f4838192d954acf32a45badfbd2f82ec25070ffe520eecd593c"
+}
