@@ -788,8 +788,8 @@ class Supervisor:
         slices.setdefault(x['slice'], []).append(x)
     for sid, parts in slices.items():
       acc = parts[0]['accelerator']
-      if not self.per_host_validated(acc):
-        continue
+      if not self.per_host_validated(acc) or sid in self.state.setdefault('dead_slices', {}):
+        continue  # never add parts to a slice that went away (its remaining parts close, the last one releases the claim)
       have = {x['part'] for x in parts}
       for k in range(PER_HOST[acc]['parts']):
         if k in have:
@@ -952,6 +952,8 @@ class Supervisor:
     if not sibling_failed:  # one count per slice event, not per part (AGENTS.md counts per TPU instance)
       f['count'] += 1
     f['history'] = (f['history'] + [dict(at=time.time(), session=p['session'], reason=reason[:500], logs=str(dest))])[-30:]
+    if p.get('slice') and reason.startswith('slice gone'):
+      self.state.setdefault('dead_slices', {})[p['slice']] = time.time()
     p.update(failure=dict(at=time.time(), reason=reason, logs=str(dest)), job=None)
     self.close(p, 'FAILED: ' + reason[:300])
     log(f'placement {p["session"]} failed on {p["tpu_name"]} (node {p["node_id"]}, {f["count"]} without progress): {reason[:300]}')
