@@ -1,0 +1,13 @@
+[Unit]
+Description=Gemma 4 26B-A4B KL-off RL-Zero r1 step-233 GSM8K held-out eval supervisor (gemma4-rlzero-beta0-gsm8k-eval-20261023; manifest v1; us-east5, top of the shared pool)
+
+[Service]
+WorkingDirectory=/home/rebecca/gemma4-rlzero-beta0-gsm8k-eval-20261023
+ExecStart=/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/venv/bin/python -u /home/rebecca/repo/sft-rl-code-rlzero-beta0-gsm8k-eval/experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/supervisor.py
+Restart=always
+RestartSec=30
+StandardOutput=append:/home/rebecca/gemma4-rlzero-beta0-gsm8k-eval-20261023/supervisor.log
+StandardError=append:/home/rebecca/gemma4-rlzero-beta0-gsm8k-eval-20261023/supervisor.log
+
+[Install]
+WantedBy=default.target
