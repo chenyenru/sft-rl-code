@@ -1,0 +1,378 @@
+{
+  "manifest": "gemma4-26b-a4b-rlzero-beta0-gsm8k-eval",
+  "version": 2,
+  "written_at": "2026-10-23",
+  "status": "PINNED: protocol, scoring, checkpoint, layouts and evaluator files. v2 = v1 + MATH-500 under the RL prompt (user 2026-10-23: \"RL prompt only\"); no v1 row was produced",
+  "supersedes": {
+    "path": "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/manifest-v1.json",
+    "sha256": "ef7c38c665802c1c2347621e321fe67aa21044203ed0b6da5db84a389f9cb0d8"
+  },
+  "manifest_sha256": "sha256 of this file's bytes; recorded in manifest-v1.sha256, every result row and summary, the bucket prefix and the W&B run config",
+  "purpose": "GSM8K held-out (test) accuracy of the KL-off (beta=0) RL-Zero GRPO run r1 at its final step 233, under the protocol of the KL-on RL-Zero step-233 GSM8K evals, so the two are comparable (user 2026-10-23: \"do we have gsm8k held out results of rl-zero (KL penalty off) run\" -> \"yes. i want you to put that evaluation finishing as the top priotity\").",
+  "experiment": "gemma4-26b-a4b-gsm8k-grpo-rlzero-beta0-fp32-20261016",
+  "jobman_experiment": "gemma4-rlzero-beta0-gsm8k-eval-20261023",
+  "checkpoints": [
+    {
+      "label": "rlzero-beta0-r1-step233",
+      "optimizer_step": 233,
+      "uri": "gs://rebecca_east5/afterpretraining/grpo-gsm8k/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/checkpoints/actor/233",
+      "item": "model_params",
+      "load_parameters_path": "gs://rebecca_east5/afterpretraining/grpo-gsm8k/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/checkpoints/actor/233/model_params",
+      "checkpoint_metadata": "gs://rebecca_east5/afterpretraining/grpo-gsm8k/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/checkpoints/actor/233/_CHECKPOINT_METADATA",
+      "expected_metadata_sha256": "84e2b13fabc4261a7fc770b0e31fe8c6fb9daea3c60698827570520255fb2e87",
+      "restore_overrides": [
+        "load_parameters_subtree=base"
+      ],
+      "training_job": "gemma4-grpo-rlzero-beta0-fp32-20261016-r1",
+      "note": "final checkpoint of r1 (233/233, completion.json of grpo-gsm8k-20260912/rlzero-beta0-fp32-20261016); fp32 master weights, evaluated in bf16 as every earlier GRPO eval; the tunix GRPO actor nests the model under the key base (model_params/_METADATA keys start with base), restored with the fork option load_parameters_subtree=base"
+    }
+  ],
+  "checkpoint_commit_rule": "_CHECKPOINT_METADATA has a non-null commit_timestamp_nsecs, its sha256 equals expected_metadata_sha256, and <uri>/model_params/_METADATA exists",
+  "datasets": {
+    "gsm8k-rlprompt": {
+      "rows": 1319,
+      "source": "openai/gsm8k@740312add88f781978c0658806c59bc2815b9866 main/test (source order, all rows)",
+      "prompt_variant": "rl_training_system_prompt",
+      "user_content": "RL_SYSTEM + \"\\n\\n\" + question",
+      "rl_system_prompt": "You are given a math problem. Solve it carefully. Put your reasoning between <reasoning> and </reasoning>. Then put only the final numerical answer between <answer> and </answer>.",
+      "note": "the KL-on eval's labeled RL-prompt variant (gemma4-grpo-stopturn4096-fp32-eval-rlprompt-20261003); the prompt this checkpoint was trained with"
+    },
+    "math500-rlprompt": {
+      "rows": 500,
+      "source": "HuggingFaceH4/MATH-500@6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be test.jsonl (source sha 35dc4108), normalized file sha 98804825 (source order, all rows)",
+      "prompt_variant": "rl_training_system_prompt",
+      "user_content": "RL_SYSTEM + \"\\n\\n\" + problem (no boxed suffix)",
+      "rl_system_prompt": "You are given a math problem. Solve it carefully. Put your reasoning between <reasoning> and </reasoning>. Then put only the final numerical answer between <answer> and </answer>.",
+      "note": "as gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004 (KL-on s233) and the math500_rl key of gemma4-sft80-rlvr-step153-eval-20261004"
+    },
+    "gsm8k-standard": {
+      "rows": 1319,
+      "source": "openai/gsm8k@740312add88f781978c0658806c59bc2815b9866 main/test (source order, all rows)",
+      "prompt_variant": "standard",
+      "user_content": "question verbatim",
+      "note": "the standard protocol (gemma4-grpo-stopturn4096-fp32-eval-20261003)"
+    }
+  },
+  "queue_order": [
+    [
+      "rlzero-beta0-r1-step233",
+      "rlprompt"
+    ],
+    [
+      "rlzero-beta0-r1-step233",
+      "standard"
+    ],
+    [
+      "rlzero-beta0-r1-step233",
+      "math500rl"
+    ]
+  ],
+  "queue_note": "rlprompt first: its KL-on counterpart is the complete result (1160/1319); standard second (its KL-on counterpart was paused at 209/1319)",
+  "prompt": {
+    "shots": 0,
+    "system_prompt": null,
+    "template_file": "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/worker/chat-template.jinja",
+    "template_sha256": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+    "rendered": "<bos><|turn>user\\n{content}<turn|>\\n<|turn>model\\n",
+    "thinking_mode": "native SFT chat template; no extra thinking prefix (as the KL-on eval)",
+    "tokenizer_json_sha256": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+    "max_prompt_tokens": {
+      "gsm8k-rlprompt": 238,
+      "gsm8k-standard": 198,
+      "math500-rlprompt": 898
+    }
+  },
+  "prompts": {
+    "sha256": "33e58e8a00e9d2022765758cc9db380aa17236ffe286bf75092e1dfd16d1f636",
+    "bytes": 2958362,
+    "rows": {
+      "gsm8k-rlprompt": 1319,
+      "gsm8k-standard": 1319,
+      "math500-rlprompt": 500
+    },
+    "builder": "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/protocol.py build_prompts(); the TPU runner re-tokenizes with the runtime transformers tokenizer and refuses any difference"
+  },
+  "decoding": {
+    "mode": "greedy (argmax), one sample per question",
+    "seeds": "none (deterministic up to TPU numerics)",
+    "stop_token_ids": [
+      106,
+      1
+    ],
+    "stop_tokens": [
+      "<turn|>",
+      "<eos>"
+    ],
+    "max_new_tokens": {
+      "gsm8k-rlprompt": 6144,
+      "gsm8k-standard": 6144,
+      "math500-rlprompt": 6144
+    },
+    "completion_slicing": "generated tokens after the prompt, cut at the first stop token, decoded with special tokens skipped",
+    "truncation": "an output that reaches 6,144 tokens without a stop token is TRUNCATED; it is still scored and counted separately"
+  },
+  "scoring": {
+    "metric": "GSM8K: numeric exact match; MATH-500: strict Math-Verify 0.9.0 on the last <answer> block as boxed",
+    "math500": "score.math_scored_text + the pinned mathverify_scoring_worker.py (sha 4ecfefae; math-verify 0.9.0, latex2sympy2-extended 1.11.0, antlr4 4.13.2, sympy 1.14.0, mpmath 1.3.0): parse(scored) and verify($\\boxed{gold}$, scored), as the KL-on/step-153 math500_rl evals; a worker error is recorded and scored wrong",
+    "extraction": "#### then numeric boxed answer then last number (score.numeric, verbatim from the KL-on eval worker)",
+    "gold": "last #### number of the reference solution, commas removed, as Decimal",
+    "comparison": "Decimal(pred) == Decimal(gold); no parse = extraction failure (wrong)",
+    "diagnostics": "truncated, extraction_failure, format_ok (<reasoning>..</reasoning><answer>..</answer>), answer_tag_correct, repetition, length: disclosed, never the metric"
+  },
+  "engine": {
+    "kind": "MaxText OfflineEngine (this repo's fork), checkpoint loaded directly with load_parameters_path",
+    "precision": "bfloat16 weights, activations and KV cache",
+    "max_prefill_predict_length": 2048,
+    "max_target_length": 8192,
+    "maxtext_overrides": [
+      "model_name=gemma4-26b",
+      "use_multimodal=false",
+      "scan_layers=false",
+      "tokenizer_path={tokenizer_dir}",
+      "load_parameters_path={load_parameters_path}",
+      "attention=dot_product",
+      "sparse_matmul=true",
+      "megablox=true",
+      "dtype=bfloat16",
+      "weight_dtype=bfloat16",
+      "ici_fsdp_parallelism={fsdp}",
+      "ici_expert_parallelism={ep}",
+      "ici_tensor_parallelism={tp}",
+      "allow_split_physical_axes=true",
+      "num_vocab_tiling=16",
+      "per_device_batch_size={pdbs}",
+      "skip_jax_distributed_system=true",
+      "max_prefill_predict_length={prefill}",
+      "max_target_length={target}",
+      "decode_sampling_strategy=greedy",
+      "return_log_prob=true",
+      "async_checkpointing=false",
+      "quantize_kvcache=false"
+    ],
+    "synchronous_detokenization": true,
+    "layouts": {
+      "v5p-64": {
+        "hosts": 8,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 4,
+        "pdbs": {
+          "rlprompt": [
+            1,
+            0.5
+          ],
+          "standard": [
+            1,
+            0.5
+          ]
+        }
+      },
+      "v6e-32": {
+        "hosts": 8,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 4,
+        "pdbs": {
+          "rlprompt": [
+            2,
+            1
+          ],
+          "standard": [
+            2,
+            1
+          ]
+        },
+        "cache_batch_shards": 16,
+        "extra_overrides": [
+          "inference_kv_cache_batch_axes=[data,fsdp,fsdp_transpose,expert]"
+        ]
+      },
+      "v5p-32": {
+        "hosts": 4,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 2,
+        "pdbs": {
+          "rlprompt": [
+            1,
+            0.5
+          ],
+          "standard": [
+            1,
+            0.5
+          ]
+        }
+      },
+      "v5p-16": {
+        "hosts": 2,
+        "local_devices": 4,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 1,
+        "pdbs": {
+          "rlprompt": [
+            1,
+            0.5
+          ],
+          "standard": [
+            1,
+            0.5
+          ]
+        }
+      },
+      "v6e-8": {
+        "hosts": 1,
+        "local_devices": 8,
+        "ep": 4,
+        "tp": 2,
+        "fsdp": 1,
+        "pdbs": {
+          "rlprompt": [
+            2,
+            1
+          ],
+          "standard": [
+            2,
+            1
+          ]
+        }
+      }
+    },
+    "accelerator_preference": [
+      "v5p-64",
+      "v6e-32",
+      "v5p-32",
+      "v5p-16",
+      "v6e-8"
+    ],
+    "layouts_note": "Meshes are the PostTraining9.8k eval layouts (manifest v8 8fcdaccd, fork db29bf3a), all validated there: v5p-16/32/64 and v6e-8 unguarded, v6e-32 (KV cache sharded on batch) validated by its same-hardware control on 2026-10-21. The fork commit added here (ed523ada) changes only checkpoint loading. Validated KV loads per chip (batch x 8,192 / cache shards): v6e-8 8 x 8,192; v5p-16 8; v5p-32 16; v5p-64 32; v6e-32 at 65,536 positions per chip. Here: v5p pdbs 1 = the validated loads; v6e-32 pdbs 2 = 64 x 8,192 / 16 = 32,768 per chip (half the validated); v6e-8 pdbs 2 = 16 x 8,192 = 2x its validated load, inside the corrected per-chip memory model (params ~6.5 GB + ~105 KB/position -> ~20 GB of 31.25 GB). Each layout lists a fallback batch: a RESOURCE_EXHAUSTED failure disables that accelerator/variant at that batch and the next listed batch is used. Decode batch is recorded with every job; greedy outputs do not depend on batch composition up to TPU numerics. Per-question outputs can differ across hardware generations (PostTraining9.8k eval: v6e-32 vs v5p-64 12/16 32-token prefix matches); every job records its accelerator."
+  },
+  "capacity": {
+    "pool_file": "/home/rebecca/grpo-gsm8k-20260912/pt98k-rlvr-20261020/pool.json",
+    "pool_run": "EVAL",
+    "pool_accelerators": [
+      "v5p-64",
+      "v6e-32",
+      "v5p-32"
+    ],
+    "pool_min_remaining_questions": 200,
+    "zones": [
+      "us-east5-a",
+      "us-east5-b",
+      "us-east5-c"
+    ],
+    "rule": "top of the us-east5 pool priority (user 2026-10-23 \"top priority\"): the eval takes the next free pool slot before the other pool runs; running work is never stopped for it; one pool placement at a time; plus non-pool us-east5 slots assigned to this experiment or unreserved. A stream asks the pool for a slice only while it has at least pool_min_remaining_questions questions left."
+  },
+  "comparison": {
+    "kl_on_step233": {
+      "gsm8k-rlprompt": {
+        "experiment": "gemma4-grpo-stopturn4096-fp32-eval-rlprompt-20261003",
+        "correct": 1160,
+        "total": 1319,
+        "truncated": 14,
+        "extraction_failures": 0,
+        "complete": true,
+        "summary": "/home/rebecca/gemma4-grpo-stopturn4096-fp32-eval-rlprompt-20261003/results/233/gsm8k/summary.json",
+        "runtime": "MaxText cc79eb8b runtime (gemma4-cot6144-eval-runtime), zhuangl-v5p-64, us-central1"
+      },
+      "gsm8k-standard": {
+        "experiment": "gemma4-grpo-stopturn4096-fp32-eval-20261003",
+        "correct": 114,
+        "total": 209,
+        "truncated": 75,
+        "extraction_failures": 0,
+        "complete": false,
+        "note": "paused by the user at 209/1319 (2026-10-03); a partial result, not comparable as a full-set accuracy",
+        "summary": "/home/rebecca/gemma4-grpo-stopturn4096-fp32-eval-20261003/summary.json"
+      },
+      "math500-rlprompt": {
+        "experiment": "gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004",
+        "correct": 269,
+        "total": 500,
+        "truncated": 70,
+        "extraction_failures": 11,
+        "complete": true,
+        "summary": "/home/rebecca/gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004/summary.json"
+      }
+    },
+    "differences": "same protocol (template sha, prompts, budgets, stops, decoding, extraction); different code base (this repo's MaxText fork with the sliding-window decode-cache fix ported as 3e8bd038, vs the cc79eb8b runtime with copied cache-fix files) and different hardware (us-east5 v6e/v5p vs us-central1 zhuangl-v5p-64). The KL-on per-question outputs stay in us-central1 (no cross-region copy), so the comparison is on counts, not paired."
+  },
+  "protocol_summary": "GSM8K test 1,319 (variants rlprompt, standard; numeric exact match) + MATH-500 500 (RL prompt; strict Math-Verify on the last <answer>), zero-shot SFT chat template, greedy, 6,144 new tokens, 2,048 prefill, stops [<turn|>, <eos>], bf16",
+  "evaluator": {
+    "built_on": "chenyenru/sft-rl-code branch gemma4-posttraining98k-sft-eval 813c96d",
+    "repo": "chenyenru/sft-rl-code",
+    "branch": "rlzero-beta0-gsm8k-eval",
+    "worktree": "/home/rebecca/repo/sft-rl-code-rlzero-beta0-gsm8k-eval",
+    "maxtext_commit": "ed523ada3c1fda560f04f614c014500d219604c2",
+    "maxtext_branch": "sft-rl/gemma4-eval-subtree",
+    "maxtext_fork_commits": [
+      "ed523ada3c1fda560f04f614c014500d219604c2 checkpointing: load_parameters_subtree for decode loads of nested checkpoint items",
+      "db29bf3a4d274b28e6112a2a5560fad04e3db022 maxengine: no eager decode-batch cache on device 0; load the AR model under decode rules",
+      "e1ffe26d420d5d351320d5b70171ad793dfc2959 maxengine: opt-in batch sharding of the decode-state KV cache",
+      "b008867c54f1ca32c32807bddd743ea37bcefb5d offline_engine: opt-in synchronous detokenization for multi-host meshes",
+      "3e8bd0381abe8c382b0458968f97653bced187ca attention: mask cached sliding-window decode entries by token age"
+    ],
+    "tunix_commit": "496759ed44752d7125927329c5408828dfb09d45",
+    "maxtext_file_sha256": {
+      "layers/attention_op.py": "20f7af8bf740febfbc854588aaff7acb6588d97aba6fbe97d652b76f95b1be00",
+      "layers/attentions.py": "878112cdc61dccc34ce335c2970922ae3927936e1d72d23950c63815b8b95477",
+      "inference/offline_engine.py": "3781064cf0c662464120d16b403edd1558b38720646b5b235c419219fb002a44",
+      "inference/maxengine/maxengine.py": "8182c039d49673022e6700062ffda572443a0668d1e6ac39f3d6c2e47fa3dea7",
+      "inference/kvcache.py": "1b758ebd23583b87e867322c0494c86748d19b36b7f232a6273f17d0c92869be",
+      "models/gemma4.py": "6f4a0414383b5c33c1d2b5c11d3eccb14bbdac618325ab4d9ab0ff3541f5442b",
+      "common/checkpointing.py": "d9f5309c9402abec5f033e57df3c723ce0c7b7ce4030988b808804fa58b5e68d",
+      "configs/base.yml": "b2eb38e4fb78797073a1ddc424633e55ad0a15655e68715beb2853aebb51c733",
+      "configs/models/gemma4-26b.yml": "4d3d662cea45bec3194741cfe596d56937048c8818de6b0cfcad2cc98c706a4a",
+      "utils/maxtext_utils.py": "64739a943a5d1be256a36b15377833ca5b396f30a7a170e3a29b5118f4243ef8",
+      "configs/types.py": "d3a7c198b3e72e473addc97853424d98910616f89cbf0a8f70ea50408df76434"
+    },
+    "files": {
+      "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/protocol.py": "32c32c996cacca005fd2fef32aad6ba95b0ab6f6b31972cad636653566bceb0d",
+      "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/runner.py": "57d77de9932669e289c6aac0137fff4b0b809b2da8d94f13c1fd4e535dba11e0",
+      "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/score.py": "8c75b6f1226d5c01f6436f1e77fa00e8ec823abeb3d7fa3a4d5fc2ddc376a7e8",
+      "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/runtime/host_setup.sh": "5d120d5e48fc1ec8bb7ec1cc161c889c8ba8938f9fa588e2045d2213b79292fd",
+      "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/worker/chat-template.jinja": "6dff0dcba45508c2be660c519b9560b61be368ea84ac426279f717b189c1ccc4",
+      "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/worker/tracked_entry.py": "143fdf1e113378e9815ea0ea4381a677a37e692a5f328d303e6e6a0db508f81a"
+    },
+    "runtime": {
+      "recipe": "experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval/eval/runtime/host_setup.sh",
+      "note": "the PostTraining9.8k eval host recipe (same pins; tensorflow 2.20.0 / tensorflow-text 2.20.1)"
+    }
+  },
+  "wandb": {
+    "entity": "yec01764",
+    "project": "gsm8k-grpo-maxtext-tunix",
+    "run_prefix": "gemma4-rlzero-beta0-gsm8k-eval",
+    "runs": "one per checkpoint: gemma4-rlzero-beta0-gsm8k-eval-<label>-<manifest_sha256[:8]>, logged from the controller"
+  },
+  "inspection": {
+    "unit": "each prompt variant's questions 0-7 run alone as its first job; the rest runs only after the automatic checks pass",
+    "automatic_checks": [
+      "the generated prompt equals the manifest rendering",
+      "no stop token inside the sliced completion",
+      "finish_reason stop carries a stop token id; length means exactly 6,144 tokens",
+      "extraction flags consistent"
+    ],
+    "report": "results/<label>/inspection-<dataset>.json and .md"
+  },
+  "inputs_sha256": {
+    "/home/rebecca/gemma3-4b-gsm8k-test-eval-20260911/dataset/main/test-00000-of-00001.parquet": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+    "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/tokenizer/tokenizer.json": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+    "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/tokenizer/tokenizer_config.json": "e8ca2612e1e9cd7f258aee62c053050019adc92b14a9b3a015c6ec8715b6a2e4",
+    "/home/rebecca/gemma4-cot6144-eval-20260919/math500.json": "9880482538148ef54375f787ae4abec50eacfa999dd5a8745dd9e64f5c2f0efa",
+    "/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/mathverify_scoring_worker.py": "4ecfefaedcd4cfcda2fe5db8f0db81b2f1bf8454c679ec06fb9f6a8309250c63"
+  },
+  "outputs": {
+    "run_dir": "/home/rebecca/gemma4-rlzero-beta0-gsm8k-eval-20261023",
+    "bucket_prefix": "gs://rebecca_east5/afterpretraining/evaluations/gemma4-rlzero-beta0-gsm8k-eval-20261023",
+    "note": "per job: results/<label>/jobs/<job>.{raw,scored}.jsonl + .meta.json (accelerator, decode batch); per variant: results/<label>/<dataset>/{generations.jsonl,summary.json}, uploaded create-once to the bucket prefix/<manifest_sha256[:12]>"
+  },
+  "never": [
+    "publish to Hugging Face",
+    "copy across regions",
+    "stop running work of another run for capacity"
+  ]
+}

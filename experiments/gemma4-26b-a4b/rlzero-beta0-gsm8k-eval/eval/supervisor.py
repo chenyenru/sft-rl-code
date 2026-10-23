@@ -1,11 +1,12 @@
 """Controller supervisor of the KL-off RL-Zero GSM8K held-out eval (user unit gemma4-rlzero-beta0-gsm8k-eval.service).
 
-Protocol: eval/manifest-v1.json, the protocol of the KL-on RL-Zero step-233 GSM8K evals (zero-shot SFT chat template,
+Protocol: eval/manifest-v2.json (v1 + MATH-500 under the RL prompt), the protocol of the KL-on RL-Zero step-233 GSM8K/MATH-500 evals (zero-shot SFT chat template,
 greedy, 6,144 new tokens, 2,048 prefill, stops [<turn|>, <eos>], numeric exact match) on this repo's MaxText fork. The
 supervisor refuses to start when an evaluator file, input, submodule commit or the rendered prompts differ from it.
 
-Work: one checkpoint (RL-Zero beta=0 r1 actor/233, weights under the GRPO wrapper key 'base') x two prompt variants
-(budget classes): rlprompt (the RL training system prompt, run first) and standard (the plain question). Questions are cut
+Work: one checkpoint (RL-Zero beta=0 r1 actor/233, weights under the GRPO wrapper key 'base') x three streams (budget
+classes): GSM8K rlprompt (the RL training system prompt, run first), GSM8K standard (the plain question), and MATH-500
+under the RL prompt (manifest v2). Questions are cut
 into units of 8; a job is adjacent units sized to twice the slice's decode batch (continuous batching). For each variant
 the first job is its unit 0 alone; the rest of that variant runs only once those outputs pass the automatic inspection
 checks.
@@ -56,7 +57,7 @@ import score  # noqa: E402  pylint: disable=wrong-import-position
 EXPERIMENT_DIR = HERE.parent
 REPO = HERE.parents[3]
 EXPERIMENT_REL = 'experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval'
-MANIFEST_PATH = HERE / 'manifest-v1.json'
+MANIFEST_PATH = HERE / 'manifest-v2.json'
 MANIFEST_BYTES = MANIFEST_PATH.read_bytes()
 MANIFEST = json.loads(MANIFEST_BYTES)
 MANIFEST_SHA = hashlib.sha256(MANIFEST_BYTES).hexdigest()
@@ -941,12 +942,17 @@ class Supervisor:
 
   def score_rows(self, rows, dataset, p):
     golds = {r['index']: r for r in self.datasets[dataset]}
-    out = []
-    for r in rows:
-      g = golds[r['index']]
-      out.append(score.score_row(dict(r, question=g['question'], budget=MANIFEST['decoding']['max_new_tokens'][dataset],
-                                      accelerator=p['accelerator'], decode_batch=p['decode_batch']), g['gold']))
-    return out
+    mv = score.MathVerify() if dataset.startswith('math500') else None
+    try:
+      out = []
+      for r in rows:
+        g = golds[r['index']]
+        out.append(score.score_row(dict(r, question=g['question'], budget=MANIFEST['decoding']['max_new_tokens'][dataset],
+                                        accelerator=p['accelerator'], decode_batch=p['decode_batch']), g['gold'], mv))
+      return out
+    finally:
+      if mv:
+        mv.close()
 
   def inspect(self, label, bc, scored):
     ds = protocol.CLASS_DATASETS[bc][0]
@@ -1252,13 +1258,13 @@ class Supervisor:
       self.pool_note = f'not waiting (lifecycle {lifecycle}, wanted {len(wanted)})'
     if self.all_final() and not self.active_placements() and lifecycle == 'ACTIVE':
       jobman('lifecycle', experiment=EXPERIMENT_ID, state='COMPLETED',
-             note=f'Both GSM8K prompt variants evaluated under manifest v1 {MANIFEST_SHA[:12]}; results {RUN_DIR / "results"}')
+             note=f'GSM8K (both prompt variants) and MATH-500 (RL prompt) evaluated under manifest v{MANIFEST["version"]} {MANIFEST_SHA[:12]}; results {RUN_DIR / "results"}')
     self.write_status(phases, wanted, verdicts, lifecycle)
     self.save()
 
   def write_status(self, phases, wanted, verdicts, lifecycle):
     labels = {}
-    progress = dict(completed=0, total=0, unit='scored predictions (both prompt variants)', by_dataset={})
+    progress = dict(completed=0, total=0, unit='scored predictions (GSM8K x2 prompt variants + MATH-500 RL prompt)', by_dataset={})
     for c in checkpoints():
       ls = self.label_state(c['label'])
       rows = self.label_rows(c['label']) if ls.get('done_units') else []

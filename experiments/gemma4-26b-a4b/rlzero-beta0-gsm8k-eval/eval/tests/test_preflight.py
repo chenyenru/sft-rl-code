@@ -11,7 +11,7 @@ sys.path.insert(0, str(EV))
 import protocol  # noqa: E402
 import score  # noqa: E402
 
-MANIFEST = json.loads((EV / 'manifest-v1.json').read_text())
+MANIFEST = json.loads((EV / 'manifest-v2.json').read_text())
 RLVR = Path('/home/rebecca/grpo-gsm8k-20260912/pt98k-sft309-rlvr-beta0-20261020/controller.py')
 KL_ON_WORKER = Path('/home/rebecca/gemma4-grpo-stopturn4096-fp32-eval-rlprompt-20261003/worker.py')
 
@@ -21,8 +21,8 @@ def canon(v):
 
 
 def test_manifest_sha_file():
-  want = (EV / 'manifest-v1.sha256').read_text().split()[0]
-  assert hashlib.sha256((EV / 'manifest-v1.json').read_bytes()).hexdigest() == want
+  want = (EV / 'manifest-v2.sha256').read_text().split()[0]
+  assert hashlib.sha256((EV / 'manifest-v2.json').read_bytes()).hexdigest() == want
 
 
 def test_evaluator_files_and_inputs_pinned():
@@ -115,6 +115,26 @@ def test_pool_choice_top_priority():
 
 def test_units_and_jobs():
   import supervisor  # noqa: F401  pylint: disable=import-outside-toplevel
+  assert supervisor.MANIFEST['version'] == 2 and len(supervisor.units('math500rl')) == 63
   u = supervisor.units('rlprompt')
   assert len(u) == 165 and u[0]['indexes'] == list(range(8)) and u[-1]['indexes'] == list(range(1312, 1319))
   assert supervisor.inspection_unit('standard') == 'gsm8k-standard-0000'
+
+
+def test_math500_rlprompt():
+  rows = protocol.load_math500()
+  assert len(rows) == 500 and rows[0]['gold'] == '\\left( 3, \\frac{\\pi}{2} \\right)'
+  doc, _ = protocol.build_prompts()
+  p0 = doc['datasets']['math500-rlprompt'][0]['prompt']
+  assert p0 == protocol.render(protocol.RL_SYSTEM + '\n\n' + rows[0]['question']) and 'boxed' not in p0
+  src = Path('/home/rebecca/gemma4-sft80-rlvr-step153-eval-20261004/worker.py').read_text()
+  assert "_tags=re.findall(r'<answer>(.*?)</answer>',text,flags=re.S);scored=('$\\\\boxed{'+_tags[-1].strip()+'}$') if _tags else text" in src
+  assert score.math_scored_text('x <answer> 5 </answer> y <answer>(3, \\frac{\\pi}{2})</answer>') == '$\\boxed{(3, \\frac{\\pi}{2})}$'
+  assert hashlib.sha256(score.MATHVERIFY_WORKER.read_bytes()).hexdigest().startswith('4ecfefae')
+  mv = score.MathVerify()
+  try:
+    good = score.score_row(dict(dataset='math500-rlprompt', text='<reasoning>r</reasoning><answer>\\left( 3, \\frac{\\pi}{2} \\right)</answer>', finish_reason='stop'), rows[0]['gold'], mv)
+    bad = score.score_row(dict(dataset='math500-rlprompt', text='<answer>7</answer>', finish_reason='stop'), rows[0]['gold'], mv)
+  finally:
+    mv.close()
+  assert good['primary']['correct'] and not bad['primary']['correct']

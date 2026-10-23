@@ -5,6 +5,7 @@ REL = 'experiments/gemma4-26b-a4b/rlzero-beta0-gsm8k-eval'
 EV = W / REL / 'eval'
 sys.path.insert(0, str(EV))
 import protocol
+import score
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 git = lambda *a, cwd=W: subprocess.run(['git', *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 CK = 'gs://rebecca_east5/afterpretraining/grpo-gsm8k/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/gemma4-grpo-rlzero-beta0-fp32-20261016-r1/checkpoints/actor/233'
@@ -17,8 +18,9 @@ files = [f'{REL}/eval/protocol.py', f'{REL}/eval/runner.py', f'{REL}/eval/score.
          f'{REL}/worker/chat-template.jinja', f'{REL}/worker/tracked_entry.py']
 lay = lambda hosts, ld, fsdp, pdbs, **kw: dict(hosts=hosts, local_devices=ld, ep=4, tp=2, fsdp=fsdp, pdbs=dict(rlprompt=pdbs, standard=pdbs), **kw)
 m = dict(
-  manifest='gemma4-26b-a4b-rlzero-beta0-gsm8k-eval', version=1, written_at='2026-10-23',
-  status='PINNED: protocol, scoring, checkpoint, layouts and evaluator files',
+  manifest='gemma4-26b-a4b-rlzero-beta0-gsm8k-eval', version=2, written_at='2026-10-23',
+  status='PINNED: protocol, scoring, checkpoint, layouts and evaluator files. v2 = v1 + MATH-500 under the RL prompt (user 2026-10-23: "RL prompt only"); no v1 row was produced',
+  supersedes=dict(path=f'{REL}/eval/manifest-v1.json', sha256=sha(EV / 'manifest-v1.json')),
   manifest_sha256='sha256 of this file\'s bytes; recorded in manifest-v1.sha256, every result row and summary, the bucket prefix and the W&B run config',
   purpose=('GSM8K held-out (test) accuracy of the KL-off (beta=0) RL-Zero GRPO run r1 at its final step 233, under the protocol of the '
            'KL-on RL-Zero step-233 GSM8K evals, so the two are comparable (user 2026-10-23: "do we have gsm8k held out results of rl-zero '
@@ -36,9 +38,12 @@ m = dict(
     'gsm8k-rlprompt': dict(rows=1319, source='openai/gsm8k@740312add88f781978c0658806c59bc2815b9866 main/test (source order, all rows)',
                            prompt_variant='rl_training_system_prompt', user_content='RL_SYSTEM + "\\n\\n" + question',
                            rl_system_prompt=protocol.RL_SYSTEM, note='the KL-on eval\'s labeled RL-prompt variant (gemma4-grpo-stopturn4096-fp32-eval-rlprompt-20261003); the prompt this checkpoint was trained with'),
+    'math500-rlprompt': dict(rows=500, source='HuggingFaceH4/MATH-500@6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be test.jsonl (source sha 35dc4108), normalized file sha 98804825 (source order, all rows)',
+                             prompt_variant='rl_training_system_prompt', user_content='RL_SYSTEM + "\\n\\n" + problem (no boxed suffix)', rl_system_prompt=protocol.RL_SYSTEM,
+                             note='as gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004 (KL-on s233) and the math500_rl key of gemma4-sft80-rlvr-step153-eval-20261004'),
     'gsm8k-standard': dict(rows=1319, source='openai/gsm8k@740312add88f781978c0658806c59bc2815b9866 main/test (source order, all rows)',
                            prompt_variant='standard', user_content='question verbatim', note='the standard protocol (gemma4-grpo-stopturn4096-fp32-eval-20261003)')},
-  queue_order=[[LABEL, 'rlprompt'], [LABEL, 'standard']],
+  queue_order=[[LABEL, 'rlprompt'], [LABEL, 'standard'], [LABEL, 'math500rl']],
   queue_note='rlprompt first: its KL-on counterpart is the complete result (1160/1319); standard second (its KL-on counterpart was paused at 209/1319)',
   prompt=dict(shots=0, system_prompt=None, template_file=f'{REL}/worker/chat-template.jinja', template_sha256=sha(W / REL / 'worker/chat-template.jinja'),
               rendered='<bos><|turn>user\\n{content}<turn|>\\n<|turn>model\\n', thinking_mode='native SFT chat template; no extra thinking prefix (as the KL-on eval)',
@@ -47,10 +52,10 @@ m = dict(
   prompts=dict(sha256=hashlib.sha256(body).hexdigest(), bytes=len(body), rows={ds: len(doc['datasets'][ds]) for ds in protocol.DATASETS},
                builder=f'{REL}/eval/protocol.py build_prompts(); the TPU runner re-tokenizes with the runtime transformers tokenizer and refuses any difference'),
   decoding=dict(mode='greedy (argmax), one sample per question', seeds='none (deterministic up to TPU numerics)', stop_token_ids=[106, 1],
-                stop_tokens=['<turn|>', '<eos>'], max_new_tokens={'gsm8k-rlprompt': 6144, 'gsm8k-standard': 6144},
+                stop_tokens=['<turn|>', '<eos>'], max_new_tokens={'gsm8k-rlprompt': 6144, 'gsm8k-standard': 6144, 'math500-rlprompt': 6144},
                 completion_slicing='generated tokens after the prompt, cut at the first stop token, decoded with special tokens skipped',
                 truncation='an output that reaches 6,144 tokens without a stop token is TRUNCATED; it is still scored and counted separately'),
-  scoring=dict(metric='numeric exact match', extraction='#### then numeric boxed answer then last number (score.numeric, verbatim from the KL-on eval worker)',
+  scoring=dict(metric='GSM8K: numeric exact match; MATH-500: strict Math-Verify 0.9.0 on the last <answer> block as boxed', math500=('score.math_scored_text + the pinned mathverify_scoring_worker.py (sha 4ecfefae; math-verify 0.9.0, latex2sympy2-extended 1.11.0, antlr4 4.13.2, sympy 1.14.0, mpmath 1.3.0): parse(scored) and verify($\\boxed{gold}$, scored), as the KL-on/step-153 math500_rl evals; a worker error is recorded and scored wrong'), extraction='#### then numeric boxed answer then last number (score.numeric, verbatim from the KL-on eval worker)',
                gold='last #### number of the reference solution, commas removed, as Decimal', comparison='Decimal(pred) == Decimal(gold); no parse = extraction failure (wrong)',
                diagnostics='truncated, extraction_failure, format_ok (<reasoning>..</reasoning><answer>..</answer>), answer_tag_correct, repetition, length: disclosed, never the metric'),
   engine=dict(kind="MaxText OfflineEngine (this repo's fork), checkpoint loaded directly with load_parameters_path",
@@ -86,12 +91,14 @@ m = dict(
                              runtime='MaxText cc79eb8b runtime (gemma4-cot6144-eval-runtime), zhuangl-v5p-64, us-central1'),
       'gsm8k-standard': dict(experiment='gemma4-grpo-stopturn4096-fp32-eval-20261003', correct=114, total=209, truncated=75, extraction_failures=0, complete=False,
                              note='paused by the user at 209/1319 (2026-10-03); a partial result, not comparable as a full-set accuracy',
-                             summary='/home/rebecca/gemma4-grpo-stopturn4096-fp32-eval-20261003/summary.json')},
+                             summary='/home/rebecca/gemma4-grpo-stopturn4096-fp32-eval-20261003/summary.json'),
+      'math500-rlprompt': dict(experiment='gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004', correct=269, total=500, truncated=70, extraction_failures=11, complete=True,
+                               summary='/home/rebecca/gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004/summary.json')},
       differences=('same protocol (template sha, prompts, budgets, stops, decoding, extraction); different code base (this repo\'s MaxText fork with the '
                    'sliding-window decode-cache fix ported as 3e8bd038, vs the cc79eb8b runtime with copied cache-fix files) and different hardware '
                    '(us-east5 v6e/v5p vs us-central1 zhuangl-v5p-64). The KL-on per-question outputs stay in us-central1 (no cross-region copy), so the '
                    'comparison is on counts, not paired.')),
-  protocol_summary='GSM8K test 1,319, zero-shot SFT chat template, greedy, 6,144 new tokens, 2,048 prefill, stops [<turn|>, <eos>], bf16, numeric exact match; variants rlprompt (RL system prompt) and standard',
+  protocol_summary='GSM8K test 1,319 (variants rlprompt, standard; numeric exact match) + MATH-500 500 (RL prompt; strict Math-Verify on the last <answer>), zero-shot SFT chat template, greedy, 6,144 new tokens, 2,048 prefill, stops [<turn|>, <eos>], bf16',
   evaluator=dict(built_on='chenyenru/sft-rl-code branch gemma4-posttraining98k-sft-eval 813c96d', repo='chenyenru/sft-rl-code', branch='rlzero-beta0-gsm8k-eval',
                  worktree=str(W), maxtext_commit=git('rev-parse', 'HEAD', cwd=W / 'third_party/maxtext'), maxtext_branch='sft-rl/gemma4-eval-subtree',
                  maxtext_fork_commits=[git('log', '-1', '--format=%H %s', cwd=W / 'third_party/maxtext'),
@@ -110,11 +117,12 @@ m = dict(
                                     'finish_reason stop carries a stop token id; length means exactly 6,144 tokens', 'extraction flags consistent'],
                   report='results/<label>/inspection-<dataset>.json and .md'),
   inputs_sha256={str(protocol.GSM8K_TEST): sha(protocol.GSM8K_TEST), str(protocol.TOKENIZER_DIR / 'tokenizer.json'): sha(protocol.TOKENIZER_DIR / 'tokenizer.json'),
-                 str(protocol.TOKENIZER_DIR / 'tokenizer_config.json'): sha(protocol.TOKENIZER_DIR / 'tokenizer_config.json')},
+                 str(protocol.TOKENIZER_DIR / 'tokenizer_config.json'): sha(protocol.TOKENIZER_DIR / 'tokenizer_config.json'),
+                 str(protocol.MATH500): sha(protocol.MATH500), str(score.MATHVERIFY_WORKER): sha(score.MATHVERIFY_WORKER)},
   outputs=dict(run_dir='/home/rebecca/gemma4-rlzero-beta0-gsm8k-eval-20261023', bucket_prefix='gs://rebecca_east5/afterpretraining/evaluations/gemma4-rlzero-beta0-gsm8k-eval-20261023',
                note='per job: results/<label>/jobs/<job>.{raw,scored}.jsonl + .meta.json (accelerator, decode batch); per variant: results/<label>/<dataset>/{generations.jsonl,summary.json}, uploaded create-once to the bucket prefix/<manifest_sha256[:12]>'),
   never=['publish to Hugging Face', 'copy across regions', 'stop running work of another run for capacity'])
-out = EV / 'manifest-v1.json'
+out = EV / 'manifest-v2.json'
 out.write_text(json.dumps(m, indent=2, ensure_ascii=False) + '\n')
-(EV / 'manifest-v1.sha256').write_text(sha(out) + '  manifest-v1.json\n')
+(EV / 'manifest-v2.sha256').write_text(sha(out) + '  manifest-v2.json\n')
 print(sha(out), m['prompts'], m['prompt']['max_prompt_tokens'], m['checkpoints'][0]['expected_metadata_sha256'][:12])

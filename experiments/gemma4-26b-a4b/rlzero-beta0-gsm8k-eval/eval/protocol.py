@@ -8,6 +8,10 @@ gemma4-grpo-stopturn4096-fp32-eval-20261003 and its labeled RL-prompt variant -r
     gsm8k-rlprompt   the user turn is the RL training system prompt, a blank line, then the question (the labeled
                      variant of the KL-on eval; the prompt this checkpoint was trained with)
     gsm8k-standard   the user turn is the question verbatim (the standard protocol)
+- MATH-500 (manifest v2, user 2026-10-23 "RL prompt only"): HuggingFaceH4/MATH-500@6e4ed1a2, the normalized file of every
+  earlier Gemma 4 MATH-500 eval (sha 98804825...), 500 rows in source order, under the RL training prompt only:
+    math500-rlprompt RL_SYSTEM, a blank line, then the problem (no \\boxed suffix), as the KL-on
+                     gemma4-grpo-stopturn4096-fp32-math500-rlprompt-20261004 and the step-153 eval's math500_rl key
 - render(content): the SFT/training chat template (worker/chat-template.jinja, sha256 6dff0dcb..., the file the KL-on
   eval used) applied to one user turn with the generation prompt; it must equal
   '<bos><|turn>user\\n{content}<turn|>\\n<|turn>model\\n' exactly.
@@ -31,10 +35,13 @@ RENDERED = '<bos><|turn>user\n{content}<turn|>\n<|turn>model\n'
 # gsm8k_rl_messages.json SYSTEM_PROMPT with the tags of rl_gsm8k_gemma4_26b_a4b_common.yml, as in the KL-on RL-prompt eval
 RL_SYSTEM = ('You are given a math problem. Solve it carefully. Put your reasoning between <reasoning> and </reasoning>. '
              'Then put only the final numerical answer between <answer> and </answer>.')
-DATASETS = ('gsm8k-rlprompt', 'gsm8k-standard')
-BUDGET_CLASS = {'gsm8k-rlprompt': 'rlprompt', 'gsm8k-standard': 'standard'}
-CLASS_DATASETS = {'rlprompt': ('gsm8k-rlprompt',), 'standard': ('gsm8k-standard',)}
+MATH500 = Path('/home/rebecca/gemma4-cot6144-eval-20260919/math500.json')
+MATH500_SHA256 = '9880482538148ef54375f787ae4abec50eacfa999dd5a8745dd9e64f5c2f0efa'
+DATASETS = ('gsm8k-rlprompt', 'gsm8k-standard', 'math500-rlprompt')
+BUDGET_CLASS = {'gsm8k-rlprompt': 'rlprompt', 'gsm8k-standard': 'standard', 'math500-rlprompt': 'math500rl'}
+CLASS_DATASETS = {'rlprompt': ('gsm8k-rlprompt',), 'standard': ('gsm8k-standard',), 'math500rl': ('math500-rlprompt',)}
 ROWS = 1319
+MATH_ROWS = 500
 
 
 def sha256_file(path):
@@ -58,14 +65,22 @@ def load_rows():
           for i, r in enumerate(raw)]
 
 
+def load_math500():
+  assert sha256_file(MATH500) == MATH500_SHA256, 'MATH-500 normalized file hash differs from the manifest'
+  raw = json.loads(MATH500.read_text())
+  assert len(raw) == MATH_ROWS and [int(r['index']) for r in raw] == list(range(MATH_ROWS))
+  return [dict(index=i, id=r['unique_id'], question=r['question'], gold=r['answer'], level=r['level'], subject=r['subject'])
+          for i, r in enumerate(raw)]
+
+
 def load_datasets():
-  """{dataset: [{index, id, question, gold, reference}]}: the same 1,319 rows under each prompt variant."""
+  """{dataset: [{index, id, question, gold, ...}]}: the 1,319 GSM8K rows under each GSM8K prompt variant, and MATH-500."""
   rows = load_rows()
-  return {ds: rows for ds in DATASETS}
+  return {'gsm8k-rlprompt': rows, 'gsm8k-standard': rows, 'math500-rlprompt': load_math500()}
 
 
 def user_content(dataset, question):
-  if dataset == 'gsm8k-rlprompt':
+  if dataset in ('gsm8k-rlprompt', 'math500-rlprompt'):
     return RL_SYSTEM + '\n\n' + question
   assert dataset == 'gsm8k-standard', dataset
   return question

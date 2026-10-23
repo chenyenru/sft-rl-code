@@ -4,13 +4,25 @@ Primary metric (identical to every earlier Gemma 4 GSM8K held-out eval, numeric(
 the completion's numeric answer is the last '####' number, else the last numeric \\boxed{}, else the last number in the
 text; commas removed and compared to the gold as Decimal. No parse -> extraction failure (scored wrong).
 
+MATH-500 under the RL prompt (manifest v2), as the KL-on and step-153 math500_rl evals: the last <answer>...</answer> block,
+stripped and wrapped as $\\boxed{...}$, is scored (the whole completion when there is none) with the pinned strict Math-Verify
+0.9.0 worker (mathverify_scoring_worker.py sha 4ecfefae, LatexExtraction + ExprExtraction, no fallback, first match);
+correct when it parses and verify($\\boxed{gold}$, scored) is true. A worker error is recorded and scored wrong (the earlier
+evals raised; they had none).
+
 Diagnostics (disclosed, never the metric): truncation, the training reward's format (<reasoning>...</reasoning> then
 <answer>...</answer>), the number inside <answer> and whether it matches the gold, repetition, length.
 """
 from decimal import Decimal, InvalidOperation
+import json
 import math
+from pathlib import Path
 import re
 import statistics
+import subprocess
+import sys
+
+MATHVERIFY_WORKER = Path('/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/inputs/mathverify_scoring_worker.py')
 
 NUMERIC_RULE = '#### then numeric boxed answer then last number'
 
@@ -33,6 +45,31 @@ def method(text):
   return 'last_number' if re.findall(r'-?\d[\d,]*(?:\.\d+)?', text) else None
 
 
+class MathVerify:
+  """The pinned strict Math-Verify worker as a line-protocol subprocess (one per scoring pass)."""
+
+  def __init__(self, python=sys.executable):
+    self.p = subprocess.Popen([python, str(MATHVERIFY_WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+  def request(self, q):
+    self.p.stdin.write(json.dumps(q) + '\n')
+    self.p.stdin.flush()
+    line = self.p.stdout.readline()
+    if not line:
+      raise RuntimeError('Math-Verify worker exited')
+    return json.loads(line)  # {'value': ...} or {'error': ...}
+
+  def close(self):
+    self.p.stdin.close()
+    self.p.wait(timeout=30)
+
+
+def math_scored_text(text):
+  """The RL-prompt MATH rule: the last <answer> block wrapped as boxed, else the whole completion."""
+  tags = re.findall(r'<answer>(.*?)</answer>', text, flags=re.S)
+  return ('$\\boxed{' + tags[-1].strip() + '}$') if tags else text
+
+
 FORMAT = re.compile(r'<reasoning>.*?</reasoning>\s*<answer>(.*?)</answer>', re.S)
 
 
@@ -50,19 +87,30 @@ def repetitive(text, span=50, times=5, window=2000):
   return False
 
 
-def score_row(row, gold):
+def score_row(row, gold, mv=None):
   text = row['text']
-  pred = numeric(text)
-  correct = pred is not None and Decimal(pred) == Decimal(gold)
   m = FORMAT.search(text)
   tag = m.group(1).strip() if m else None
-  tag_num = numeric(tag) if tag else None
-  return dict(row, gold=gold,
-              primary=dict(correct=bool(correct), predicted=pred, method=method(text), rule=NUMERIC_RULE),
+  if row.get('dataset', '').startswith('math500'):
+    scored = math_scored_text(text)
+    p = mv.request(dict(op='parse', text=scored))
+    v = mv.request(dict(op='verify', gold='$\\boxed{' + gold + '}$', pred=scored)) if p.get('value') else dict(value=False)
+    pred = p.get('value')
+    correct = bool(pred) and bool(v.get('value')) and 'error' not in v
+    primary = dict(correct=correct, predicted=pred, method='answer_tag' if scored != text else 'text',
+                   rule='Math-Verify 0.9.0 strict on the last <answer> block as boxed (else the text)',
+                   scorer_error=p.get('error') or v.get('error'))
+    tag_correct = correct if tag is not None and scored != text else False
+  else:
+    pred = numeric(text)
+    correct = pred is not None and Decimal(pred) == Decimal(gold)
+    primary = dict(correct=bool(correct), predicted=pred, method=method(text), rule=NUMERIC_RULE)
+    tag_num = numeric(tag) if tag else None
+    tag_correct = (tag_num is not None and Decimal(tag_num) == Decimal(gold)) if tag else False
+  return dict(row, gold=gold, primary=primary,
               diagnostics=dict(truncated=row['finish_reason'] == 'length', extraction_failure=pred is None,
                                format_ok=m is not None, answer_tag=tag[:80] if tag else None,
-                               answer_tag_correct=(tag_num is not None and Decimal(tag_num) == Decimal(gold)) if tag else False,
-                               repetition=repetitive(text)))
+                               answer_tag_correct=tag_correct, repetition=repetitive(text)))
 
 
 def pct(values, q):
@@ -85,7 +133,8 @@ def summarize(rows):
         total=len(rs), correct=sum(r['primary']['correct'] for r in rs),
         accuracy=round(sum(r['primary']['correct'] for r in rs) / len(rs), 4) if rs else None,
         truncated=sum(x['truncated'] for x in d), extraction_failures=sum(x['extraction_failure'] for x in d),
-        methods={k: sum(r['primary']['method'] == k for r in rs) for k in ('hash', 'boxed', 'last_number', None)},
+        methods={str(k): sum(r['primary']['method'] == k for r in rs) for k in ('hash', 'boxed', 'last_number', 'answer_tag', 'text', None)},
+        scorer_errors=sum(bool(r['primary'].get('scorer_error')) for r in rs),
         format_ok=sum(x['format_ok'] for x in d), answer_tag_correct=sum(x['answer_tag_correct'] for x in d),
         repetition=sum(x['repetition'] for x in d),
         length=dict(mean=round(statistics.fmean(lengths), 1) if lengths else None, median=pct(lengths, 0.5), p95=pct(lengths, 0.95),
