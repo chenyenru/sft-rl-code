@@ -20,6 +20,8 @@ def main(q):
     return {e: (states[e]['lifecycle'] if e in states else None) for e in q['experiments']}
   if op == 'identity':
     return db.resource_observation_identity(q['resource_id'])
+  if op == 'identities':
+    return {rid: db.resource_observation_identity(rid) for rid in q['resource_ids']}
   if op == 'claim':
     # Under the board request_lock, the lock the shared-pool controllers claim under: refuse a slot with an active claim,
     # a lifecycle other than ACTIVE, or a board assignment to an experiment outside this eval and (for a pool slot) the

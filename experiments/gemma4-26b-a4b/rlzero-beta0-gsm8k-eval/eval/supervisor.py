@@ -518,6 +518,27 @@ class Supervisor:
     return None, f'no assignable work for this accelerator{" beyond its live placements" if live else ""}'
 
   # ------------------------------------------------------------------------------------------------- capacity
+  def live_nodes(self, rows):
+    """{resource_id: node} for board rows whose Jobman observation identity (which follows replacements) names a rebecca TPU
+    that the TPU API lists READY and healthy with the layout's host count. The board's cloud_state is not used: it reports
+    the queued resource, which can be gone while its node runs."""
+    nodes = {}
+    for z in MANIFEST['capacity']['zones']:
+      rc, out = gcloud_json(['compute', 'tpus', 'tpu-vm', 'list', f'--zone={z}'], timeout=120)
+      if rc:
+        self.state['list_error'] = dict(at=time.time(), zone=z, error=str(out)[-300:])
+        continue
+      for n in out:
+        nodes[n['name'].split('/')[-1]] = n
+    idents = jobman('identities', resource_ids=[r['resource_id'] for r in rows])
+    live = {}
+    for r in rows:
+      n = nodes.get((idents.get(r['resource_id']) or {}).get('tpu_name') or '')
+      if (n and 'rebecca' in n['name'].split('/')[-1] and n.get('state') == 'READY' and n.get('health') in (None, 'HEALTHY')
+          and n.get('acceleratorType') == r['accelerator'] and len(n.get('networkEndpoints', [])) == LAYOUTS[r['accelerator']]['hosts']):
+        live[r['resource_id']] = n
+    return live
+
   def board(self):
     if time.time() - self.board_cache[0] > 100:
       with urllib.request.urlopen(BOARD, timeout=25) as r:
@@ -578,7 +599,8 @@ class Supervisor:
     rows = [r for r in self.board() if r.get('region') == REGION and r.get('accelerator') in LAYOUTS and 'rebecca' in (r.get('tpu_name') or '')]
     rows.sort(key=lambda r: (PREFERENCE.index(r['accelerator']), members.index(r['resource_id']) if r['resource_id'] in members else len(members),
                              r['resource_id']))
-    if self.pool_step(wanted, rows, claims, central, members, pool_exps, verdicts):
+    live = self.live_nodes(rows)
+    if self.pool_step(wanted, rows, live, claims, central, members, pool_exps, verdicts):
       return verdicts
     for r in rows:
       rid, acc = r['resource_id'], r['accelerator']
@@ -588,8 +610,8 @@ class Supervisor:
       if owner and owner != EXPERIMENT_ID:
         verdicts[rid] = f'reserved for {owner} ({(r.get("reservation") or {}).get("kind")})'
         continue
-      if r.get('cloud_state') != 'READY':
-        verdicts[rid] = f'cloud {r.get("cloud_state")}'
+      if rid not in live:
+        verdicts[rid] = 'no READY healthy node for its Jobman identity'
         continue
       if rid in claims:
         verdicts[rid] = f'claimed by {claims[rid]}'
@@ -607,7 +629,7 @@ class Supervisor:
       break
     return verdicts
 
-  def pool_step(self, wanted, rows, claims, central, members, pool_exps, verdicts):
+  def pool_step(self, wanted, rows, live, claims, central, members, pool_exps, verdicts):
     """Publish this eval's pool intent and, when pool_choice() gives it a slot, probe and claim that slot. True when a slot
     was claimed. One pool placement at a time; a stream short of pool_min_remaining_questions does not ask for one."""
     if not pool_member():
@@ -624,7 +646,7 @@ class Supervisor:
       return False
     big = [w for w in wanted if self.remaining_questions(*w) >= POOL_MIN_REMAINING]
     usable = self.pool_usable(big) if big and self.lifecycle == 'ACTIVE' else []
-    ready = [(r['resource_id'], r['accelerator']) for r in rows if r['resource_id'] in members and r.get('cloud_state') == 'READY'
+    ready = [(r['resource_id'], r['accelerator']) for r in rows if r['resource_id'] in members and r['resource_id'] in live
              and r['resource_id'] not in claims]
     with pool_lock():
       write_intent(waiting=bool(usable), usable=usable, skip=sorted(skip))

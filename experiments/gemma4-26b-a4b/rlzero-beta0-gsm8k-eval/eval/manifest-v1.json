@@ -239,6 +239,11 @@
       "v5p-32"
     ],
     "pool_min_remaining_questions": 200,
+    "zones": [
+      "us-east5-a",
+      "us-east5-b",
+      "us-east5-c"
+    ],
     "rule": "top of the us-east5 pool priority (user 2026-10-23 \"top priority\"): the eval takes the next free pool slot before the other pool runs; running work is never stopped for it; one pool placement at a time; plus non-pool us-east5 slots assigned to this experiment or unreserved. A stream asks the pool for a slice only while it has at least pool_min_remaining_questions questions left."
   },
   "comparison": {
