@@ -463,7 +463,7 @@ def cmd_claim(args, ident=None, described=None):
     raise
   state.update(claim=claim, run_id=claim['run_id'], tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=str(described.get('id')),
                accelerator=ident['accelerator'], claimed_at=time.time())
-  for k in ('claim_closed', 'stopped', 'running', 'units'):
+  for k in ('claim_closed', 'stopped', 'running', 'units', 'prestart_errors'):  # a new claim starts its own pre-start count
     state.pop(k, None)
   save_state(args, state)
   publish_intent(placed=True, target=state['resource_id'], run_id=claim['run_id'])
@@ -567,6 +567,7 @@ def cmd_setup(args):
   for w, out in enumerate(per_worker(lambda w: ssh(start, ident, worker=w).stdout.strip().splitlines()[-1], ident)):
     print(f'worker {w}: {out}')
   state['setup_unit'] = unit
+  state['setup_started_at'] = time.time()
   save_state(args, state)
 
 
@@ -575,7 +576,14 @@ def setup_status(state, ident):
   probe = (f'if test -f {RUNTIME}/setup-{key}.json; then echo READY; '
            f'elif systemctl is-active --quiet {unit}; then echo "RUNNING $(grep -o "SETUP_PHASE=[a-z_]*" '
            f'{RUNTIME}/setup-{key}.log | tail -1)"; else echo "STOPPED"; tail -5 {RUNTIME}/setup-{key}.log; fi')
-  return per_worker(lambda w: ssh(probe, ident, worker=w, check=False).stdout.strip(), ident)
+  def one(w):
+    # A short cap: a host that is being preempted can hold an SSH session open for the full default (900 s seen
+    # 2026-10-23); a timeout reads as not ready, and the tick's own describe() then notices a lost slice.
+    try:
+      return ssh(probe, ident, worker=w, check=False, timeout=180).stdout.strip()
+    except subprocess.TimeoutExpired:
+      return 'SSH_TIMEOUT'
+  return per_worker(one, ident)
 
 
 # ---------------------------------------------------------------------------------------------------------- training

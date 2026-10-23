@@ -95,3 +95,10 @@ def test_cannot_place_publishes_not_waiting_and_failures_skip_the_slot():
   sup = (HERE / 'supervisor.py').read_text()
   assert "state.setdefault('pool_skip', {})[state['resource_id']] = now + launch.POOL_SKIP" in sup  # failed attempt, no progress
   assert 'PRESTART_TRIES = 3' in sup and 'release_slot(args, state' in sup  # stage/setup errors release the slot
+
+
+def test_setup_probe_is_short_and_a_new_claim_resets_prestart_errors():
+  src = (HERE / 'launch.py').read_text()
+  assert "ssh(probe, ident, worker=w, check=False, timeout=180)" in src and "return 'SSH_TIMEOUT'" in src
+  assert "'units', 'prestart_errors'):" in src and "state['setup_started_at'] = time.time()" in src
+  assert 'SETUP_DEADLINE = 3600' in (HERE / 'supervisor.py').read_text()

@@ -105,6 +105,7 @@ def collect_failure(args, state, ident, reason):
 
 
 PRESTART_TRIES = 3  # stage/setup/start errors on one claim before the slot is released and skipped (pool, 2026-10-22)
+SETUP_DEADLINE = 3600  # runtime setup normally takes ~10 min; past this it counts as a pre-start error
 
 
 def release_slot(args, state, reason):
@@ -149,6 +150,10 @@ def _prepare_and_start(args, state, ident, status, sv):
     status.update(phase='SETTING_UP')
     return status
   if any(not s.startswith('READY') for s in setup):
+    if time.time() - (state.get('setup_started_at') or time.time()) > SETUP_DEADLINE:  # counted; the next tick sets up again
+      state.pop('setup_unit', None)
+      launch.save_state(args, state)
+      raise RuntimeError(f'runtime setup not READY after {SETUP_DEADLINE // 60} min: ' + ' | '.join(x[:80] for x in setup))
     status.update(phase='SETTING_UP', setup=[x[:60] for x in setup])
     return status
   launch.cmd_start(args)
