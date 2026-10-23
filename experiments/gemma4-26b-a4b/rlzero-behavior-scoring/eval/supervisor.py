@@ -1369,8 +1369,11 @@ class Supervisor:
       if any(x is not p and x['accelerator'] == p['accelerator'] and x['label'] == label and x['budget_class'] == bc
              for x in self.live_placements()):
         continue
-      if p['pdbs'] not in pdbs_list(p['accelerator'], bc) or f'{p["accelerator"]}/{bc}@{p["pdbs"]}' in self.state['disabled_layouts']:
-        continue  # this engine's batch is not a (working) batch of the other variant
+      part = p.get('part') is not None
+      listed = PER_HOST[p['accelerator']]['pdbs'] if part else pdbs_list(p['accelerator'], bc)
+      key = f'{p["accelerator"]}{":host" if part else ""}/{bc}@{p["pdbs"]}'
+      if p['pdbs'] not in listed or key in self.state['disabled_layouts']:
+        continue  # this engine's batch is not a (working) batch of the other stream
       old = p['budget_class']
       p['budget_class'] = bc
       job = self.next_job(p)
