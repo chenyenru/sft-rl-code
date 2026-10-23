@@ -371,7 +371,10 @@ def max_new(budget_class):
 
 
 def pdbs_list(acc, bc):
-  v = LAYOUTS[acc]['pdbs'][bc]
+  # Every stream has the same token budget, so a stream the layout table does not list (manifest v2 added math500rl to the
+  # streams but not to the layouts' pdbs) uses the first listed stream's batches.
+  table = LAYOUTS[acc]['pdbs']
+  v = table.get(bc, next(iter(table.values())))
   return v if isinstance(v, list) else [v]
 
 
@@ -531,8 +534,6 @@ class Supervisor:
     """The first listed per_device_batch_size of this accelerator/variant (per-host or whole-slice layout) that has not failed
     with RESOURCE_EXHAUSTED."""
     per_host = self.per_host_on(acc) if per_host is None else per_host
-    if bc not in LAYOUTS[acc]['pdbs']:
-      return None
     key = f'{acc}:host/{bc}' if per_host else f'{acc}/{bc}'
     failed = {d.get('pdbs') for k, d in self.state['disabled_layouts'].items() if k == key or k.startswith(key + '@')}
     listed = PER_HOST[acc]['pdbs'] if per_host else pdbs_list(acc, bc)
@@ -1337,8 +1338,11 @@ class Supervisor:
       if any(x is not p and x['accelerator'] == p['accelerator'] and x['label'] == label and x['budget_class'] == bc
              for x in self.live_placements()):
         continue
-      if p['pdbs'] not in pdbs_list(p['accelerator'], bc) or f'{p["accelerator"]}/{bc}@{p["pdbs"]}' in self.state['disabled_layouts']:
-        continue  # this engine's batch is not a (working) batch of the other variant
+      part = p.get('part') is not None
+      listed = PER_HOST[p['accelerator']]['pdbs'] if part else pdbs_list(p['accelerator'], bc)
+      key = f'{p["accelerator"]}{":host" if part else ""}/{bc}@{p["pdbs"]}'
+      if p['pdbs'] not in listed or key in self.state['disabled_layouts']:
+        continue  # this engine's batch is not a (working) batch of the other stream
       old = p['budget_class']
       p['budget_class'] = bc
       job = self.next_job(p)
