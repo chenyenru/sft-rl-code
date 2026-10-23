@@ -1,0 +1,13 @@
+[Unit]
+Description=Gemma 4 26B-A4B RL-Zero s233 behavior sampling on the repo fork (KL-off r1 + KL-on; protocol v6; gemma4-rlzero-behavior-sampling-20261023; us-east5 pool after the greedy eval)
+
+[Service]
+WorkingDirectory=/home/rebecca/gemma4-rlzero-behavior-sampling-20261023
+ExecStart=/home/rebecca/gemma4-posttraining98k-sft-20261020/eval/venv/bin/python -u /home/rebecca/repo/sft-rl-code-rlzero-behavior-sampling/experiments/gemma4-26b-a4b/rlzero-behavior-sampling/eval/supervisor.py
+Restart=always
+RestartSec=30
+StandardOutput=append:/home/rebecca/gemma4-rlzero-behavior-sampling-20261023/supervisor.log
+StandardError=append:/home/rebecca/gemma4-rlzero-behavior-sampling-20261023/supervisor.log
+
+[Install]
+WantedBy=default.target
