@@ -846,7 +846,9 @@ class Supervisor:
                 accelerator=p['accelerator'], process_count=lay['hosts'], device_count=lay['hosts'] * lay['local_devices'],
                 local_device_count=lay['local_devices'], decode_batch=p['decode_batch'], max_new_tokens=new,
                 max_prefill_predict_length=prefill, stop_token_ids=MANIFEST['decoding']['stop_token_ids'],
-                datasets=list(protocol.CLASS_DATASETS[p['budget_class']]), prompts_path=f'{p["src"]}/prompts.json',
+                # every stream's dataset: a loaded placement may switch streams (switch_stream), and the runner refuses jobs of a
+                # dataset it was not started with
+                datasets=list(protocol.DATASETS), prompts_path=f'{p["src"]}/prompts.json',
                 prompts_sha256=MANIFEST['prompts']['sha256'], tokenizer_dir=f'{p["src"]}/{EXPERIMENT_REL}/assets/tokenizer',
                 maxtext_file_sha256=MANIFEST['evaluator']['maxtext_file_sha256'], maxtext_overrides=overrides,
                 load_parameters_path=ls['load_parameters_path'], manifest_sha256=MANIFEST_SHA, worker=worker,
