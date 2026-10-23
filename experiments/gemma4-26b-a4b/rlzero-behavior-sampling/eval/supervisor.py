@@ -1333,7 +1333,7 @@ class Supervisor:
         p['job_assigned_at'] = now
         p.pop('gate_hold_since', None)
         log(f'{p["session"]} ({p["accelerator"]}) <- {p["label"]} {job["job_id"]} seq {p["seq"]}')
-      elif self.waiting_on_inspection(p) and now - p.setdefault('gate_hold_since', now) < 600:
+      elif self.waiting_on_inspection(p) and now - p.setdefault('gate_hold_since', now) < 1500:
         pass  # this variant's inspection job is out on another placement: keep the model loaded briefly
       else:
         put(p, f'{p["run"]}/jobs/{p["seq"]:04d}.json', json.dumps(dict(seq=p['seq'], session=p['session'], drain=True)))
@@ -1367,7 +1367,10 @@ class Supervisor:
     return None
 
   def waiting_on_inspection(self, p):
-    return inspection_unit(p['budget_class']) in self.held_units() and not self.inspection_open(p['label'], p['budget_class'])
+    """Keep a loaded placement while some stream it could switch to is gated on an inspection job running elsewhere (its
+    work opens once that passes), instead of draining and reloading the model later."""
+    held = self.held_units()
+    return any(not self.inspection_open(p['label'], bc) and inspection_unit(bc) in held for bc in CLASSES)
 
   # ---------------------------------------------------------------------------------------------------- tick
   def tick(self):
