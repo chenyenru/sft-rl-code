@@ -457,7 +457,9 @@ class Supervisor:
     if first['unit'] == inspection_unit(p['budget_class']):
       group = [first]
     else:
-      want = max(1, (2 * p['decode_batch']) // UNIT_SIZE)
+      # One decode batch per job (was two): us-east5 spot slices lived 10-30 min on 2026-10-23 and a 128-question job on a
+      # v6e-32 took ~10-15 min, so smaller jobs bank results between preemptions. Ordering only; outputs are unchanged.
+      want = max(1, p['decode_batch'] // UNIT_SIZE)
       group = [first]
       for u in todo[1:]:
         if len(group) >= want or u['dataset'] != first['dataset'] or u['start'] != group[-1]['start'] + UNIT_SIZE:
