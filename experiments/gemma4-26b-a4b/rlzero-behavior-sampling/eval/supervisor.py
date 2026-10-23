@@ -72,7 +72,20 @@ STALE_HEARTBEAT = 15 * 60
 STALE_TOKENS = 30 * 60
 LOAD_DEADLINE = 75 * 60
 UNREACHABLE = 30 * 60
-POOL = concurrent.futures.ThreadPoolExecutor(max_workers=6)
+POOL = concurrent.futures.ThreadPoolExecutor(max_workers=12)
+# Per-host split (user 2026-10-23: "have each tpu instance take up a shard"; chose "Per-host, canary first"). A multi-host
+# slice as one mesh decodes no faster than one v6e-8 (PostTraining9.8k eval: v6e-32 batch 32 at 17-62 tok/s vs v6e-8 batch 4
+# at 55-68 tok/s): per-step cross-host synchronisation dominates. Each host then runs an independent single-host engine on its
+# own shard (4 chips, ep2 x tp2, the KL scoring run's single-host layout and libtpu settings, probed on a v6e-64 2026-10-15).
+# The slice keeps one Jobman claim shared by its parts. The first part of an accelerator type is a canary: until it collects a
+# job only it runs; if it fails before its first job (not because the slice went away), per-host mode is disabled for that type
+# and later placements use the whole-slice mesh. Per-host batch: weights ~11.8 GB/chip + ~105 KB per KV position per chip (tp2)
+# on v6e; a RESOURCE_EXHAUSTED steps down the listed batch as for whole-slice layouts.
+PER_HOST = {'v6e-32': dict(parts=8, pdbs=[4, 2, 1]), 'v5p-64': dict(parts=8, pdbs=[8, 4, 2]), 'v5p-32': dict(parts=4, pdbs=[8, 4, 2]),
+            'v5p-16': dict(parts=2, pdbs=[8, 4, 2])}
+HOST_LAYOUT = dict(hosts=1, local_devices=4, ep=2, tp=2, fsdp=1)
+SPLIT_ENV = dict(TPU_PROCESS_BOUNDS='1,1,1', TPU_CHIPS_PER_PROCESS_BOUNDS='2,2,1', TPU_PROCESS_PORT='8476', TPU_VISIBLE_CHIPS='0,1,2,3',
+                 TPU_PROCESS_ADDRESSES='127.0.0.1:8476', CLOUD_TPU_TASK_ID='0')
 FUTURES = {}
 
 # ------------------------------------------------------------------------------------- shared us-east5 pool (2026-10-23)
@@ -212,7 +225,7 @@ def describe(tpu_name, zone):
 
 def ssh(p, command, worker, timeout=300, stdin=None, check=True):
   cmd = ['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', p['tpu_name'], f'--project={PROJECT}', f'--zone={p["zone"]}',
-         f'--worker={worker}', f'--ssh-key-file={SSH_KEY}', '--quiet', f'--command={command}']
+         f'--worker={p.get("host_offset", 0) + worker}', f'--ssh-key-file={SSH_KEY}', '--quiet', f'--command={command}']
   r = subprocess.run(cmd, capture_output=True, text=stdin is None or isinstance(stdin, str), timeout=timeout, input=stdin)
   if check and r.returncode:
     raise RuntimeError(f'ssh {p["tpu_name"]} worker {worker} rc={r.returncode}: {str(r.stderr)[-800:]}')
@@ -490,12 +503,48 @@ class Supervisor:
     return sum(len(u['indexes']) for u in units(bc) if u['unit'] not in ls['done_units'] and u['unit'] not in held)
 
   # ------------------------------------------------------------------------------------------------- layouts
-  def usable_pdbs(self, acc, bc):
-    """The first listed per_device_batch_size of this accelerator/variant that has not failed with RESOURCE_EXHAUSTED."""
+  def per_host_on(self, acc):
+    return acc in PER_HOST and (self.state.setdefault('per_host', {}).get(acc) or {}).get('status') != 'disabled'
+
+  def per_host_validated(self, acc):
+    return (self.state.setdefault('per_host', {}).get(acc) or {}).get('status') == 'validated'
+
+  def job_questions(self, x):
+    """Questions in one job of placement x (see next_job)."""
+    return max(1, 2 * x['decode_batch'] // SAMPLES)
+
+  def layout_of(self, p):
+    return dict(HOST_LAYOUT) if p.get('part') is not None else LAYOUTS[p['accelerator']]
+
+  def usable_pdbs(self, acc, bc, per_host=None):
+    """The first listed per_device_batch_size of this accelerator/variant (per-host or whole-slice layout) that has not failed
+    with RESOURCE_EXHAUSTED."""
+    per_host = self.per_host_on(acc) if per_host is None else per_host
     if bc not in LAYOUTS[acc]['pdbs']:
       return None
-    failed = {d.get('pdbs') for k, d in self.state['disabled_layouts'].items() if k == f'{acc}/{bc}' or k.startswith(f'{acc}/{bc}@')}
-    return next((x for x in pdbs_list(acc, bc) if x not in failed), None)
+    key = f'{acc}:host/{bc}' if per_host else f'{acc}/{bc}'
+    failed = {d.get('pdbs') for k, d in self.state['disabled_layouts'].items() if k == key or k.startswith(key + '@')}
+    listed = PER_HOST[acc]['pdbs'] if per_host else pdbs_list(acc, bc)
+    return next((x for x in listed if x not in failed), None)
+
+  def part_choice(self, acc, wanted):
+    """(label, bc, pdbs) for another per-host part of a claimed slice: any wanted stream with work beyond what the live
+    placements without a job will take (several parts may serve one stream: each takes its own jobs)."""
+    for label, bc in wanted:
+      pdbs = self.usable_pdbs(acc, bc, per_host=True)
+      if pdbs is None:
+        continue
+      if not self.inspection_open(label, bc):
+        if any(x['label'] == label and x['budget_class'] == bc for x in self.live_placements()):
+          continue
+        if not self.pending_units(label, bc):
+          continue
+        return label, bc, pdbs
+      idle = sum(self.job_questions(x) for x in self.live_placements()
+                 if x['label'] == label and x['budget_class'] == bc and not x.get('job'))
+      if self.remaining_questions(label, bc) - idle > 0:
+        return label, bc, pdbs
+    return None
 
   def choose(self, acc, wanted):
     """((label, budget_class, pdbs), None) for a new placement on this accelerator, or (None, reason)."""
@@ -506,7 +555,7 @@ class Supervisor:
         continue
       pdbs = self.usable_pdbs(acc, bc)
       if pdbs is not None:
-        return (label, bc, pdbs), None
+        return (label, bc, pdbs), None  # pdbs of the per-host layout when per-host mode is on for this accelerator
     return None, f'no assignable work for this accelerator{" beyond its live placements" if live else ""}'
 
   # ------------------------------------------------------------------------------------------------- capacity
@@ -681,6 +730,15 @@ class Supervisor:
     session = uuid.uuid4().hex[:12]
     c = jobman('claim', experiment=EXPERIMENT_ID, shard=f'placement-{session}', resource_id=rid, tpu_name=ident['tpu_name'],
                pool_experiments=pool_exps)
+    if self.per_host_on(acc):
+      base = dict(resource_id=rid, tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=node_id, accelerator=acc, claim=c,
+                  slice=session, pool=bool(pool_exps) or rid in pool_members())
+      self.add_part(base, 0, label, budget_class, pdbs)
+      log(f'claimed {ident["tpu_name"]} ({acc}, node {node_id}{", pool" if base["pool"] else ""}) per-host: slice {session} run {c["run_id"][:12]}; '
+          f'part 0 {"canary " if not self.per_host_validated(acc) else ""}for {label}/{budget_class} pdbs {pdbs}')
+      if self.per_host_validated(acc):
+        self.spawn_parts()
+      return
     lay = LAYOUTS[acc]
     devices = lay['hosts'] * lay['local_devices']
     batch = int(pdbs * devices)
@@ -695,6 +753,42 @@ class Supervisor:
     log(f'claimed {ident["tpu_name"]} ({acc}, node {node_id}{", pool" if p["pool"] else ""}) for {label}/{budget_class} pdbs {pdbs}: '
         f'session {session} run {c["run_id"][:12]}')
     self.observe(p, 'RUNNING', phase='STAGING')
+
+  def add_part(self, base, k, label, budget_class, pdbs):
+    session = uuid.uuid4().hex[:12]
+    batch = int(pdbs * HOST_LAYOUT['local_devices'])
+    assert batch == pdbs * HOST_LAYOUT['local_devices'] and batch % (HOST_LAYOUT['fsdp'] * HOST_LAYOUT['ep']) == 0
+    p = dict(base, session=session, part=k, host_offset=k, hosts=1, label=label, budget_class=budget_class, decode_batch=batch, pdbs=pdbs,
+             claimed_at=time.time(), phase='STAGING', seq=0, job=None, collected=[], run=f'{HOST_BASE}/run/{session}')
+    self.state['placements'][session] = p
+    self.state['node_failures'].setdefault(p['node_id'], dict(count=0, history=[])).setdefault('tpu_name', p['tpu_name'])
+    self.save()
+    self.observe(p, 'RUNNING', phase='STAGING', part=k)
+    return p
+
+  def spawn_parts(self):
+    """Start the missing per-host parts of every claimed slice whose accelerator's per-host layout is validated, while a
+    stream has work for them. A host whose part closed is reused once it is idle (the next part checks idle chips)."""
+    if self.lifecycle != 'ACTIVE':
+      return
+    slices = {}
+    for x in self.live_placements():
+      if x.get('slice'):
+        slices.setdefault(x['slice'], []).append(x)
+    for sid, parts in slices.items():
+      acc = parts[0]['accelerator']
+      if not self.per_host_validated(acc):
+        continue
+      have = {x['part'] for x in parts}
+      for k in range(PER_HOST[acc]['parts']):
+        if k in have:
+          continue
+        pick = self.part_choice(acc, self.wanted())
+        if pick is None:
+          return
+        base = {key: parts[0][key] for key in ('resource_id', 'tpu_name', 'zone', 'node_id', 'accelerator', 'claim', 'slice', 'pool')}
+        self.add_part(base, k, *pick)
+        log(f'slice {sid}: part {k} for {pick[0]}/{pick[1]} pdbs {pick[2]}')
 
   # ------------------------------------------------------------------------------------------ placement steps
   def observe(self, p, state_name, uri=None, checksum=None, **detail):
@@ -714,7 +808,8 @@ class Supervisor:
     if any(h == 'NONE' for h in have):
       remote_tar = f'/tmp/{UNIT}-bundle-{b["key"]}.tar'
       subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'scp', b['tar'], f'{p["tpu_name"]}:{remote_tar}', f'--project={PROJECT}',
-                      f'--zone={p["zone"]}', '--worker=all', f'--ssh-key-file={SSH_KEY}', '--quiet'], check=True, capture_output=True,
+                      f'--zone={p["zone"]}', f'--worker={p["host_offset"]}' if p.get('part') is not None else '--worker=all',
+                      f'--ssh-key-file={SSH_KEY}', '--quiet'], check=True, capture_output=True,
                      timeout=1800)
       unpack = (f'set -e; test "$(sha256sum {remote_tar} | cut -c1-64)" = {b["sha256"]}; mkdir -p {HOST_BASE}/src {RUNTIME} {HOST_BASE}/run; '
                 f'tmp=$(mktemp -d {HOST_BASE}/unpack.XXXX); tar -xf {remote_tar} -C $tmp; rm -rf {src}; mv $tmp/src {src}; '
@@ -740,13 +835,13 @@ class Supervisor:
   def task(self, p, worker):
     c = next(x for x in checkpoints() if x['label'] == p['label'])
     ls = self.label_state(p['label'])
-    lay = LAYOUTS[p['accelerator']]
+    lay = self.layout_of(p)
     new = max_new(p['budget_class'])
     prefill = ENGINE['max_prefill_predict_length']
     overrides = [o.format(tokenizer_dir=f'{p["src"]}/{EXPERIMENT_REL}/assets/tokenizer', load_parameters_path=ls['load_parameters_path'],
                           fsdp=lay['fsdp'], ep=lay['ep'], tp=lay['tp'], pdbs=p['pdbs'], prefill=prefill, target=prefill + new)
                  for o in ENGINE['maxtext_overrides']] + list(lay.get('extra_overrides', [])) + list(c.get('restore_overrides', []))
-    return dict(session=p['session'], label=p['label'], budget_class=p['budget_class'], root=p['run'], src=p['src'],
+    return dict(part=p.get('part'), host_offset=p.get('host_offset'), session=p['session'], label=p['label'], budget_class=p['budget_class'], root=p['run'], src=p['src'],
                 accelerator=p['accelerator'], process_count=lay['hosts'], device_count=lay['hosts'] * lay['local_devices'],
                 local_device_count=lay['local_devices'], decode_batch=p['decode_batch'], max_new_tokens=new,
                 max_prefill_predict_length=prefill, stop_token_ids=MANIFEST['decoding']['stop_token_ids'],
@@ -773,7 +868,8 @@ class Supervisor:
              '--total-steps', str(total), '--wandb-project', MANIFEST['wandb']['project'], '--wandb-run-name', wandb_name, '--',
              py, '-u', f'{p["src"]}/{EXPERIMENT_REL}/eval/runner.py']
       env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', TOKENIZERS_PARALLELISM='false', HF_HUB_OFFLINE='1',
-                 TRANSFORMERS_OFFLINE='1', EVAL_TASK=f'{p["run"]}/task.json', EVAL_WORKER=str(w))
+                 TRANSFORMERS_OFFLINE='1', EVAL_TASK=f'{p["run"]}/task.json', EVAL_WORKER=str(w),
+                 **(SPLIT_ENV if p.get('part') is not None else {}))
       unit = f'{UNIT}-{p["session"]}-w{w}'
       return ssh(p, prep + systemd_run(unit, cmd, env, f'{p["run"]}/unit.log', p['run']), w, timeout=180).stdout.strip().splitlines()[-1]
     p['units'] = per_host(p, one)
@@ -832,14 +928,23 @@ class Supervisor:
       for bc in CLASSES:
         self.state['disabled_layouts'][f'{p["accelerator"]}/{bc}@{p["pdbs"]}'] = dict(
             at=time.time(), session=p['session'], pdbs=p['pdbs'], reason='patch verification failed on this accelerator/batch (see failures/)')
+    acc = p['accelerator']
+    if (p.get('part') is not None and not self.per_host_validated(acc) and not p['collected'] and p.get('started_at')
+        and not reason.startswith('slice gone') and 'RESOURCE_EXHAUSTED' not in tails):
+      self.state.setdefault('per_host', {})[acc] = dict(status='disabled', at=time.time(), session=p['session'],
+                                                       reason=f'canary failed before its first job: {reason[:300]} {tails[-600:]}')
+      log(f'per-host mode disabled for {acc}: canary {p["session"]} failed before its first job; whole-slice layout from now on')
     if 'RESOURCE_EXHAUSTED' in tails:
-      self.state['disabled_layouts'][f'{p["accelerator"]}/{p["budget_class"]}@{p["pdbs"]}'] = dict(
+      self.state['disabled_layouts'][f'{p["accelerator"]}{":host" if p.get("part") is not None else ""}/{p["budget_class"]}@{p["pdbs"]}'] = dict(
           at=time.time(), session=p['session'], pdbs=p['pdbs'], decode_batch=p['decode_batch'],
           reason='RESOURCE_EXHAUSTED; not retried unchanged (the next listed batch is used)')
     if p.get('pool'):
       self.state['pool_skip'][p['resource_id']] = time.time() + POOL_SKIP
     f = self.state['node_failures'].setdefault(p['node_id'], dict(count=0, history=[]))
-    f['count'] += 1
+    sibling_failed = any(x is not p and x.get('slice') and x.get('slice') == p.get('slice') and time.time() - (x.get('failure') or {}).get('at', 0) < 600
+                         for x in self.state['placements'].values())
+    if not sibling_failed:  # one count per slice event, not per part (AGENTS.md counts per TPU instance)
+      f['count'] += 1
     f['history'] = (f['history'] + [dict(at=time.time(), session=p['session'], reason=reason[:500], logs=str(dest))])[-30:]
     p.update(failure=dict(at=time.time(), reason=reason, logs=str(dest)), job=None)
     self.close(p, 'FAILED: ' + reason[:300])
@@ -864,6 +969,11 @@ class Supervisor:
 
   def close_step(self, p):
     uri, checksum = p.get('close_uri'), p.get('close_checksum')
+    if p.get('slice') and any(x is not p and x.get('slice') == p['slice'] and x['phase'] != 'CLOSED' for x in self.state['placements'].values()):
+      p['phase'] = 'CLOSED'  # sibling parts still hold the slice: the shared claim stays open
+      p['closed_at'] = time.time()
+      log(f'part {p.get("part")} ({p["session"]}) of slice {p["slice"]} closed locally: {p.get("close_reason")}')
+      return
     try:
       if uri:
         r = self.observe(p, 'SUCCEEDED', uri=uri, checksum=checksum, phase='DRAINED', collected=p['collected'])
@@ -923,6 +1033,7 @@ class Supervisor:
     scored = self.score_rows(rows, job['dataset'], p)
     atomic(jobs_dir / f'{job["job_id"]}.meta.json', dict(job=job, summary=sums[0], session=p['session'], accelerator=p['accelerator'],
                                                           decode_batch=p['decode_batch'], pdbs=p['pdbs'], node_id=p['node_id'],
+                                                          part=p.get('part'), layout=self.layout_of(p),
                                                           npz=dict(uri=npz_uri, sha256=npz_sha), patch_verification=p.get('verify'),
                                                           collected_at=time.time()))
     with open(jobs_dir / f'.{job["job_id"]}.scored.tmp', 'w') as f:
@@ -932,6 +1043,9 @@ class Supervisor:
     for u in job['units']:
       ls['done_units'][u] = job['job_id']
     p['collected'].append(dict(job_id=job['job_id'], sha256=sums[0]['sha256']))
+    if p.get('part') is not None and not self.per_host_validated(p['accelerator']):
+      self.state.setdefault('per_host', {})[p['accelerator']] = dict(status='validated', at=time.time(), session=p['session'], job=job['job_id'])
+      log(f'per-host mode validated for {p["accelerator"]} by canary {p["session"]} ({job["job_id"]})')
     p['last_progress_at'] = time.time()
     p['job'] = None
     p['seq'] += 1
@@ -1091,6 +1205,13 @@ class Supervisor:
     """Advance one placement by one step; returns a short phase string for the status."""
     if p['phase'] == 'CLOSING':
       self.close_step(p)
+      return 'CLOSING'
+    if p.get('part') is None and self.per_host_on(p['accelerator']) and not p['collected'] and not p.get('job'):
+      # A whole-slice placement made before per-host mode existed, with no collected work: release it, so the slice is
+      # claimed again per host (nothing is lost; the eval keeps its pool priority).
+      FUTURES.pop(p['session'], None)
+      self.stop_units(p)
+      self.close(p, 'converted to the per-host layout (no work collected yet)')
       return 'CLOSING'
     try:
       d = describe(p['tpu_name'], p['zone'])
@@ -1263,6 +1384,10 @@ class Supervisor:
         phases[p['session']] = 'ERROR ' + str(e)[-120:]
       self.save()
     self.finalize_labels()
+    try:
+      self.spawn_parts()
+    except Exception as e:  # pylint: disable=broad-except
+      self.state['spawn_error'] = dict(at=time.time(), error=str(e)[-400:], tb=traceback.format_exc()[-1200:])
     wanted = self.wanted()
     verdicts = {}
     lifecycle = self.lifecycle
@@ -1297,7 +1422,7 @@ class Supervisor:
                                 counts=score.summarize(rows) if rows else None, final=ls.get('final'),
                                 reference_v6=MANIFEST['comparison'].get(c['label']),
                                 wandb_url=self.state['wandb'].get(c['label'], {}).get('url'))
-    active = [dict(session=p['session'], tpu=p['tpu_name'], accelerator=p['accelerator'], node_id=p['node_id'], label=p['label'],
+    active = [dict(session=p['session'], part=p.get('part'), slice=p.get('slice'), tpu=p['tpu_name'], accelerator=p['accelerator'], node_id=p['node_id'], label=p['label'],
                    budget_class=p['budget_class'], pool=p.get('pool'), phase=phases.get(p['session'], p['phase']),
                    job=(p.get('job') or {}).get('job_id'), collected=len(p['collected']), live_tokens=p.get('live_tokens'),
                    decode_batch=p['decode_batch'], hbm=p.get('hbm'))
@@ -1318,7 +1443,7 @@ class Supervisor:
                        experiment=EXPERIMENT_ID, lifecycle=lifecycle, manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA,
                        bundle_key=self.bundle['key'], phase=phase, progress=progress, wanted=[f'{a}/{b}' for a, b in wanted], placements=active,
                        pool=dict(member=pool_member(), note=self.pool_note, skip=self.state['pool_skip']),
-                       capacity=verdicts, labels=labels, disabled_layouts=self.state['disabled_layouts'],
+                       capacity=verdicts, labels=labels, disabled_layouts=self.state['disabled_layouts'], per_host=self.state.get('per_host'),
                        failures_without_progress={k: v['count'] for k, v in self.state['node_failures'].items() if v['count']},
                        wandb_error=self.state.get('wandb_error'), wandb_pending=len(self.state.get('wandb_pending', [])))
     atomic(RUN_DIR / 'supervisor-status.json', self.status)
