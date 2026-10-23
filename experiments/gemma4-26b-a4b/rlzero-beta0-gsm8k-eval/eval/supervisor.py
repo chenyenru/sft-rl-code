@@ -1258,9 +1258,17 @@ class Supervisor:
 
   def write_status(self, phases, wanted, verdicts, lifecycle):
     labels = {}
+    progress = dict(completed=0, total=0, unit='scored predictions (both prompt variants)', by_dataset={})
     for c in checkpoints():
       ls = self.label_state(c['label'])
       rows = self.label_rows(c['label']) if ls.get('done_units') else []
+      for ds in protocol.DATASETS:
+        done = [r for r in rows if r['dataset'] == ds]
+        n = MANIFEST['datasets'][ds]['rows']
+        progress['by_dataset'][ds] = dict(completed=len(done), total=n, correct=sum(r['primary']['correct'] for r in done),
+                                          truncated=sum(r['diagnostics']['truncated'] for r in done))
+        progress['completed'] += len(done)
+        progress['total'] += n
       labels[c['label']] = dict(available=ls.get('available'), waiting=ls.get('waiting'), blocker=ls.get('blocker'),
                                 inspection=ls.get('inspection'), done_units=len(ls['done_units']),
                                 total_units=sum(len(units(bc)) for bc in CLASSES),
@@ -1286,7 +1294,7 @@ class Supervisor:
       phase = 'WAITING_FOR_CHECKPOINTS'
     self.status = dict(controller=dict(code_sha=CODE_SHA, pid=os.getpid(), started_at=self.started_at), at=time.time(),
                        experiment=EXPERIMENT_ID, lifecycle=lifecycle, manifest=str(MANIFEST_PATH), manifest_sha256=MANIFEST_SHA,
-                       bundle_key=self.bundle['key'], phase=phase, wanted=[f'{a}/{b}' for a, b in wanted], placements=active,
+                       bundle_key=self.bundle['key'], phase=phase, progress=progress, wanted=[f'{a}/{b}' for a, b in wanted], placements=active,
                        pool=dict(member=pool_member(), note=self.pool_note, skip=self.state['pool_skip']),
                        capacity=verdicts, labels=labels, disabled_layouts=self.state['disabled_layouts'],
                        failures_without_progress={k: v['count'] for k, v in self.state['node_failures'].items() if v['count']},
