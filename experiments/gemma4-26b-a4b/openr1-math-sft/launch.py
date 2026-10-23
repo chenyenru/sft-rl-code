@@ -585,7 +585,7 @@ def maxtext_command(state, worker):
   out = RECIPE['output']
   layout = RECIPE['layouts'][state['accelerator']]
   placement = [f'ici_fsdp_parallelism={layout["ici_fsdp_parallelism"]}', f'ici_tensor_parallelism={layout["ici_tensor_parallelism"]}',
-               f'per_device_batch_size={layout["per_device_batch_size"]}']
+               f'per_device_batch_size={layout["per_device_batch_size"]}'] + layout.get('extra_args', [])  # placement only
   args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + RECIPE['maxtext_args'] + placement + [
       f'tokenizer_path={src}/{EXPERIMENT_REL}/assets/tokenizer', f'chat_template_path={src}/{WORKER_REL}/chat-template.jinja',
       f'hf_train_files={DATA}', f'load_parameters_path={RECIPE["base_checkpoint"]}',

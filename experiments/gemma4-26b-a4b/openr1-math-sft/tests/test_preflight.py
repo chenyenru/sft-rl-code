@@ -82,6 +82,11 @@ def test_layouts():
     assert t['per_device_batch_size'] * t['devices'] == RECIPE['microbatch_rows']
     assert t['ici_fsdp_parallelism'] == 16  # one 16,384-token row per fsdp shard on every layout
     assert RECIPE['microbatch_rows'] % t['processes'] == 0  # round-robin rows split evenly over loading hosts
+    # extra args may only change placement, never the training (2026-10-23: v6e-32 needs split physical axes)
+    assert set(a.split('=', 1)[0] for a in t.get('extra_args', [])) <= {'allow_split_physical_axes'}, t.get('extra_args')
+  # v6e-32 is a 4x8 torus: fsdp16 is no product of {4, 8}, so its mesh must split physical axes
+  assert RECIPE['layouts']['v6e-32']['extra_args'] == ['allow_split_physical_axes=true']
+  assert not RECIPE['layouts']['v5p-64'].get('extra_args') and not RECIPE['layouts']['v5p-32'].get('extra_args')
 
 
 def test_maxtext_keys_exist():

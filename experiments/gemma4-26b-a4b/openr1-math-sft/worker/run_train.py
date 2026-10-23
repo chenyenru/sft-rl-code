@@ -133,6 +133,8 @@ def checked_setup(mt_config, *args, **kwargs):
     actual = getattr(mt_config, key)
     if not (math.isclose(actual, expected) if isinstance(expected, float) else actual == expected):
       raise ValueError(f'{key}={actual!r}, recipe {expected!r}')
+  split = 'allow_split_physical_axes=true' in LAYOUT.get('extra_args', [])  # v6e-32: placement only
+  assert bool(mt_config.allow_split_physical_axes) == split, (mt_config.allow_split_physical_axes, split)
   for key in ('dtype', 'weight_dtype', 'mu_dtype'):
     assert 'bfloat16' in str(getattr(mt_config, key)).lower(), (key, getattr(mt_config, key))  # str(DType.BFLOAT16) is upper case
   # Linear warmup then linear decay to 0: MaxText's WSD schedule with a 3% warmup and a 97% linear decay.

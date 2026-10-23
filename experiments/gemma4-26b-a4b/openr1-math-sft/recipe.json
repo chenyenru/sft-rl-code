@@ -24,7 +24,8 @@
   "1 epoch in file order (MaxText shuffling off): the grid pool first, then a seeded shuffle; the source recipe shuffled 2 epochs",
   "LR schedule: linear warmup 3% then linear decay to 0 (MaxText wsd with 0.97 linear decay, final fraction 0) instead of cosine 5% warmup, final 0.1",
   "checkpoints every 39 updates (pinned 78/156/312/624/1248 and the final) with the user's retention rule, instead of every 103 kept",
-  "layouts: v5p-64 and v6e-32 fsdp16 x tp2 (pdbs 0.5), v5p-32 fsdp16 (pdbs 1) at 16384 tokens; v6e-32 is unmeasured at 16384"
+  "layouts: v5p-64 and v6e-32 fsdp16 x tp2 (pdbs 0.5), v5p-32 fsdp16 (pdbs 1) at 16384 tokens; v6e-32 is unmeasured at 16384",
+  "v6e-32 sets allow_split_physical_axes=true (placement only; the source recipe listed v6e-32 but never ran it)"
  ],
  "model": "google/gemma-4-26B-A4B",
  "model_revision": "24548b62aa021d562695c04aaf7758a1ea47990b",
@@ -208,7 +209,10 @@
    "ici_fsdp_parallelism": 16,
    "ici_tensor_parallelism": 2,
    "per_device_batch_size": 0.5,
-   "note": "unmeasured at 16384 on 31.25 GB chips (state ~9.5 GB/chip): the first attempt is the measurement; an out-of-memory failure before progress marks the layout failed (launch-state.json layout_failed) and it is not used again"
+   "note": "fsdp16 x tp2 on the 4x8 v6e-32 torus needs allow_split_physical_axes=true (16 is no product of {4, 8}): the first attempt (run 7ff94649, 2026-10-23 00:42 UTC) failed in create_device_mesh without it. Placement only: the same one 16384-token row per fsdp shard, same math. Memory at 16384 on 31.25 GB chips (state ~9.5 GB/chip) is still unmeasured; guarded: a failure before the first optimizer step disables it",
+   "extra_args": [
+    "allow_split_physical_axes=true"
+   ]
   }
  }
 }
