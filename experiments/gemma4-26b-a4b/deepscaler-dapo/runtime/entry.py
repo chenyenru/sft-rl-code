@@ -49,7 +49,7 @@ def validate_config(config, training_devices, sampling_devices, region, layout):
       lr_schedule='warmup_constant', dynamic_sampling=True, dynamic_sampling_max_rounds=10,
       dynamic_sampling_extra_prompts=layouts.EXTRA_PROMPTS,
       overlong_buffer_length=2048, overlong_buffer_penalty=1.0, measure_sampler_mismatch=True,
-      use_agentic_rollout=False)
+      use_agentic_rollout=False, compute_logps_chunk_size=layout['logps_chunk'])
   for name, value in rl_expected.items():
     if config['rl'].get(name) != value:
       raise ValueError(f'Resolved rl config mismatch: {name}={config["rl"].get(name)!r}, expected {value!r}')

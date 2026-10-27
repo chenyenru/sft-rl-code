@@ -31,11 +31,27 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 EXPERIMENT_ID = 'gemma4-26b-a4b-deepscaler-dapo-20261008'
 PROJECT = 'vision-mix'
-NODE = 'rebecca-jobman-east5-v5p32-extra-202609-rf5b286ed8aa89d9fe0fb'
-ZONE = 'us-east5-a'
-RESOURCE_ID = 'east5-v5p32-extra-20260915:0'
-ACCELERATOR = 'v5p-32'
-HOSTS = 4
+# Jobman slots this run may use, in order of preference; one active placement at a time. The node name
+# is the last known one; supervise.py follows Jobman replacements.
+PLACEMENTS = {
+    'east5-v5p32': dict(resource_id='east5-v5p32-extra-20260915:0', accelerator='v5p-32', hosts=4, zone='us-east5-a',
+                        node='rebecca-jobman-east5-v5p32-extra-202609-rf5b286ed8aa89d9fe0fb'),
+    # Added 2026-10-10 at the user's request (the us-east5-b v6e-32 not used by the Qwen3.5 GRPO run).
+    'east5b-v6e32': dict(resource_id='us-east5-v6e32-five-20260914:2', accelerator='v6e-32', hosts=8,
+                         zone='us-east5-b', node='rebecca-jobman-us-east5-v6e32-five-2026-ree2942c018b22e614a0e'),
+}
+PLACEMENT = NODE = ZONE = RESOURCE_ID = ACCELERATOR = HOSTS = None
+
+
+def use(name, node=None, zone=None):
+  """Point the module at a placement (optionally at its current node)."""
+  global PLACEMENT, NODE, ZONE, RESOURCE_ID, ACCELERATOR, HOSTS  # pylint: disable=global-statement
+  p = PLACEMENTS[name]
+  PLACEMENT, RESOURCE_ID, ACCELERATOR, HOSTS = name, p['resource_id'], p['accelerator'], p['hosts']
+  NODE, ZONE = node or p['node'], zone or p['zone']
+
+
+use('east5-v5p32')
 HOST_ROOT = '/home/rebecca/sft-rl'
 RUNTIME = HOST_ROOT + '/runtime'
 OUTPUT = 'gs://rebecca_east5/afterpretraining/deepscaler-dapo/gemma4-26b-a4b'
@@ -193,6 +209,7 @@ with request_lock(DB.root):
                  checkpoint_id=q['checkpoint'])
         data['experiments'].append(e)
     e['assigned_resource_ids'] = list(dict.fromkeys(e.get('assigned_resource_ids', []) + [q['rid']]))
+    e['compatible_accelerators'] = list(dict.fromkeys(e.get('compatible_accelerators', []) + [q['accelerator']]))
     BoardRegistry.model_validate(data)
     tmp = path.with_suffix('.tmp'); tmp.write_text(yaml.safe_dump(data, sort_keys=False)); tmp.replace(path)
     DB.set_experiment_lifecycle(q['experiment'], 'ACTIVE', note=q['note'])
@@ -200,7 +217,7 @@ with request_lock(DB.root):
     c = STORE.claim(q['experiment'], q['shard'], q['rid'], expected_tpu_name=q['node'])
 print(json.dumps(dict(run_id=c['run_id'], claim_token=c['claim_token'], registry_backup=str(backup))))
 '''
-  q = dict(rid=RESOURCE_ID, experiment=EXPERIMENT_ID, shard=state['shard'], node=NODE, note=run_note,
+  q = dict(rid=RESOURCE_ID, accelerator=ACCELERATOR, experiment=EXPERIMENT_ID, shard=state['shard'], node=NODE, note=run_note,
            title='Gemma 4 26B-A4B base · DeepScaleR · DAPO (16 prompts x 16, 8 per update, 8,192 tokens)',
            task=str(HERE / 'launch.py'),
            checkpoint='gs://rebecca_east5/afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-v5p16-a2/0/items')
@@ -248,10 +265,11 @@ def cmd_start(args):
   per_worker(lambda w: ssh(f'ln -sfn {state["src"]} {src}.tmp && mv -T {src}.tmp {src}', worker=w))
   experiment = f'{src}/experiments/gemma4-26b-a4b/deepscaler-dapo'
   run = f'{HOST_ROOT}/runs/{run_id}'
-  recipe = (HERE / 'recipe.yml').read_text().replace('${EXPERIMENT}', experiment).replace('${ASSETS}', RUNTIME + '/assets')
   sys.path.insert(0, str(HERE / 'runtime'))
   import layouts  # pylint: disable=import-outside-toplevel
   layout = layouts.LAYOUTS[ACCELERATOR]
+  recipe = ((HERE / 'recipe.yml').read_text().replace('${EXPERIMENT}', experiment)
+            .replace('${ASSETS}', RUNTIME + '/assets').replace('${LOGPS_CHUNK}', str(layout['logps_chunk'])))
   updates = args.rollout_steps * (16 // layouts.PROMPTS_PER_UPDATE)  # 16 prompts per rollout step
   command = [f'{RUNTIME}/venv/bin/python', f'{experiment}/runtime/entry.py', f'{run}/recipe.yml',
              f'run_name={job_id}', f'base_output_directory={OUTPUT}', f'num_batches={args.rollout_steps}',
@@ -380,6 +398,8 @@ def save_state(args, state):
 def main():
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   parser.add_argument('--run-dir', default='/home/rebecca/gemma4-deepscaler-dapo-20261008/runs/verify-v5p32')
+  parser.add_argument('--placement', choices=sorted(PLACEMENTS), default='east5-v5p32')
+  parser.add_argument('--node', help='current TPU name, if Jobman replaced the placement\'s last known node')
   sub = parser.add_subparsers(dest='cmd', required=True)
   sub.add_parser('stage')
   sub.add_parser('setup')
@@ -393,6 +413,7 @@ def main():
   p.add_argument('--reason', required=True)
   sub.add_parser('collect')
   args = parser.parse_args()
+  use(args.placement, node=args.node)
   Path(args.run_dir).mkdir(parents=True, exist_ok=True)
   globals()['cmd_' + args.cmd](args)
 

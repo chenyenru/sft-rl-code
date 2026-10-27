@@ -71,6 +71,7 @@ class Supervisor:
 
   def status(self, phase, **kw):
     self.state['phase'] = phase
+    self.state['reason'] = kw.get('reason')
     self.save()
     record = dict(phase=phase, at=time.time(), controller=dict(code_sha=self.guard.sha, pid=os.getpid()),
                   attempt=self.state.get('attempt', {}).get('run_id'), node=self.state.get('node'),
@@ -86,7 +87,9 @@ class Supervisor:
                                  reason='', lines=1)
 
   # ---- cloud and hosts ---------------------------------------------------
-  def resolve_node(self):
+  def resolve_node(self, placement):
+    """Point launch at the placement's current TPU (Jobman follows replacements) and describe it."""
+    launch.use(placement)
     code = ('import json,sys;from jobman.database import Database;'
             'print(json.dumps(Database().resource_observation_identity(sys.argv[1])))')
     p = subprocess.run([launch.JOBMAN_PY, '-c', code, launch.RESOURCE_ID], capture_output=True, text=True,
@@ -94,12 +97,17 @@ class Supervisor:
     ident = json.loads(p.stdout)
     if not ident or ident.get('accelerator') != launch.ACCELERATOR or not ident.get('zone', '').startswith('us-east5'):
       return None
-    launch.NODE, launch.ZONE = ident['tpu_name'], ident['zone']
+    launch.use(placement, node=ident['tpu_name'], zone=ident['zone'])
+    base = dict(placement=placement, accelerator=launch.ACCELERATOR, name=launch.NODE, zone=launch.ZONE)
     try:
       st, health, node_id = launch.node_state()
     except subprocess.CalledProcessError as e:
-      return dict(name=launch.NODE, zone=launch.ZONE, state='NOT_FOUND' if 'NOT_FOUND' in (e.stderr or '') else 'UNKNOWN')
-    return dict(name=launch.NODE, zone=launch.ZONE, id=node_id, state=st, health=health)
+      return dict(base, state='NOT_FOUND' if 'NOT_FOUND' in (e.stderr or '') else 'UNKNOWN')
+    return dict(base, id=node_id, state=st, health=health)
+
+  def use_attempt_node(self, attempt):
+    node = attempt['node']
+    launch.use(node.get('placement', 'east5-v5p32'), node=node['name'], zone=node['zone'])
 
   def worker_states(self, attempt):
     run, units = attempt['run'], attempt['units']
@@ -147,10 +155,25 @@ class Supervisor:
     except SystemExit as e:
       return self.status('PENDING_CAPACITY', reason=f'start refused: {e}')
     started = launch.load_state(a)
-    self.state['attempt'] = dict(dir=str(attempt_dir), run_id=started['run_id'], run=started['run'],
+    self.state['attempt'] = dict(placement=node['placement'], dir=str(attempt_dir), run_id=started['run_id'], run=started['run'],
                                  units=started['units'], node=node, started_at=time.time(),
                                  claim=started['claim'], progress_at=time.time())
     self.status('STARTED')
+    return True
+
+  def start_on_first_free(self):
+    """Start on the first placement (in launch.PLACEMENTS order) whose TPU is READY with idle devices."""
+    waiting = {}
+    for placement in launch.PLACEMENTS:
+      node = self.resolve_node(placement)
+      self.state['node'] = node
+      if node is None:
+        waiting[placement] = 'no us-east5 TPU in Jobman for ' + launch.RESOURCE_ID
+        continue
+      if self.try_start(node):
+        return
+      waiting[placement] = self.state.get('reason')
+    self.status('PENDING_CAPACITY', reason='; '.join(f'{k}: {v}' for k, v in waiting.items()))
 
   def count_failure(self, node_id):
     self.state['failures_without_progress'][node_id] = self.state['failures_without_progress'].get(node_id, 0) + 1
@@ -177,7 +200,7 @@ class Supervisor:
       self.state.setdefault('unclosed_claims', []).append(dict(claim=attempt['claim'], reason=reason))
       self.close_claims()
     else:
-      launch.NODE, launch.ZONE = attempt['node']['name'], attempt['node']['zone']
+      self.use_attempt_node(attempt)
       try:
         launch.cmd_collect(a)
       except Exception as e:  # pylint: disable=broad-exception-caught
@@ -248,6 +271,7 @@ class Supervisor:
       self.sync_wandb(attempt)
 
   def complete(self, attempt, step):
+    self.use_attempt_node(attempt)
     run, job = attempt['run'], launch.EXPERIMENT_ID + '-' + self.args.shard
     uri = f'{launch.OUTPUT}/{job}/checkpoints/actor/{step}/_CHECKPOINT_METADATA'
     meta = subprocess.run(['gcloud', 'storage', 'cat', uri], capture_output=True, check=True).stdout
@@ -271,6 +295,7 @@ class Supervisor:
 
   def sync_wandb(self, attempt):
     """Copy the offline run from JAX process 0's host and sync it from the controller."""
+    self.use_attempt_node(attempt)
     run = attempt['run']
     dest = Path(attempt['dir']) / 'wandb-sync'
     dest.mkdir(parents=True, exist_ok=True)
@@ -300,16 +325,15 @@ class Supervisor:
     while not self.state.get('completed'):
       try:
         self.guard.tick()
-        node = self.resolve_node()
-        self.state['node'] = node
         if self.state.get('unclosed_claims'):
           self.close_claims()
-        if self.state.get('attempt'):
+        attempt = self.state.get('attempt')
+        if attempt:  # one placement at a time: only the attempt's own slot is watched
+          node = self.resolve_node(attempt.get('placement', 'east5-v5p32'))
+          self.state['node'] = node
           self.observe(node)
-        elif node is None:
-          self.status('PENDING_CAPACITY', reason='Jobman has no us-east5 v5p-32 for ' + launch.RESOURCE_ID)
         else:
-          self.try_start(node)
+          self.start_on_first_free()
       except Exception as e:  # pylint: disable=broad-exception-caught
         self.state['last_error'] = dict(at=time.time(), error=str(e)[:2000], traceback=traceback.format_exc()[-4000:])
         self.status('SUPERVISOR_ERROR', error=str(e)[:500])

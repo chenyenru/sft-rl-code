@@ -28,7 +28,15 @@ LAYOUTS = {
     # only 50.13 GB were free. So vLLM is offloaded during training (as in every GSM8K production
     # run); gemma_serial_residency resumes it between mini-batches of a rollout step.
     'v5p-32': dict(zones=('us-east5-a',), hosts=4, devices=16, micro=1, fsdp=8, tp=2,
-                   rollout_ep=8, max_num_seqs=256, offload=True, kv_blocks=18944),
+                   rollout_ep=8, max_num_seqs=256, offload=True, kv_blocks=18944, logps_chunk=0),
+    # 8 hosts x 4 chips, 31.25 GiB HBM per chip (2026-10-10). Same recipe and micro-batch (one prompt group,
+    # 16 x 9,216 tokens), now one sequence per FSDP shard. fp32 state is ~14 GiB/chip (v5p-32: 27.7 GiB over
+    # half the chips), and the full-logits training step needed ~28 GB of scratch per sequence on v5p-32
+    # (56 GB for 2), dominated by [tokens, 262,144-vocab] fp32 logits. Trainer log-probs are therefore
+    # computed from hidden states in 512-token chunks (tunix compute_logps_chunk_size; same values).
+    # The KV cache keeps the v5p-32 token count (606,208), spread over twice the chips.
+    'v6e-32': dict(zones=('us-east5-b',), hosts=8, devices=32, micro=1, fsdp=16, tp=2,
+                   rollout_ep=16, max_num_seqs=256, offload=True, kv_blocks=18944, logps_chunk=512),
 }
 LAYOUT_KEYS = ('train_micro_batch_size', 'ici_fsdp_parallelism', 'ici_tensor_parallelism',
                'rollout_expert_parallelism', 'rollout_tensor_parallelism', 'max_num_seqs',

@@ -49,6 +49,7 @@ rl:
   overlong_buffer_length: 2048
   overlong_buffer_penalty: 1.0
   measure_sampler_mismatch: true
+  compute_logps_chunk_size: ${LOGPS_CHUNK}   # per layout (runtime/layouts.py); 0 = full logits
   use_agentic_rollout: false
   reshard_chunk_size: 420
 
