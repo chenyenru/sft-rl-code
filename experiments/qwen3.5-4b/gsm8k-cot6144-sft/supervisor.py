@@ -37,11 +37,11 @@ def save(path, value):
   t.replace(path)
 
 
-def final_checkpoint_exists():
+def final_checkpoint_exists(node):
+  """The final checkpoint's step directory once its _CHECKPOINT_METADATA exists (checked from worker 0), else None."""
   out = launch.RECIPE['output']
-  uri = f'{out["base_output_directory"]}/{out["run_name"]}/checkpoints/{FINAL}/_CHECKPOINT_METADATA'
-  p = subprocess.run(['gcloud', 'storage', 'objects', 'describe', uri, '--format=value(name)'], capture_output=True, text=True)
-  return uri if p.returncode == 0 else None
+  uri = f'{out["base_output_directory"]}/{out["run_name"]}/checkpoints/{FINAL}'
+  return uri if launch.object_exists(uri + '/_CHECKPOINT_METADATA', node) else None
 
 
 def lifecycle(state_name, note):
@@ -176,7 +176,7 @@ def tick(args, sv):
       status['wandb_error'] = str(e)[-300:]
   finished = all(h and h.get('state') == 'SUCCEEDED' and h.get('exit_code') == 0 for h in hosts)
   if finished and step >= launch.RECIPE['optimizer_updates']:
-    uri = final_checkpoint_exists()
+    uri = final_checkpoint_exists(node)
     if uri:
       receipt = launch.cmd_collect(args)
       try:
@@ -184,7 +184,7 @@ def tick(args, sv):
       except Exception as e:
         status['wandb_error'] = str(e)[-300:]
       # Durable before Jobman: if the claim or slice is lost now, the next tick closes the record without a slice.
-      state['completion_ready'] = dict(uri=uri, checksum=launch.checkpoint_checksum(uri + '/_CHECKPOINT_METADATA'),
+      state['completion_ready'] = dict(uri=uri, checksum=launch.checkpoint_checksum(uri + '/_CHECKPOINT_METADATA', node),
                                        receipt=receipt, run_id=state['run_id'], at=now)
       launch.save_state(args, state)
       launch.jobman('SUCCEEDED', state, dict(phase='TRAINING_COMPLETE', optimizer_step=step, checkpoint=uri, outputs=receipt),

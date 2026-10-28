@@ -179,13 +179,41 @@ def setup_status(state, node=None):
   return rl.setup_status(state, node)
 
 
-def object_exists(uri):
-  return subprocess.run(['gcloud', 'storage', 'objects', 'describe', uri, '--format=value(name)'], capture_output=True).returncode == 0
+def tpu_shell(node, script, worker=0, timeout=900):
+  """Run a bash script on one TPU worker and return the CompletedProcess.
+
+  Every Cloud Storage call runs on the TPU: the controller (vis-della, outside Google Cloud) makes none itself and
+  receives only short marker lines over SSH (user 2026-10-28)."""
+  return rl.ssh('bash -c ' + shlex.quote('set -euo pipefail\n' + script), worker=worker, timeout=timeout, check=False,
+                identity=node)
 
 
-def bucket_region(bucket):
-  return subprocess.run(['gcloud', 'storage', 'buckets', 'describe', f'gs://{bucket}', '--format=value(location)'],
-                        check=True, capture_output=True, text=True).stdout.strip().lower()
+def marker(p, prefix):
+  """The value after `prefix` on the last stdout line carrying it; RuntimeError if SSH or the script failed first."""
+  for line in reversed(p.stdout.splitlines()):
+    if line.startswith(prefix):
+      return line[len(prefix):].strip()
+  raise RuntimeError(f'TPU command failed ({p.returncode}): {(p.stderr or "")[-600:]}{p.stdout[-600:]}')
+
+
+def region_check(bucket, region):
+  """Shell for the TPU: exit 3 unless gs://bucket is in `region` (never copy across regions)."""
+  return (f'loc=$(gcloud storage buckets describe gs://{bucket} --format="value(location)" | tr "[:upper:]" "[:lower:]")\n'
+          f'if [ "$loc" != {shlex.quote(region)} ]; then\n'
+          f'  echo "REGION_MISMATCH gs://{bucket} is in ${{loc:-unknown}}, the slice is in {region}"; exit 3\n'
+          f'fi\n')
+
+
+def object_exists(uri, node):
+  """Whether a bucket object exists, asked from worker 0. A failed lookup counts as missing, as before."""
+  p = tpu_shell(node, f'if gcloud storage objects describe {shlex.quote(uri)} --format="value(name)" >/dev/null; '
+                      f'then echo OBJECT=yes; else echo OBJECT=no; fi')
+  return marker(p, 'OBJECT=') == 'yes'
+
+
+def bucket_region(bucket, node):
+  p = tpu_shell(node, f'loc=$(gcloud storage buckets describe gs://{bucket} --format="value(location)")\necho "REGION=$loc"')
+  return marker(p, 'REGION=').lower()
 
 
 def ensure_base_checkpoint(state, node):
@@ -195,10 +223,10 @@ def ensure_base_checkpoint(state, node):
   setup downloaded, with the converter and arguments that produced the us-east5 one (../gsm8k-grpo/launch.py
   cmd_convert). Nothing is copied across regions. Non-blocking: the supervisor polls it under the held claim."""
   items = RECIPE['base_checkpoint']
-  if object_exists(items + '/_METADATA'):
+  if object_exists(items + '/_METADATA', node):
     return None
   bucket = items.removeprefix('gs://').split('/', 1)[0]
-  if bucket_region(bucket) != node['zone'].rsplit('-', 1)[0]:
+  if bucket_region(bucket, node) != node['zone'].rsplit('-', 1)[0]:
     raise SystemExit(f'{items} is not in the slice region {node["zone"]}')  # never convert into another region
   root = items.removesuffix('/0/items')
   unit = f'qwen35g-sft-convert-{state["bundle_key"][:8]}'
@@ -238,10 +266,13 @@ def jobman(state_name, state, detail, output_uri=None, output_checksum=None):
     raise RuntimeError(f'Jobman observe {state_name} failed: {p.stderr[-600:]}')
 
 
-def checkpoint_checksum(metadata_uri):
-  """sha256 of the final checkpoint's _CHECKPOINT_METADATA (one small object read)."""
-  data = subprocess.run(['gcloud', 'storage', 'cat', metadata_uri], check=True, capture_output=True).stdout
-  return 'sha256:' + hashlib.sha256(data).hexdigest()
+def checkpoint_checksum(metadata_uri, node):
+  """sha256 of the final checkpoint's _CHECKPOINT_METADATA (one small object read), computed on worker 0."""
+  p = tpu_shell(node, f'sum=$(gcloud storage cat {shlex.quote(metadata_uri)} | sha256sum | cut -c1-64)\necho "SHA256=$sum"')
+  digest = marker(p, 'SHA256=')
+  if len(digest) != 64 or set(digest) - set('0123456789abcdef'):
+    raise RuntimeError(f'bad checksum from worker 0 for {metadata_uri}: {digest!r}')
+  return 'sha256:' + digest
 
 
 def finalize_recorded_completion(state):
@@ -393,39 +424,44 @@ OUTPUT_FILES = ('sft-worker.log', 'sft-worker-status.json', 'sft-unit.log', 'bud
                 'token-counts.jsonl', 'resolved-config-worker-*.json', 'progress-worker-*.json')
 
 
-def cmd_collect(args):
-  """Copy every host's logs, status, budget records and token counts to the controller and the regional bucket.
+def collect_script(bucket, region, dest):
+  """Shell for one host: check the bucket region, then upload this host's output files to `dest` (a bucket prefix)."""
+  return (region_check(bucket, region) + f'cd {RUN}\n'
+          f'set -- $(ls -d {" ".join(OUTPUT_FILES)} 2>/dev/null || true)\n'
+          f'if [ "$#" -gt 0 ]; then gcloud storage cp "$@" {dest}/; fi\n'
+          'echo "UPLOADED=$#"')
 
-  The per-update token-distribution .npz files are uploaded by JAX process 0 during training; this records how
-  many are in the bucket (one listing of that prefix)."""
+
+def token_count_script(bucket, region, prefix):
+  """Shell for worker 0: count the token-distribution .npz files under `prefix` (one listing of that prefix)."""
+  return (region_check(bucket, region) +
+          f'n=$(gcloud storage ls {prefix} | grep -c "\\.npz$" || true)\n'
+          'echo "NPZ=$n"')
+
+
+def cmd_collect(args):
+  """Each host uploads its logs, status, budget records and token counts straight to the regional bucket.
+
+  Nothing comes down to the controller: every Cloud Storage call runs on the TPU, and each host returns one short
+  line over SSH (user 2026-10-28: the vis-della controller makes no GCS calls and downloads no outputs). The
+  per-update token-distribution .npz files are uploaded by JAX process 0 during training; worker 0 counts them."""
   state = load_state(args)
   node = identity()
-  dest = Path(args.run_dir) / 'outputs' / state['run_id']
-  for w in range(rl.HOSTS):
-    tar = dest / f'worker-{w:02d}.tar'
-    tar.parent.mkdir(parents=True, exist_ok=True)
-    with tar.open('wb') as f:
-      subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', node['tpu_name'], f'--project={rl.PROJECT}', f'--zone={node["zone"]}',
-                      f'--worker={w}', f'--ssh-key-file={rl.SSH_KEY}', '--quiet',
-                      '--command=cd ' + RUN + ' && tar -cf - --ignore-failed-read $(ls -d ' + ' '.join(OUTPUT_FILES) + ' 2>/dev/null)'],
-                     stdout=f, timeout=900, check=False)
-    out = dest / f'worker-{w:02d}'
-    out.mkdir(exist_ok=True)
-    if tar.stat().st_size:
-      subprocess.run(['tar', '-xf', str(tar), '-C', str(out)], check=True)
-    tar.unlink()
   o = RECIPE['output']
+  region = node['zone'].rsplit('-', 1)[0]
   prefix = f'{o["base_output_directory"]}/{o["run_name"]}'
-  location = subprocess.run(['gcloud', 'storage', 'buckets', 'describe', f'gs://{o["bucket"]}', '--format=value(location)'],
-                            check=True, capture_output=True, text=True).stdout.strip().lower()
-  assert location == node['zone'].rsplit('-', 1)[0], (location, node['zone'])  # never copy across regions
-  subprocess.run(['gcloud', 'storage', 'cp', '-r', str(dest), f'{prefix}/run-outputs/'], check=True, capture_output=True, timeout=1800)
-  listing = subprocess.run(['gcloud', 'storage', 'ls', f'{prefix}/token-distribution/'], capture_output=True, text=True)
-  npz = sorted(l for l in listing.stdout.split() if l.endswith('.npz'))
-  receipt = dict(at=time.time(), run_id=state['run_id'], local=str(dest), bucket=f'{prefix}/run-outputs/{dest.name}',
-                 token_distribution_prefix=f'{prefix}/token-distribution/', token_distribution_files=len(npz),
+  dest = f'{prefix}/run-outputs/{state["run_id"]}'
+  uploaded = []
+  for w in range(rl.HOSTS):
+    p = tpu_shell(node, collect_script(o['bucket'], region, f'{dest}/worker-{w:02d}'), worker=w, timeout=1800)
+    uploaded.append(int(marker(p, 'UPLOADED=')))
+  npz = int(marker(tpu_shell(node, token_count_script(o['bucket'], region, f'{prefix}/token-distribution/')), 'NPZ='))
+  receipt = dict(at=time.time(), run_id=state['run_id'], bucket=dest, files_per_worker=uploaded,
+                 token_distribution_prefix=f'{prefix}/token-distribution/', token_distribution_files=npz,
                  expected_updates=RECIPE['optimizer_updates'])
-  (dest / 'collect-receipt.json').write_text(json.dumps(receipt, indent=1))
+  local = Path(args.run_dir) / 'outputs' / state['run_id']
+  local.mkdir(parents=True, exist_ok=True)
+  (local / 'collect-receipt.json').write_text(json.dumps(receipt, indent=1))
   print(json.dumps(receipt))
   return receipt
 
