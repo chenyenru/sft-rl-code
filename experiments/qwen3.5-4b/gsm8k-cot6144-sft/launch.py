@@ -43,6 +43,9 @@ if SITE:
   EXPERIMENT_ID, CANDIDATES, FALLBACK_OWNER, RUN_DIR = RECIPE['experiment'], list(RECIPE['candidates']), None, RECIPE['run_dir']
 RESOURCE_ID = CANDIDATES[0]
 rl.ACCELERATORS = tuple(RECIPE['layouts'])
+# rl.hosts()/per_worker() size by rl's own table, which lacks this recipe's v6e-16 (europe-west4 site): register every
+# layout's host count so devices_idle and per-host commands cover the slice (KeyError: 'v6e-16' otherwise).
+rl.HOSTS_BY_ACCELERATOR.update({a: layout['processes'] for a, layout in RECIPE['layouts'].items()})
 rl.EXPERIMENT_ID = EXPERIMENT_ID
 RUN = rl.BASE + '/sft-run'
 DATA = rl.BASE + '/data/gsm8k-distilled/train.jsonl'

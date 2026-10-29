@@ -142,3 +142,10 @@ def test_sources_build_no_controller_side_storage_command():
       if isinstance(node, ast.List) and len(node.elts) >= 2:
         head = [e.value for e in node.elts[:2] if isinstance(e, ast.Constant)]
         assert head != ['gcloud', 'storage'], f'{name}:{node.lineno} builds a controller-side storage command'
+
+
+def test_every_recipe_layout_has_a_host_count():
+  """rl.per_worker sizes by rl.HOSTS_BY_ACCELERATOR; the europe-west4 v6e-16 (4 hosts) is not in rl's own table."""
+  for accelerator, layout in launch.RECIPE['layouts'].items():
+    assert launch.rl.hosts(dict(accelerator=accelerator)) == layout['processes']
+  assert launch.rl.hosts(dict(accelerator='v6e-16')) == 4
