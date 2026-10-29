@@ -184,7 +184,7 @@ def tick(args, sv):
       except Exception as e:
         status['wandb_error'] = str(e)[-300:]
       # Durable before Jobman: if the claim or slice is lost now, the next tick closes the record without a slice.
-      state['completion_ready'] = dict(uri=uri, checksum=launch.checkpoint_checksum(uri + '/_CHECKPOINT_METADATA'),
+      state['completion_ready'] = dict(uri=uri, checksum=launch.checkpoint_checksum(uri),
                                        receipt=receipt, run_id=state['run_id'], at=now)
       launch.save_state(args, state)
       launch.jobman('SUCCEEDED', state, dict(phase='TRAINING_COMPLETE', optimizer_step=step, checkpoint=uri, outputs=receipt),
