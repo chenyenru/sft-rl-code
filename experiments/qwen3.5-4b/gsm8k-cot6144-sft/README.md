@@ -72,4 +72,6 @@ On completion the supervisor:
 - counts the token-distribution files;
 - syncs W&B and closes the Jobman claim.
 
+W&B: workers log offline. Every 10 minutes each host syncs its own changed offline runs straight to W&B; the controller sends its `wandb login` key on the SSH stdin and it is never written to the TPU.
+
 Nothing is published to Hugging Face.

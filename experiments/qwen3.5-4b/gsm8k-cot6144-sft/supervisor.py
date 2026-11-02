@@ -26,6 +26,7 @@ rl = launch.rl
 
 CODE_SHA = hashlib.sha256(b''.join((HERE / n).read_bytes() for n in ('supervisor.py', 'launch.py'))).hexdigest()[:16]
 STALE_SECONDS = 30 * 60
+SSH_LOST_SECONDS = 26 * 3600  # outlasts an egress-cap refusal, which ends at 00:00 UTC
 WANDB_EVERY = 600
 TICK = 60
 FINAL = launch.RECIPE['trainer_steps']
@@ -105,6 +106,15 @@ def finalize(args, state, status, jobman_run_id):
                          f'files at {receipt["token_distribution_prefix"]}; Jobman run {jobman_run_id}')
   status.update(phase='COMPLETED', final_checkpoint=done['uri'], outputs=receipt)
   return status
+
+
+def hold_for_lost_ssh(sv, hosts, now):
+  """Failed SSH is no evidence about training (it keeps running; a stop could not reach it either), so hold rather than stop the run and tell
+  Jobman the slice is free. Only a slice unreachable for SSH_LOST_SECONDS while still READY goes through the normal stale path."""
+  if not any(h and 'ssh_error' in h for h in hosts):
+    sv.pop('ssh_lost_at', None)
+    return False
+  return now - sv.setdefault('ssh_lost_at', now) < SSH_LOST_SECONDS
 
 
 def tick(args, sv):
@@ -192,6 +202,9 @@ def tick(args, sv):
       return finalize(args, state, status, state['run_id'])
   failed = any(h and h.get('state') == 'FAILED' for h in hosts) or (finished and step < launch.RECIPE['optimizer_updates'])
   stale = now - last_log > STALE_SECONDS
+  if not failed and hold_for_lost_ssh(sv, hosts, now):
+    status.update(phase='SSH_UNAVAILABLE', reason=f'no SSH to {sum(bool(h and "ssh_error" in h) for h in hosts)} host(s); not treated as a failure')
+    return status
   if failed or stale:
     reason = f'failed={failed} stale={stale} steps={steps}'
     record_failure(sv, reason)

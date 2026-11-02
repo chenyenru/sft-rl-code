@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import netrc
 import os
 import shlex
 import subprocess
@@ -36,11 +37,11 @@ CANDIDATES = ['us-east5-b-v6e64-one-20261012:0', 'us-east5-v6e-64-machine:0']
 # read at each selection) only while that run's Jobman lifecycle is PAUSED. Its reservation is left in place.
 FALLBACK_OWNER = 'qwen35-4b-base-deepscaler-grpo-20261009'
 RECIPE = site_config.load(HERE / 'recipe.json', SITE or '')
-RUN_DIR = '/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-20261012'
+RUN_DIR = str(Path.home() / 'qwen35-4b-gsm8k-cot6144-sft-20261012')
 if SITE:
   # User 2026-10-12: separate run per site (env SFT_SITE), e.g. europe-west4 on the v6e-16 taken from the paused Gemma
   # base-start run. Only its own candidates; no DeepScaleR fallback.
-  EXPERIMENT_ID, CANDIDATES, FALLBACK_OWNER, RUN_DIR = RECIPE['experiment'], list(RECIPE['candidates']), None, RECIPE['run_dir']
+  EXPERIMENT_ID, CANDIDATES, FALLBACK_OWNER, RUN_DIR = RECIPE['experiment'], list(RECIPE['candidates']), None, os.path.expanduser(RECIPE['run_dir'])
 RESOURCE_ID = CANDIDATES[0]
 rl.ACCELERATORS = tuple(RECIPE['layouts'])
 # rl.hosts()/per_worker() size by rl's own table, which lacks this recipe's v6e-16 (europe-west4 site): register every
@@ -102,7 +103,7 @@ def reserved_for_other(resource_id):
   with urllib.request.urlopen('http://127.0.0.1:8787/api/snapshot', timeout=25) as r:
     row = next(x for x in json.load(r)['resources'] if x['resource_id'] == resource_id)
   owner = (row.get('reservation') or {}).get('experiment_id')
-  central = subprocess.run([rl.JOBMAN_PY, '-c', 'import sys,json;sys.path.insert(0,"/home/rebecca/controller/central-recovery-20260920");'
+  central = subprocess.run([rl.JOBMAN_PY, '-c', f'import sys,json;sys.path.insert(0,"{Path.home()}/controller/central-recovery-20260920");'
                             'import staging_reservations;print(json.dumps(staging_reservations.reservations()))'],
                            check=True, capture_output=True, text=True).stdout
   held = json.loads(central).get(row.get('tpu_name'))
@@ -157,10 +158,10 @@ def cmd_stage(args):
   rl.cmd_stage(args)  # writes bundle_key/src/staged_node into this run dir's launch-state.json
   node = identity()
   digest = RECIPE['train_jsonl_sha256']
-  src = Path(RECIPE['train_jsonl'])
+  src = Path(RECIPE['train_jsonl']).expanduser()
   assert hashlib.sha256(src.read_bytes()).hexdigest() == digest
   remote = f'/tmp/qwen35g-sft-train-{digest[:12]}.jsonl'
-  subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'scp', str(src), f'{node["tpu_name"]}:{remote}', f'--project={rl.PROJECT}',
+  subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'scp', str(src), f'{rl.TPU_USER}@{node["tpu_name"]}:{remote}', f'--project={rl.PROJECT}',
                   f'--zone={node["zone"]}', '--worker=all', f'--ssh-key-file={rl.SSH_KEY}', '--quiet'],
                  check=True, capture_output=True, timeout=1800)
   place = (f'set -e; test "$(sha256sum {remote} | cut -c1-64)" = {digest}; mkdir -p $(dirname {DATA}) {RUN}; '
@@ -242,7 +243,7 @@ def ensure_base_checkpoint(state, node):
              'model_name=qwen3.5-4b', 'scan_layers=false', f'base_output_directory={root}',
              'hardware=cpu', 'skip_jax_distributed_system=true', f'--hf_model_path={rl.BASE}/model',
              '--lazy_load_tensors=true', '--save_dtype=bfloat16']
-  env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='cpu', TOKENIZERS_PARALLELISM='false',
+  env = dict(HOME=rl.TPU_HOME, PYTHONUNBUFFERED='1', JAX_PLATFORMS='cpu', TOKENIZERS_PARALLELISM='false',
              HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
   rl.ssh(f'mkdir -p {RUN}; ' + rl.systemd_run(unit, command, env, log, f'{state["src"]}/third_party/maxtext'), worker=0, identity=node)
   state.setdefault('base_conversions', []).append(dict(at=time.time(), unit=unit, node_id=state.get('node_id'), previous=probe.strip()[-300:]))
@@ -352,7 +353,7 @@ def cmd_start(args):
   if str(described.get('id')) != state.get('node_id'):
     raise SystemExit('The claimed TPU instance was replaced; close the claim and claim again.')
   claim = state['claim']
-  env = dict(HOME='/home/rebecca', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
+  env = dict(HOME=rl.TPU_HOME, PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
              HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=f'{state["src"]}/{WORKER_REL}', WANDB_MODE='offline',
              WANDB_SILENT='true', WANDB_DIR=RUN, SFT_DATA=DATA, SFT_RUN_DIR=RUN, SFT_RUN_ID=claim['run_id'],
              SFT_ACCELERATOR=state['accelerator'], SFT_SITE=SITE or '',
@@ -403,7 +404,7 @@ def cmd_stop(args):
   node = identity()
   tag = state['run_id'][:8]
   pattern = WORKER_REL.replace('/worker', '/[w]orker') + '/(run_train|tracked_entry).py'
-  rl.per_worker(lambda w: rl.ssh(f'sudo -n systemctl stop qwen35g-sft-{tag}-w{w} 2>/dev/null || true; pkill -u rebecca -f "{pattern}" || true',
+  rl.per_worker(lambda w: rl.ssh(f'sudo -n systemctl stop qwen35g-sft-{tag}-w{w} 2>/dev/null || true; pkill -u {rl.TPU_USER} -f "{pattern}" || true',
                                  worker=w, check=False, identity=node))
   if state.get('claim') and not state.get('claim_closed'):
     for attempt in range(25):
@@ -469,22 +470,51 @@ def cmd_collect(args):
   return receipt
 
 
+def wandb_api_key():
+  """The controller's W&B key (from `wandb login`). It only ever travels on the ssh stdin, never in a command line, a file or a message."""
+  key = os.environ.get('WANDB_API_KEY')
+  if not key:
+    try:
+      auth = netrc.netrc(os.path.expanduser('~/.netrc')).authenticators('api.wandb.ai')
+    except Exception:  # pylint: disable=broad-except
+      auth = None  # a parse error can quote the file: no details
+    key = auth and auth[2]
+  if not key:
+    raise RuntimeError('no W&B key on the controller: the user runs `wandb login`')
+  return key
+
+
+def wandb_sync_script():
+  """Shell for one host: reads the key from stdin into this shell's environment (never written to the TPU), syncs each offline run whose
+  file changed since its last sync, and prints one short line per run; wandb's own output stays in wandb-sync.log on the host."""
+  py = f'{rl.RUNTIME}/venv/bin/python'
+  return f"""IFS= read -r WANDB_API_KEY; export WANDB_API_KEY
+cd {RUN} 2>/dev/null && test -d wandb || exit 0
+for r in wandb/offline-run-*; do
+  test -d "$r" || continue
+  size=$(stat -c %s "$r"/*.wandb 2>/dev/null | paste -sd+)
+  test "$size" = "$(cat "$r/.synced-size" 2>/dev/null)" && continue
+  if timeout 300 {py} -m wandb sync --include-synced "$r" >> wandb-sync.log 2>&1; then
+    echo "$size" > "$r/.synced-size"; echo "$(basename "$r") synced"
+  else
+    rc=$?; echo "$(basename "$r") failed $rc"
+  fi
+done"""
+
+
 def cmd_sync_wandb(args):
-  """W&B runs offline on JAX process 0 (any host); copy every host's offline runs and sync them."""
+  """W&B runs offline on JAX process 0 (any host). Each host syncs its own offline runs straight to W&B (user 2026-11-02, "yes do this": the
+  vis-della controller stops copying them down); only one short line per run comes back."""
   node = identity()
-  local = Path(args.run_dir) / 'wandb-offline'
-  local.mkdir(parents=True, exist_ok=True)
+  key = wandb_api_key()
+  errors = []
   for w in range(rl.HOSTS):
-    tar = local / f'worker-{w}.tar'
-    with tar.open('wb') as f:
-      p = subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', node['tpu_name'], f'--project={rl.PROJECT}', f'--zone={node["zone"]}',
-                          f'--worker={w}', f'--ssh-key-file={rl.SSH_KEY}', '--quiet', f'--command=cd {RUN} && test -d wandb && tar -cf - wandb || true'],
-                         stdout=f, timeout=600)
-    if tar.stat().st_size:
-      subprocess.run(['tar', '-xf', str(tar), '-C', str(local)], check=True)
-  for run in sorted((local / 'wandb').glob('offline-run-*')) if (local / 'wandb').exists() else []:
-    p = subprocess.run([rl.WANDB_CLI, 'sync', '--include-synced', str(run)], capture_output=True, cwd=local, text=True)
-    print(run.name, p.returncode)
+    p = rl.ssh(wandb_sync_script(), worker=w, timeout=600, check=False, stdin=key + '\n', identity=node)
+    print(f'worker {w}: {p.stdout.strip()[-500:]}')
+    if p.returncode or ' failed ' in p.stdout:
+      errors.append(f'worker {w} rc={p.returncode}: {p.stdout.strip()[-200:]}')
+  if errors:
+    raise RuntimeError('W&B sync: ' + '; '.join(errors))
 
 
 def main():

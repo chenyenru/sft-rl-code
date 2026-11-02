@@ -40,16 +40,18 @@ RESOURCE_ID = 'east5-v5p64-extra-20260915:0'  # replaced by launch-state.json's 
 # (user: v5p-64 replacement stuck in WAITING_FOR_RESOURCES at step 212) with the same 256-sequence batch.
 HOSTS_BY_ACCELERATOR = {'v5p-64': 8, 'v6e-32': 8, 'v5p-32': 4, 'v6e-64': 16}
 ACCELERATORS = tuple(HOSTS_BY_ACCELERATOR)
-BASE = '/home/rebecca/qwen35-gsm8k-grpo'
+TPU_USER = 'rebecca'  # login and home on the TPUs, whichever controller account runs this (vis-della's is rc1254)
+TPU_HOME = f'/home/{TPU_USER}'
+BASE = f'{TPU_HOME}/qwen35-gsm8k-grpo'
 RUNTIME = BASE + '/runtime'
 RUN = BASE + '/run'
 BUCKET = 'rebecca_east5'
 CHECKPOINT_ROOT = f'gs://{BUCKET}/afterpretraining/qwen3.5-4b/base-maxtext-1001bb4d'
 CHECKPOINT = CHECKPOINT_ROOT + '/0/items'
-TPU_INFERENCE_SRC = Path('/home/rebecca/grpo-gsm8k-20260912/tpu_inference-0.0.0.post2.tar.gz')
-SSH_KEY = '/home/rebecca/.ssh/google_compute_engine'
-JOBMAN_PY = '/home/rebecca/.venvs/jobman-v4/bin/python'
-WANDB_CLI = '/home/rebecca/gemma4-26b-gsm8k-20260911/wandb-observer-venv/bin/wandb'  # 0.30, reads 0.28 offline runs
+TPU_INFERENCE_SRC = Path.home() / 'grpo-gsm8k-20260912/tpu_inference-0.0.0.post2.tar.gz'
+SSH_KEY = str(Path.home() / '.ssh/google_compute_engine')
+JOBMAN_PY = str(Path.home() / '.venvs/jobman-v4/bin/python')
+WANDB_CLI = str(Path.home() / 'gemma4-26b-gsm8k-20260911/wandb-observer-venv/bin/wandb')  # 0.30, reads 0.28 offline runs
 WORKER_REL = 'experiments/qwen3.5-4b/gsm8k-grpo/worker'
 
 
@@ -118,7 +120,7 @@ def select_resource(args):
 
 def ssh(command, worker='all', timeout=900, check=True, stdin=None, identity=None):
   identity = identity or node()
-  cmd = ['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', identity['tpu_name'], f'--project={PROJECT}',
+  cmd = ['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', f'{TPU_USER}@{identity["tpu_name"]}', f'--project={PROJECT}',
          f'--zone={identity["zone"]}', f'--worker={worker}', f'--ssh-key-file={SSH_KEY}', '--quiet',
          f'--command={command}']
   p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=stdin)
@@ -152,7 +154,7 @@ def devices_idle(identity):
 def systemd_run(unit, command, env, log, workdir):
   setenv = ' '.join('--setenv=' + shlex.quote(f'{k}={v}') for k, v in env.items())
   return (f'sudo -n systemctl reset-failed {unit} 2>/dev/null; '
-          f'sudo -n systemd-run --uid=rebecca --collect --unit={unit} --property=WorkingDirectory={workdir} '
+          f'sudo -n systemd-run --uid={TPU_USER} --collect --unit={unit} --property=WorkingDirectory={workdir} '
           f'--property=LimitMEMLOCK=infinity --property=LimitNOFILE=1048576 '
           f'--property=StandardOutput=append:{log} --property=StandardError=append:{log} {setenv} '
           + ' '.join(shlex.quote(c) for c in command) + f' && echo {unit}')
@@ -184,7 +186,7 @@ def cmd_stage(args):
     digest = hashlib.sha256(tar_path.read_bytes()).hexdigest()
     print(f'bundle {key}: {tar_path.stat().st_size / 1e6:.0f} MB sha256 {digest[:16]}', flush=True)
     remote_tar = f'/tmp/qwen35g-bundle-{key}.tar'
-    subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'scp', str(tar_path), f'{identity["tpu_name"]}:{remote_tar}',
+    subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'scp', str(tar_path), f'{TPU_USER}@{identity["tpu_name"]}:{remote_tar}',
                     f'--project={PROJECT}', f'--zone={identity["zone"]}', '--worker=all',
                     f'--ssh-key-file={SSH_KEY}', '--quiet'], check=True, capture_output=True, timeout=1800)
   unpack = (f'set -e; test "$(sha256sum {remote_tar} | cut -c1-64)" = {digest}; '
@@ -208,7 +210,7 @@ def cmd_setup(args):
   start = (f'test -f {RUNTIME}/setup-{key}.json && echo READY && exit 0; '
            f'systemctl is-active --quiet {unit} && echo RUNNING && exit 0; '
            + systemd_run(unit, ['bash', f'{src}/experiments/qwen3.5-4b/gsm8k-grpo/runtime/host_setup.sh'],
-                         dict(REPO=src, GRPO_BASE=BASE, SETUP_KEY=key, HOME='/home/rebecca'), log, src))
+                         dict(REPO=src, GRPO_BASE=BASE, SETUP_KEY=key, HOME=TPU_HOME), log, src))
   for w, out in enumerate(per_worker(lambda w: ssh(start, worker=w, identity=identity).stdout.strip().splitlines()[-1],
                                      identity)):
     print(f'worker {w}: {out}')
@@ -237,7 +239,7 @@ def tool_unit(state, name, command, worker=0, extra_env=None):
   src = state['src']
   unit = f'qwen35g-{name}-{state["bundle_key"][:8]}'
   log = f'{RUN}/{name}.log'
-  env = dict(GRPO_BASE=BASE, GRPO_RUN_DIR=RUN, HOME='/home/rebecca', PYTHONUNBUFFERED='1',
+  env = dict(GRPO_BASE=BASE, GRPO_RUN_DIR=RUN, HOME=TPU_HOME, PYTHONUNBUFFERED='1',
              TOKENIZERS_PARALLELISM='false', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', **(extra_env or {}))
   print(ssh(f'mkdir -p {RUN}; ' + systemd_run(unit, command, env, log, f'{src}/third_party/maxtext'),
             worker=worker, identity=identity).stdout.strip())
@@ -369,7 +371,7 @@ def cmd_start(args):
                   protocol_hash=protocol['protocol_hash'], dataset_revision=protocol['dataset_revision'],
                   seed=protocol['seed'], run_id=run_id, imported_at=time.time())
   worker_dir = f'{state["src"]}/{WORKER_REL}'
-  env = dict(GRPO_BASE=BASE, GRPO_RUN_DIR=RUN, HOME='/home/rebecca', PYTHONUNBUFFERED='1', PYTHONPATH=worker_dir,
+  env = dict(GRPO_BASE=BASE, GRPO_RUN_DIR=RUN, HOME=TPU_HOME, PYTHONUNBUFFERED='1', PYTHONPATH=worker_dir,
              WANDB_MODE='offline', WANDB_SILENT='true')
   py = f'{RUNTIME}/venv/bin/python'
   payload = json.dumps(dict(claim=claim_json, imported=imported))
@@ -516,7 +518,7 @@ def cmd_sync_wandb(args):
   local.mkdir(parents=True, exist_ok=True)
   identity = node()
   with (local / 'latest.tar').open('wb') as f:
-    subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', identity['tpu_name'], f'--project={PROJECT}',
+    subprocess.run(['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', f'{TPU_USER}@{identity["tpu_name"]}', f'--project={PROJECT}',
                     f'--zone={identity["zone"]}', '--worker=0', f'--ssh-key-file={SSH_KEY}', '--quiet',
                     f'--command=cd {RUN} && tar -cf - wandb'], stdout=f, check=True, timeout=600)
   subprocess.run(['tar', '-xf', str(local / 'latest.tar'), '-C', str(local)], check=True)
@@ -544,7 +546,7 @@ def save_state(args, state):
 
 def main():
   parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  parser.add_argument('--run-dir', default='/home/rebecca/qwen35-4b-gsm8k-grpo-20261012')
+  parser.add_argument('--run-dir', default=str(Path.home() / 'qwen35-4b-gsm8k-grpo-20261012'))
   parser.add_argument('--tmp', default='/tmp')
   sub = parser.add_subparsers(dest='cmd', required=True)
   for name in ('select', 'stage', 'setup', 'convert', 'parity', 'sync-wandb'):

@@ -8,8 +8,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 RECIPE = json.loads((HERE / 'recipe.json').read_text())
-GEMMA = Path('/home/rebecca/gsm8k-distilled-6144-20260916/gemma/europe-v6e16-production/production.sh')
-INSTRUMENTATION = Path('/home/rebecca/gsm8k-budget-metrics-20261012/instrumentation')
+GEMMA = Path.home() / 'gsm8k-distilled-6144-20260916/gemma/europe-v6e16-production/production.sh'
+INSTRUMENTATION = Path.home() / 'gsm8k-budget-metrics-20261012/instrumentation'
 ARGS = dict(a.split('=', 1) for a in RECIPE['maxtext_args'])
 # Placement/accumulation mechanics that differ by design (recipe.json cross_family_differences); the global
 # batch (0.5 x 32 devices x 2 microbatches = 32 = 1 x 16 x 2) and the LR schedule length (233 updates) are equal.
@@ -49,7 +49,7 @@ def test_run_train_checks_match_recipe_args():
 
 
 def test_data_and_shared_files():
-  data = Path(RECIPE['train_jsonl'])
+  data = Path(RECIPE['train_jsonl']).expanduser()
   if data.exists():
     assert hashlib.sha256(data.read_bytes()).hexdigest() == RECIPE['train_jsonl_sha256']
     assert sum(1 for _ in data.open()) == RECIPE['training_rows']

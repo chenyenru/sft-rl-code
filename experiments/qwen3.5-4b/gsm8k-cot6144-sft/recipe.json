@@ -11,7 +11,7 @@
   "base_checkpoint": "gs://rebecca_east5/afterpretraining/qwen3.5-4b/base-maxtext-1001bb4d/0/items",
   "dataset": "camel-ai/gsm8k_distilled",
   "dataset_revision": "8bcb2469f88500aa997f70624aad7db76c2a1021",
-  "train_jsonl": "/home/rebecca/gsm8k-distilled-6144-20260916/gemma/data/train.jsonl",
+  "train_jsonl": "~/gsm8k-distilled-6144-20260916/gemma/data/train.jsonl",
   "train_jsonl_sha256": "51cefb46cf9f3ceee0fa23ad7e5cfd9ba0dd0a23b9b6fefd1e97607c94a02ef9",
   "training_rows": 7456,
   "batch_padding_duplicates": 1,
@@ -148,7 +148,7 @@
       "candidates": [
         "europe-west4-v6e16-extra-20260915:0"
       ],
-      "run_dir": "/home/rebecca/qwen35-4b-gsm8k-cot6144-sft-euw4-20261012",
+      "run_dir": "~/qwen35-4b-gsm8k-cot6144-sft-euw4-20261012",
       "base_checkpoint": "gs://rebecca_europe_west4/afterpretraining/qwen3.5-4b/base-maxtext-1001bb4d/0/items",
       "output": {
         "bucket": "rebecca_europe_west4",
