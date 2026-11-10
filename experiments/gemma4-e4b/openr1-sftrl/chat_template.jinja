@@ -1,0 +1,7 @@
+{{- bos_token -}}
+{%- for m in messages -%}
+{%- if m['role'] == 'system' -%}{{- '<|turn>system\n' + m['content'] + '<turn|>\n' -}}
+{%- elif m['role'] == 'user' -%}{{- '<|turn>user\n' + m['content'] + '<turn|>\n' -}}
+{%- else -%}{{- raise_exception('system, user only') -}}{%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}{{- '<|turn>model\n<think>\n' -}}{%- endif -%}
