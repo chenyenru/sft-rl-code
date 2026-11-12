@@ -479,8 +479,10 @@ class Supervisor:
              f'elif grep -q PREPARE_READY {HOST_BASE}/prepare.log; then echo READY; else echo "STOPPED $(tail -c 800 {HOST_BASE}/prepare.log | tr "\\n" " ")"; fi')
     return last_line(ssh(p, probe, 0, timeout=120, check=False))
 
-  def fetch_stats(self):
-    r = subprocess.run(['gcloud', 'storage', 'cat', f'{self.data_prefix()}/stats.json'], capture_output=True, text=True, timeout=120)
+  def fetch_stats(self, p):
+    """Read stats.json from worker 0 of placement p: vis-della's egress meter refuses every Cloud Storage call, so the
+    controller never reads the bucket itself (a few KB over ssh)."""
+    r = ssh(p, f'gcloud storage cat {self.data_prefix()}/stats.json', 0, timeout=120, check=False)
     if r.returncode:
       return None
     return json.loads(r.stdout)
@@ -680,7 +682,7 @@ class Supervisor:
     elif p['phase'] == 'PREPARE':
       st = self.prepare_status(p)
       if st.startswith('READY'):
-        stats = self.fetch_stats()
+        stats = self.fetch_stats(p)
         if not stats:
           raise RuntimeError('prepare reported READY but stats.json is missing')
         self.state['prepare'] = dict(status='READY', session=p['session'], stats=stats, at=time.time())
