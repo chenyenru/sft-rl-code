@@ -1,5 +1,5 @@
 """RL entry points: the prompt matches the SFT prompt, and the reward scores rollouts as SHARED_FORMAT.md says. Run here:
-  uv run --no-project --with pytest --with jinja2 --with 'math-verify[antlr4_13_2]' python -I -m pytest -q test_rl.py
+  uv run --no-project --with pytest --with jinja2 --with 'math-verify[antlr4_9_3]' python -I -m pytest -q test_rl.py
 """
 import importlib.util
 import json

@@ -1,6 +1,6 @@
 """Tests for shared_format.py. Run from data/prompts:
   uv run --no-project --with pytest --with jinja2 --with tokenizers --with huggingface_hub \
-      --with 'math-verify[antlr4_13_2]' python -I -m pytest -q test_shared_format.py
+      --with 'math-verify[antlr4_9_3]' python -I -m pytest -q test_shared_format.py
 """
 import sys
 from pathlib import Path

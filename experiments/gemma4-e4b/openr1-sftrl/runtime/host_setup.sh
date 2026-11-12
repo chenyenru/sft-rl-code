@@ -26,7 +26,9 @@ echo SETUP_PHASE=maxtext
 echo SETUP_PHASE=tunix
 "$uv" pip install --python "$py" -e "$tunix" --no-deps
 echo SETUP_PHASE=extras
-"$uv" pip install --python "$py" 'wandb==0.28.0' 'math-verify[antlr4_13_2]==0.9.0' pyarrow
+# antlr 4.9.3: MaxText's config loader (omegaconf 2.3) needs the 4.9 runtime; math-verify's antlr4_13_2 extra replaced it
+# and broke `import maxtext...` (OmegaConfGrammarLexer ATN deserialize error, 2026-11-12 first attempt).
+"$uv" pip install --python "$py" 'wandb==0.28.0' 'math-verify[antlr4_9_3]==0.9.0' 'antlr4-python3-runtime==4.9.3' pyarrow
 
 echo SETUP_PHASE=tokenizer
 tok=$runtime/tokenizer-${MODEL_REVISION:?}
@@ -36,6 +38,8 @@ JAX_PLATFORMS=cpu "$py" - "$ready" "$tunix" "$maxtext" "$repo" "$tok" <<'PY'
 import importlib.metadata as m, json, pathlib, sys
 ready, tunix_root, maxtext_root, repo, tok_dir = sys.argv[1:6]
 import tunix
+from omegaconf import OmegaConf
+assert OmegaConf.to_container(OmegaConf.create({'a': 1, 'b': '${a}'}), resolve=True)['b'] == 1  # antlr runtime matches omegaconf
 from maxtext.trainers.post_train.sft import train_sft  # noqa: F401  the trainer imports cleanly without vLLM
 from maxtext.models import gemma4
 assert pathlib.Path(gemma4.__file__).resolve().is_relative_to(pathlib.Path(maxtext_root).resolve()), gemma4.__file__
@@ -54,7 +58,7 @@ def version(name):
   except m.PackageNotFoundError:
     return None
 versions = {n: version(n) for n in ['jax', 'jaxlib', 'libtpu', 'flax', 'optax', 'orbax-checkpoint', 'google-tunix', 'transformers',
-                                    'datasets', 'wandb', 'math-verify', 'pyarrow']}
+                                    'datasets', 'wandb', 'math-verify', 'pyarrow', 'antlr4-python3-runtime', 'omegaconf']}
 pathlib.Path(ready).write_text(json.dumps(versions, indent=2))
 print('SETUP_READY ' + json.dumps(versions))
 PY
