@@ -59,6 +59,8 @@ SETUP_DEADLINE = 3 * 3600
 PREPARE_DEADLINE = 6 * 3600
 STALE_PROGRESS = 45 * 60      # no new optimizer step for this long while TRAINING -> inspect the log tail
 MAX_FAILURES = 3              # attempts without measured progress per TPU instance
+UNHEALTHY_GRACE = 20 * 60     # a slice unhealthy (e.g. UNHEALTHY_MAINTENANCE, SSH timing out) this long is treated as gone
+MAX_PREPARE_FAILURES = 3      # prepare.sh failures (not lost slices) before preparation stops and waits for a fix
 POOL_DIR = Path('/home/rc1254/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
 POOL_FILE = POOL_DIR / 'pool.json'
 POOL_FRESH = 1800
@@ -448,7 +450,8 @@ class Supervisor:
            + systemd_run(unit, ['bash', f'{self.src()}/experiments/gemma4-e4b/openr1-sftrl/runtime/prepare.sh'], env,
                          f'{HOST_BASE}/prepare.log', self.src()))
     ssh(p, f'mkdir -p {HOST_BASE}; ' + cmd, 0, timeout=180)
-    self.state['prepare'] = dict(status='RUNNING', session=p['session'], started_at=time.time())
+    self.state['prepare'] = dict(status='RUNNING', session=p['session'], started_at=time.time(),
+                                 failures=self.state['prepare'].get('failures', 0))
     self.save()
 
   def prepare_status(self, p):
@@ -589,9 +592,34 @@ class Supervisor:
       p['run'] = None
     self.set_phase(p, 'RELEASING', release_reason=why)
 
+  def can_prepare(self, prep):
+    """Whether a set-up placement in WAIT_PREPARE should (re)start preparation: nobody has, the preparer's slice was lost
+    or is being released, or prepare.sh failed fewer than MAX_PREPARE_FAILURES times. prepare.sh is create-once per output,
+    so a restart reuses whatever already reached the bucket."""
+    if prep['status'] == 'PENDING':
+      return True
+    if prep['status'] == 'FAILED':
+      return prep.get('failures', 1) < MAX_PREPARE_FAILURES
+    if prep['status'] == 'RUNNING':
+      owner = self.state['placements'].get(prep.get('session'))
+      return owner is None or bool(owner.get('closed')) or owner.get('phase') != 'PREPARE'
+    return False
+
   def slice_ok(self, p):
+    """False when the slice is gone, replaced, not READY, or unhealthy for UNHEALTHY_GRACE (spot hosts under maintenance
+    usually end terminated; polling them only times out)."""
     d = describe(p['tpu_name'], p['zone'])
-    return bool(d) and str(d.get('id')) == p['node_id'] and d.get('state') == 'READY'
+    if not (bool(d) and str(d.get('id')) == p['node_id'] and d.get('state') == 'READY'):
+      return False
+    if d.get('health') in (None, 'HEALTHY'):
+      p.pop('unhealthy_since', None)
+      return True
+    p.setdefault('unhealthy_since', time.time())
+    if time.time() - p['unhealthy_since'] > UNHEALTHY_GRACE:
+      p['gone_reason'] = f'{d.get("health")} for {int((time.time() - p["unhealthy_since"]) / 60)} min'
+      return False
+    log(f'{p["session"]} slice {d.get("health")} for {int((time.time() - p["unhealthy_since"]) / 60)} min; waiting')
+    return None   # unhealthy, within the grace period: skip this poll
 
   def drive(self, p):
     now = time.time()
@@ -605,8 +633,12 @@ class Supervisor:
       self.observe(p, 'RUNNING', phase=p['phase'])
       return
     p['polled_at'] = now
-    if not self.slice_ok(p):
-      self.release(p, 'slice gone or replaced')
+    ok = self.slice_ok(p)
+    if ok is None:
+      self.observe(p, 'RUNNING', phase=p['phase'], unhealthy_since=p.get('unhealthy_since'))
+      return
+    if not ok:
+      self.release(p, p.pop('gone_reason', None) or 'slice gone or replaced')
       return
     self.observe(p, 'RUNNING', phase=p['phase'])
     if p['phase'] == 'CLONE':
@@ -622,8 +654,7 @@ class Supervisor:
       if prep['status'] == 'READY':
         self.stage(p)
         self.set_phase(p, 'READY')
-      elif prep['status'] == 'PENDING' or (prep['status'] == 'RUNNING' and prep.get('session') not in self.state['placements']) or (
-          prep['status'] == 'RUNNING' and self.state['placements'][prep['session']].get('closed')):
+      elif self.can_prepare(prep):
         self.start_prepare(p)
         self.set_phase(p, 'PREPARE')
     elif p['phase'] == 'PREPARE':
@@ -638,7 +669,9 @@ class Supervisor:
         self.stage(p)
         self.set_phase(p, 'READY')
       elif st.startswith('STOPPED') or now - p['phase_at'] > PREPARE_DEADLINE:
-        self.state['prepare'] = dict(status='FAILED', session=p['session'], error=st[-800:], at=time.time())
+        failures = self.state['prepare'].get('failures', 0) + 1
+        self.state['prepare'] = dict(status='FAILED', session=p['session'], error=st[-800:], at=time.time(), failures=failures)
+        log(f'prepare failed ({failures}/{MAX_PREPARE_FAILURES}): {st[-400:]}')
         self.release(p, f'prepare failed: {st[:300]}')
     elif p['phase'] == 'READY':
       todo = [n for n in self.pending_runs() if not any(x.get('run') == n for x in self.live())]
