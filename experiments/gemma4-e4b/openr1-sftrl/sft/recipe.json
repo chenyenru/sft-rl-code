@@ -55,7 +55,7 @@
     "sft_train_on_completion_only=true",
     "packing=false",
     "num_epoch=3",
-    "enable_data_shuffling=true",
+    "enable_data_shuffling=false",
     "data_shuffle_seed=42",
     "eval_interval=-1",
     "save_checkpoint_on_completion=true"
