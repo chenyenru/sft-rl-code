@@ -1,0 +1,26 @@
+{#- The one chat template for SFT, RL and eval (SHARED_FORMAT.md). [system, user] renders the prompt, which ends with
+    the "<think>\n" prefill whatever add_generation_prompt says. [system, user, assistant] renders the prompt + target
+    + <eos>: MaxText SFT trains on what follows the [system, user] rendering. -#}
+{%- if messages | length not in [2, 3] or messages[0]['role'] != 'system' or messages[1]['role'] != 'user'
+      or (messages | length == 3 and messages[2]['role'] != 'assistant') -%}
+{{- raise_exception('expected [system, user] or [system, user, assistant]') -}}
+{%- endif -%}
+{{- bos_token -}}
+{{- messages[0]['content'] | trim + '\n\nUser: ' -}}
+{%- if messages[1]['content'] is string -%}
+{{- messages[1]['content'] | trim -}}
+{%- else -%}
+{%- for part in messages[1]['content'] -%}
+{%- if part['type'] in ['image', 'image_url'] -%}
+{{- '<|image|>' -}}
+{%- elif part['type'] == 'text' -%}
+{{- part['text'] | trim -}}
+{%- else -%}
+{{- raise_exception('unsupported content type: ' + part['type']) -}}
+{%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+{{- '\n\nAssistant: <think>\n' -}}
+{%- if messages | length == 3 -%}
+{{- messages[2]['content'] + eos_token -}}
+{%- endif -%}
