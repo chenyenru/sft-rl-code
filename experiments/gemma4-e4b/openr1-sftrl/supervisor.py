@@ -65,7 +65,7 @@ POOL_DIR = Path('/home/rc1254/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
 POOL_FILE = POOL_DIR / 'pool.json'
 POOL_FRESH = 1800
 POOL_SKIP = 600
-PREFERENCE = ['v6e-32', 'v5p-64']
+PREFERENCE = SWEEP['preference']   # fastest first; every us-east5 type the user has (sft/sweep.json)
 
 
 def run_name(lr):
@@ -314,60 +314,79 @@ class Supervisor:
     return ident, node_id
 
   def capacity(self, dry=False):
-    if not pool_member():
-      self.pool_note = f'{POOL_RUN} is not in pool.json priority: not claiming'
-      return
-    members = pool()['members']
-    pool_exps = sorted({r['experiment'] for r in pool()['runs'].values()} | {EXPERIMENT_ID})
+    """Pool slots first (shared pool protocol, E4BSFT at top priority), then unowned non-pool slots: never one that is
+    reserved for or assigned to another experiment (user 2026-11-12: all TPU types). One claim per tick."""
+    member = pool_member()
+    members = set(pool()['members']) if member else set()
+    pool_exps = sorted({r['experiment'] for r in pool()['runs'].values()} | {EXPERIMENT_ID}) if member else [EXPERIMENT_ID]
     held = [p['resource_id'] for p in self.live()]
     now = time.time()
     self.state['pool_skip'] = {k: v for k, v in self.state['pool_skip'].items() if v > now}
     usable = [a for a in PREFERENCE if a in LAYOUTS]
     if not self.wants_slot():
-      if not dry:
+      if member and not dry:
         with pool_lock():
           write_intent(waiting=False, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']))
       self.pool_note = f'holding {len(held)} slot(s); not asking for more'
       return
     claims = {r['resource_id']: r['experiment_id'] for r in jobman('active_claims')}
     central = jobman('central_reservations')
-    rows = [r for r in self.board() if r['resource_id'] in members and r.get('accelerator') in usable]
+
+    def unowned(r):
+      owner, assigned = (r.get('reservation') or {}).get('experiment_id'), r.get('assigned_experiment_id')
+      return owner in (None, EXPERIMENT_ID) and assigned in (None, EXPERIMENT_ID)
+    rows = [r for r in self.board() if r.get('region') == REGION and r.get('accelerator') in usable
+            and (r['resource_id'] in members or unowned(r))]
     idents = jobman('identities', resource_ids=[r['resource_id'] for r in rows]) if rows else {}
-    ready = []
-    for z in ZONES:
+    names = {}
+    for z in ZONES:   # one listing per zone per tick serves both the pool and the non-pool choice
       rc, nodes = gcloud_json(['compute', 'tpus', 'tpu-vm', 'list', f'--zone={z}'], timeout=120)
-      if rc:
-        continue
-      names = {n['name'].split('/')[-1]: n for n in nodes}
-      for r in rows:
-        n = names.get((idents.get(r['resource_id']) or {}).get('tpu_name') or '')
-        if n and n.get('state') == 'READY' and n.get('health') in (None, 'HEALTHY') and r['resource_id'] not in claims and r['resource_id'] not in held:
-          ready.append((r['resource_id'], r['accelerator']))
-    ready.sort(key=lambda x: (PREFERENCE.index(x[1]), x[0]))
+      if rc == 0:
+        names.update({n['name'].split('/')[-1]: n for n in nodes})
+    ready = []
     for r in rows:
-      self.verdicts[r['resource_id']] = ('claimed by ' + claims[r['resource_id']] if r['resource_id'] in claims else
-                                         'READY, unclaimed' if any(x[0] == r['resource_id'] for x in ready) else 'no READY node')
-    with pool_lock():
-      if not dry:
-        write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']))
-      intents = read_intents()
-      if dry:  # what the choice would be with this run waiting
-        intents[POOL_RUN] = dict(run=POOL_RUN, at=now, waiting=True, usable=usable, skip=sorted(self.state['pool_skip']))
-      choice = pool_choice(POOL_RUN, pool()['priority'], intents, ready, now, units_alive())
-      if choice and not dry:
-        write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']), target=choice)
-    if not choice:
-      self.pool_note = f'waiting: {len(ready)} READY unclaimed pool slot(s), none chosen'
+      rid, acc = r['resource_id'], r['accelerator']
+      n = names.get((idents.get(rid) or {}).get('tpu_name') or '')
+      ok = (n and n.get('state') == 'READY' and n.get('health') in (None, 'HEALTHY') and n.get('acceleratorType') == acc
+            and len(n.get('networkEndpoints', [])) == LAYOUTS[acc][0]['processes'])
+      if rid in claims:
+        self.verdicts[rid] = 'claimed by ' + claims[rid]
+      elif rid in held:
+        self.verdicts[rid] = 'held by this sweep'
+      elif not ok:
+        self.verdicts[rid] = 'no READY healthy node'
+      else:
+        self.verdicts[rid] = 'READY, unclaimed'
+        ready.append((rid, acc))
+    ready.sort(key=lambda x: (PREFERENCE.index(x[1]), x[0]))
+    pool_ready = [x for x in ready if x[0] in members]
+    other_ready = [x for x in ready if x[0] not in members and x[0] not in self.state['pool_skip']]
+    choice = None
+    if member:
+      with pool_lock():
+        if not dry:
+          write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']))
+        intents = read_intents()
+        if dry:  # what the choice would be with this run waiting
+          intents[POOL_RUN] = dict(run=POOL_RUN, at=now, waiting=True, usable=usable, skip=sorted(self.state['pool_skip']))
+        choice = pool_choice(POOL_RUN, pool()['priority'], intents, pool_ready, now, units_alive())
+        if choice and not dry:
+          write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']), target=choice)
+    candidates = ([(choice, dict(pool_ready)[choice], True)] if choice else []) + [(rid, acc, False) for rid, acc in other_ready]
+    for rid, acc, in_pool in candidates:
+      got = self.probe_slot(rid, acc, central, set(pool_exps) if in_pool else {EXPERIMENT_ID})
+      if isinstance(got, str) or dry:
+        self.verdicts[rid] = f'{"pool" if in_pool else "non-pool"} candidate; probe: {got if isinstance(got, str) else "launchable"}'
+        if isinstance(got, str) and not dry:
+          self.state['pool_skip'][rid] = time.time() + POOL_SKIP
+        if dry and not isinstance(got, str):
+          self.pool_note = f'would claim {rid} ({acc}, {"pool" if in_pool else "non-pool"})'
+          return
+        continue
+      self.claim(rid, *got, acc, pool_exps if in_pool else [])
+      self.pool_note = f'claimed {rid} ({acc}, {"pool" if in_pool else "non-pool"})'
       return
-    acc = next(a for r_, a in ready if r_ == choice)
-    got = self.probe_slot(choice, acc, central, set(pool_exps))
-    if isinstance(got, str) or dry:
-      self.verdicts[choice] = f'chosen; probe: {got if isinstance(got, str) else "launchable"}'
-      if isinstance(got, str) and not dry:
-        self.state['pool_skip'][choice] = time.time() + POOL_SKIP
-      self.pool_note = f'pool slot {choice}: {self.verdicts[choice]}'
-      return
-    self.claim(choice, *got, acc, pool_exps)
+    self.pool_note = f'waiting: {len(pool_ready)} pool + {len(other_ready)} non-pool READY unclaimed slot(s), none launchable'
 
   def claim(self, rid, ident, node_id, acc, pool_exps):
     session = uuid.uuid4().hex[:12]
@@ -380,9 +399,10 @@ class Supervisor:
     self.state['node_failures'].setdefault(node_id, dict(count=0, history=[]))
     self.save()
     held = [x['resource_id'] for x in self.live()]
-    with pool_lock():
-      write_intent(waiting=self.wants_slot(), placed=True, held=held, usable=[a for a in PREFERENCE if a in LAYOUTS],
-                   skip=sorted(self.state['pool_skip']))
+    if pool_member():
+      with pool_lock():
+        write_intent(waiting=self.wants_slot(), placed=True, held=held, usable=[a for a in PREFERENCE if a in LAYOUTS],
+                     skip=sorted(self.state['pool_skip']))
     log(f'claimed {ident["tpu_name"]} ({acc}, node {node_id}) session {session}')
     self.observe(p, 'RUNNING', phase='CLONE')
 
