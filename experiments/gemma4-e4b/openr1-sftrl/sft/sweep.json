@@ -1,0 +1,32 @@
+{
+  "schema": "e4b-openr1-sft-sweep-v1",
+  "decided": {
+    "date": "2026-11-12",
+    "learning_rates": "user: 3 LRs x 1 epoch (1e-5, 3e-5, 6e-5); judge by held-out loss (epoch-1 training loss on unseen batches), MATH-500 pass@1 and the </answer><eos> rate",
+    "capacity": "user: join the us-east5 pool at top priority (E4BSFT > VEROSFT); nothing running is stopped",
+    "jobman": "user: register gemma4-e4b-openr1-sftrl-20261112 ACTIVE",
+    "code": "user: clone on the hosts over a forwarded ssh-agent (controller key only, never stored on a host)"
+  },
+  "experiment": "gemma4-e4b-openr1-sftrl-20261112",
+  "pool_run": "E4BSFT",
+  "learning_rates": [1e-05, 3e-05, 6e-05],
+  "epochs": 1,
+  "checkpoint_every_updates": 20,
+  "keep_checkpoints": 2,
+  "data": {"traces_per_problem": 1, "heldout": 500, "rl_fraction": 0.5, "split_seed": 0},
+  "model_revision": "11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd",
+  "bucket": "rebecca_east5",
+  "prefix": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl",
+  "base_checkpoint": "gs://rebecca_east5/afterpretraining/gemma4-e4b/base-maxtext-11b8250e",
+  "wandb": {"entity": "yec01764", "project": "gemma4-e4b-openr1-sftrl"},
+  "layouts": {
+    "v6e-32": [
+      {"name": "fsdp32-pdbs1", "devices": 32, "processes": 8, "ici_fsdp_parallelism": 32, "ici_tensor_parallelism": 1, "per_device_batch_size": 1.0, "extra_args": []},
+      {"name": "fsdp32-pdbs0.5", "devices": 32, "processes": 8, "ici_fsdp_parallelism": 32, "ici_tensor_parallelism": 1, "per_device_batch_size": 0.5, "extra_args": []}
+    ],
+    "v5p-64": [
+      {"name": "fsdp32-pdbs1", "devices": 32, "processes": 8, "ici_fsdp_parallelism": 32, "ici_tensor_parallelism": 1, "per_device_batch_size": 1.0, "extra_args": []}
+    ]
+  },
+  "layout_note": "Unmeasured for E4B at 17,408 tokens: one row per chip on v6e-32 (31.25 GB) first; an out-of-memory attempt before its first optimizer step moves that accelerator to the next layout (half a row per chip, twice the microbatches). Same 128-row updates and math on every layout."
+}

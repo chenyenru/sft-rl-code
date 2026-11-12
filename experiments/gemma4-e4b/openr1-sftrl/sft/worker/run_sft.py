@@ -1,0 +1,184 @@
+"""Gemma 4 E4B base OpenR1-Math SFT: MaxText train_sft with the mechanics of the 26B OpenR1-Math SFT
+(branch openr1-math-full-sft, experiments/gemma4-26b-a4b/openr1-math-sft/worker/run_train.py, 1,955 updates):
+Optax MultiSteps accumulation (gradient mean) with global-norm clipping inside it, a data-position skip on resume
+(the file order is fixed and MaxText shuffling is off), checkpoint retention set here, every config value checked
+against the recipe before training, progress written for the supervisor.
+
+One script serves the LR sweep and the full run; the launcher passes what differs:
+  SFT_LR, SFT_EPOCHS, SFT_TRAIN_ROWS, SFT_LAYOUT (json: devices, processes, fsdp, tp, per_device_batch_size, extra_args),
+  SFT_CHECKPOINT_EVERY (optimizer updates), SFT_KEEP (checkpoints kept), SFT_RUN_NAME, SFT_DATA, SFT_RUN_DIR, SFT_WORKER.
+"""
+import dataclasses
+import functools
+import hashlib
+import json
+import math
+import os
+import time
+from pathlib import Path
+
+import optax
+
+ROOT = Path(__file__).resolve().parent
+RECIPE_PATH = ROOT.parent / 'recipe.json'
+RECIPE = json.loads(RECIPE_PATH.read_text())
+RECIPE_HASH = hashlib.sha256(RECIPE_PATH.read_bytes()).hexdigest()
+ARGS = dict(a.split('=', 1) for a in RECIPE['maxtext_args'])
+DATA = Path(os.environ['SFT_DATA'])
+RUN = Path(os.environ['SFT_RUN_DIR'])
+WORKER = int(os.environ['SFT_WORKER'])
+LR = float(os.environ['SFT_LR'])
+EPOCHS = int(os.environ['SFT_EPOCHS'])
+ROWS = int(os.environ['SFT_TRAIN_ROWS'])
+LAYOUT = json.loads(os.environ['SFT_LAYOUT'])
+GLOBAL = RECIPE['global_batch_size']
+MICRO = int(LAYOUT['per_device_batch_size'] * LAYOUT['devices'])   # rows per microbatch
+assert GLOBAL % MICRO == 0, (GLOBAL, MICRO)
+MPU = GLOBAL // MICRO                                               # microbatches per optimizer update
+UPDATES_PER_EPOCH = ROWS // GLOBAL                                  # the last partial batch (< 128 rows) is not trained
+UPDATES = UPDATES_PER_EPOCH * EPOCHS
+STOP_STEPS = UPDATES * MPU
+CHECKPOINT_EVERY = int(os.environ['SFT_CHECKPOINT_EVERY'])
+KEEP = int(os.environ['SFT_KEEP'])
+
+
+def file_sha256(path):
+  h = hashlib.sha256()
+  with open(path, 'rb') as f:
+    for chunk in iter(lambda: f.read(1 << 22), b''):
+      h.update(chunk)
+  return h.hexdigest()
+
+
+assert sum(1 for _ in open(DATA, 'rb')) == ROWS, 'training rows differ from SFT_TRAIN_ROWS'
+assert UPDATES > 0
+
+from absl import app  # noqa: E402
+import jax  # noqa: E402
+from maxtext.trainers.post_train.hooks import BaseDataHooks, BaseTrainingHooks  # noqa: E402
+from maxtext.trainers.post_train.sft import train_sft  # noqa: E402
+from orbax.checkpoint import v1 as ocp_v1  # noqa: E402
+from tunix.sft import checkpoint_options as tunix_checkpoint_options  # noqa: E402
+
+original_resolve = tunix_checkpoint_options.resolve_checkpointing_defaults
+
+
+def keep_latest(options=None):
+  resolved = original_resolve(options)
+  return dataclasses.replace(resolved, preservation_policy=ocp_v1.training.preservation_policies.LatestN(n=KEEP))
+
+
+tunix_checkpoint_options.resolve_checkpointing_defaults = keep_latest
+original_get_optimizer = train_sft.optimizers.get_optimizer
+
+
+def accumulated_optimizer(mt_config, learning_rate_schedule, model=None):
+  base = original_get_optimizer(mt_config, learning_rate_schedule, model)
+  clipped = optax.chain(optax.clip_by_global_norm(RECIPE['gradient_clipping_threshold']), base)
+  return optax.MultiSteps(clipped, every_k_schedule=MPU, use_grad_mean=True)
+
+
+train_sft.optimizers.get_optimizer = accumulated_optimizer
+options = train_sft.metrics_logger.MetricsLoggerOptions
+train_sft.metrics_logger.MetricsLoggerOptions = functools.partial(
+    options, project_name=os.environ['SFT_WANDB_PROJECT'], run_name=os.environ['SFT_RUN_NAME'])
+
+# tunix does not restore the data iterator when MaxText's data hooks feed it: skip the microbatches a restored
+# checkpoint already consumed (the trainer counts microbatches, so iter_steps == train_steps).
+original_load = BaseDataHooks.load_next_train_batch
+
+
+def resumed_load(self, ctx):
+  if not getattr(self, '_sft_resume_done', False):
+    if ctx.iter_steps != ctx.train_steps:
+      raise ValueError('Restored optimizer/data counters disagree')
+    for _ in range(ctx.iter_steps):
+      if original_load(self, ctx) is None:
+        raise RuntimeError('Dataset exhausted before the restored data position')
+    print(f'SFT_DATA_RESUMED skipped_microbatches={ctx.iter_steps}', flush=True)
+    self._sft_resume_done = True
+  # tunix loads the next batch before its max_steps check; end the loop on every host at the same point so the final
+  # checkpoint barrier is reached together.
+  if ctx.train_steps >= STOP_STEPS:
+    print(f'SFT_DATA_END trainer_steps={ctx.train_steps}', flush=True)
+    return None
+  return original_load(self, ctx)
+
+
+BaseDataHooks.load_next_train_batch = resumed_load
+
+EXPECTED = dict(
+    enable_data_shuffling=False, num_epoch=EPOCHS, gradient_accumulation_steps=1, gradient_clipping_threshold=0.0,
+    max_target_length=RECIPE['max_length'], enable_dropout=False, dropout_rate=0.0, steps=STOP_STEPS,
+    learning_rate_schedule_steps=UPDATES, packing=False, sft_train_on_completion_only=True,
+    per_device_batch_size=LAYOUT['per_device_batch_size'], ici_fsdp_parallelism=LAYOUT['ici_fsdp_parallelism'],
+    ici_tensor_parallelism=LAYOUT['ici_tensor_parallelism'], learning_rate=LR,
+    warmup_steps_fraction=float(ARGS['warmup_steps_fraction']),
+    learning_rate_final_fraction=float(ARGS['learning_rate_final_fraction']),
+    adam_b1=RECIPE['adam']['b1'], adam_b2=RECIPE['adam']['b2'], adam_eps=RECIPE['adam']['eps'],
+    adam_weight_decay=RECIPE['adam']['weight_decay'], checkpoint_period=CHECKPOINT_EVERY * MPU, scan_layers=False)
+original_setup = train_sft.setup_trainer_state
+
+
+def checked_setup(mt_config, *args, **kwargs):
+  for key, expected in EXPECTED.items():
+    actual = getattr(mt_config, key)
+    if not (math.isclose(actual, expected) if isinstance(expected, float) else actual == expected):
+      raise ValueError(f'{key}={actual!r}, expected {expected!r}')
+  for key in ('dtype', 'weight_dtype', 'mu_dtype'):
+    assert 'bfloat16' in str(getattr(mt_config, key)).lower(), (key, getattr(mt_config, key))
+  assert str(mt_config.lr_schedule_type).lower().endswith(ARGS['lr_schedule_type']), mt_config.lr_schedule_type
+  assert mt_config.model_name == 'gemma4-e4b', mt_config.model_name
+  # MaxText silently falls back to the tokenizer's own template when chat_template_path is missing.
+  template = Path(str(mt_config.chat_template_path))
+  assert template.is_file() and template.name == 'chat_template.jinja', template
+  assert jax.default_backend() == 'tpu' and jax.device_count() == LAYOUT['devices'], jax.device_count()
+  assert jax.process_count() == LAYOUT['processes'], jax.process_count()
+  assert mt_config.micro_batch_size_to_train_on == MICRO, (mt_config.micro_batch_size_to_train_on, MICRO)
+  values = mt_config.model_dump() if hasattr(mt_config, 'model_dump') else dict(mt_config.get_keys())
+  (RUN / f'resolved-config-worker-{WORKER}.json').write_text(json.dumps(values, default=str, indent=1) + '\n')
+  if os.environ.get('WANDB_MODE') != 'offline':
+    raise RuntimeError('W&B runs offline on the hosts; the controller syncs it')
+  trainer, mesh = original_setup(mt_config, *args, **kwargs)
+  policy = trainer.checkpoint_manager._options.preservation_policy  # pylint: disable=protected-access
+  if getattr(policy, 'n', None) != KEEP:
+    raise RuntimeError(f'checkpoint preservation policy {policy!r}, expected LatestN({KEEP})')
+  if trainer.train_steps % MPU:
+    raise RuntimeError('Restored mid-update; checkpoints are at update boundaries only')
+  restored = trainer.train_steps // MPU
+  record = dict(run_name=os.environ['SFT_RUN_NAME'], worker=WORKER, restored_microbatches=trainer.train_steps,
+                restored_optimizer_step=restored, updates=UPDATES, recipe_hash=RECIPE_HASH, at=time.time())
+  tmp = RUN / f'restore-worker-{WORKER}.tmp'
+  tmp.write_text(json.dumps(record))
+  tmp.replace(RUN / f'restore-worker-{WORKER}.json')
+  print(f'SFT_SETUP_COMPLETE restored_optimizer_step={restored} updates={UPDATES} mpu={MPU} lr={LR} '
+        f'recipe_hash={RECIPE_HASH}', flush=True)
+  return trainer, mesh
+
+
+train_sft.setup_trainer_state = checked_setup
+original_end = BaseTrainingHooks.on_train_step_end
+
+
+def progress(self, ctx, train_step, train_loss, step_time=0.0):
+  result = original_end(self, ctx, train_step, train_loss, step_time)
+  microbatches = int(ctx.train_steps)
+  if microbatches % MPU == 0:
+    loss = float(train_loss)
+    if not math.isfinite(loss):
+      raise RuntimeError('Nonfinite SFT loss')
+    record = dict(phase='TRAINING', optimizer_step=microbatches // MPU, total_optimizer_steps=UPDATES, loss=loss,
+                  observed_at=time.time())
+    tmp = RUN / f'progress-worker-{WORKER}.tmp'
+    tmp.write_text(json.dumps(record))
+    tmp.replace(RUN / f'progress-worker-{WORKER}.json')
+    with open(RUN / f'loss-worker-{WORKER}.jsonl', 'a') as f:   # per-update loss curve (epoch 1 = held-out loss)
+      f.write(json.dumps(dict(step=record['optimizer_step'], loss=loss, at=record['observed_at'])) + '\n')
+    print(f"optimizer_step={record['optimizer_step']}/{UPDATES} loss={loss}", flush=True)
+  return result
+
+
+BaseTrainingHooks.on_train_step_end = progress
+
+if __name__ == '__main__':
+  app.run(train_sft.main)
