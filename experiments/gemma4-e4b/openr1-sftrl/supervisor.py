@@ -1,0 +1,737 @@
+"""Supervisor for the Gemma 4 E4B OpenR1-Math SFT learning-rate sweep (sft/sweep.json), run on the vis-della controller.
+
+One tick a minute:
+  - Jobman lifecycle must be ACTIVE; the Jobman claim of every placement is renewed (lease 300 s, local DB, no egress).
+  - Capacity: the shared us-east5 pool (pool.json, run E4BSFT at top priority, same pool.lock / pool-state intent protocol
+    and pool_choice as the other pool runs). One new slot per tick while a sweep run has no placement.
+  - Placement phases: CLONE (repo at the pinned commit on every host, over a forwarded ssh-agent holding only the
+    controller's GitHub key) -> SETUP (runtime/host_setup.sh) -> PREPARE (runtime/prepare.sh on worker 0, once overall:
+    data built from Hugging Face on the host + base checkpoint conversion, both create-once in the bucket) -> STAGE (each
+    host copies sft/train.jsonl from the bucket) -> TRAIN (sft/worker/run_sft.py on every host) -> next pending run on the
+    same slice, or RELEASE.
+  - A run resumes from its own checkpoints (base_output_directory/run_name) on any later placement. A failure before the
+    first measured optimizer step that reports RESOURCE_EXHAUSTED moves that accelerator to its next layout.
+Egress (vis-della pays for every byte from GCP): one status SSH per worker per 5 min, each reply a few KB.
+
+  supervisor.py run        the loop (systemd user unit gemma4-e4b-openr1-sftrl.service)
+  supervisor.py status     print the state summary
+  supervisor.py candidates read-only: pool slots and why each is or is not usable now
+"""
+import concurrent.futures
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+import uuid
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+SWEEP = json.loads((HERE / 'sft' / 'sweep.json').read_text())
+RECIPE = json.loads((HERE / 'sft' / 'recipe.json').read_text())
+EXPERIMENT_ID = SWEEP['experiment']
+POOL_RUN = SWEEP['pool_run']
+LAYOUTS = SWEEP['layouts']
+RUN_DIR = Path.home() / EXPERIMENT_ID
+STATE_PATH = RUN_DIR / 'supervisor-state.json'
+STATUS_PATH = RUN_DIR / 'supervisor-status.json'
+PROJECT, REGION, BUCKET = 'vision-mix', 'us-east5', SWEEP['bucket']
+ZONES = ['us-east5-a', 'us-east5-b', 'us-east5-c']
+SSH_KEY = '/home/rc1254/.ssh/google_compute_engine'
+GITHUB_KEY = '/home/rc1254/.ssh/id_ed25519_github'
+JOBMAN_PY = '/home/rc1254/.venvs/jobman-v4/bin/python'
+BOARD = 'http://127.0.0.1:8787/api/snapshot'
+TPU_USER = 'rebecca'
+HOST_BASE = f'/home/{TPU_USER}/e4b-openr1'
+RUNTIME = f'{HOST_BASE}/runtime'
+UNIT = 'e4bsft'
+REMOTE = 'git@github.com:chenyenru/sft-rl-code.git'
+TICK = 60
+POLL_EVERY = 300
+SETUP_DEADLINE = 3 * 3600
+PREPARE_DEADLINE = 6 * 3600
+STALE_PROGRESS = 45 * 60      # no new optimizer step for this long while TRAINING -> inspect the log tail
+MAX_FAILURES = 3              # attempts without measured progress per TPU instance
+POOL_DIR = Path('/home/rc1254/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
+POOL_FILE = POOL_DIR / 'pool.json'
+POOL_FRESH = 1800
+POOL_SKIP = 600
+PREFERENCE = ['v6e-32', 'v5p-64']
+
+
+def run_name(lr):
+  return f'sweep-lr{lr:.0e}'.replace('e-0', 'e-')
+
+
+RUNS = {run_name(lr): lr for lr in SWEEP['learning_rates']}
+
+
+# ------------------------------------------------------------------------------------------------------- shared pool
+def pool():
+  return json.loads(POOL_FILE.read_text())
+
+
+def pool_member():
+  try:
+    p = pool()
+  except (OSError, ValueError):
+    return False
+  r = (p.get('runs') or {}).get(POOL_RUN) or {}
+  return r.get('experiment') == EXPERIMENT_ID and POOL_RUN in (p.get('priority') or [])
+
+
+class pool_lock:
+
+  def __enter__(self):
+    self.f = (POOL_DIR / 'pool.lock').open('a')
+    fcntl.flock(self.f, fcntl.LOCK_EX)
+    return self
+
+  def __exit__(self, *exc):
+    fcntl.flock(self.f, fcntl.LOCK_UN)
+    self.f.close()
+
+
+def write_intent(**kw):
+  d = POOL_DIR / 'pool-state'
+  d.mkdir(exist_ok=True)
+  rec = dict(run=POOL_RUN, experiment=EXPERIMENT_ID, at=time.time(), waiting=False, placed=False, target=None, usable=[], skip=[])
+  rec.update(kw)
+  t = d / (POOL_RUN + '.json.tmp')
+  t.write_text(json.dumps(rec, indent=1))
+  t.replace(d / (POOL_RUN + '.json'))
+  return rec
+
+
+def read_intents():
+  out = {}
+  for p in (POOL_DIR / 'pool-state').glob('*.json'):
+    try:
+      out[p.stem] = json.loads(p.read_text())
+    except (OSError, ValueError):
+      pass
+  return out
+
+
+def units_alive():
+  out = set()
+  for r, x in pool()['runs'].items():
+    try:
+      state = subprocess.run(['systemctl', '--user', 'show', '-p', 'ActiveState', '--value', x['unit']], capture_output=True, text=True,
+                             timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+      state = ''
+    if state not in ('inactive', 'failed'):
+      out.add(r)
+  return out
+
+
+# --- verbatim from /home/rc1254/grpo-gsm8k-20260912/pt98k-sft309-rlvr-beta0-20261020/controller.py (as in VEROSFT)
+def pool_choice(run,priority,intents,ready,now,alive,fresh=POOL_FRESH):
+ live={r:x for r,x in intents.items() if r!=run and r in alive and now-float(x.get('at',0))<fresh}
+ taken={x.get('target') for x in live.values() if x.get('target')}
+ avail=[(rid,acc) for rid,acc in ready if rid not in taken]
+ for h in priority[:priority.index(run)]:
+  x=live.get(h)
+  if not x or not x.get('waiting'):continue
+  if x.get('target'):return None
+  usable,skip=set(x.get('usable') or []),set(x.get('skip') or [])
+  if any(acc in usable and rid not in skip for rid,acc in avail):return None
+ me=intents.get(run) or {}
+ usable,skip=set(me.get('usable') or []),set(me.get('skip') or [])
+ return next((rid for rid,acc in avail if acc in usable and rid not in skip),None)
+# --- end verbatim
+
+
+# --------------------------------------------------------------------------------------------------------- utilities
+def atomic(path, value):
+  path = Path(path)
+  path.parent.mkdir(parents=True, exist_ok=True)
+  tmp = path.with_name(f'.{path.name}.tmp')
+  tmp.write_text(json.dumps(value, indent=1, default=str))
+  tmp.replace(path)
+
+
+def log(msg):
+  print(time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()) + ' ' + msg, flush=True)
+
+
+def jobman(op, **q):
+  p = subprocess.run([JOBMAN_PY, str(HERE / 'controller' / 'jobman_ops.py')], input=json.dumps(dict(q, op=op)), capture_output=True,
+                     text=True, timeout=180)
+  if p.returncode:
+    raise RuntimeError(f'jobman {op} failed: {p.stderr[-1200:]}')
+  return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def gcloud_json(args, timeout=90):
+  p = subprocess.run(['gcloud', *args, f'--project={PROJECT}', '--format=json'], capture_output=True, text=True, timeout=timeout)
+  return p.returncode, (json.loads(p.stdout) if p.returncode == 0 and p.stdout.strip() else p.stderr)
+
+
+def describe(tpu_name, zone):
+  rc, out = gcloud_json(['compute', 'tpus', 'tpu-vm', 'describe', tpu_name, f'--zone={zone}'])
+  if rc == 0:
+    return out
+  if 'NOT_FOUND' in out:
+    return None
+  raise RuntimeError(f'describe {tpu_name}: {out[-400:]}')
+
+
+def ssh(p, command, worker, timeout=300, check=True, agent=False):
+  cmd = ['gcloud', 'compute', 'tpus', 'tpu-vm', 'ssh', f'{TPU_USER}@{p["tpu_name"]}', f'--project={PROJECT}', f'--zone={p["zone"]}',
+         f'--worker={worker}', f'--ssh-key-file={SSH_KEY}', '--quiet', f'--command={command}'] + (['--ssh-flag=-A'] if agent else [])
+  r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+  if check and r.returncode:
+    raise RuntimeError(f'ssh {p["tpu_name"]} worker {worker} rc={r.returncode}: {r.stderr[-800:]}')
+  return r
+
+
+def per_host(p, fn):
+  with concurrent.futures.ThreadPoolExecutor(p['hosts']) as ex:
+    return list(ex.map(fn, range(p['hosts'])))
+
+
+def last_line(r):
+  lines = (r.stdout or '').strip().splitlines()
+  return lines[-1] if lines else ''
+
+
+IDLE_CODE = ('d=$(ls /dev/vfio | grep -E "^[0-9]+$" | sed "s|^|/dev/vfio/|"); '
+             'if sudo -n fuser $d >/dev/null 2>&1; then echo BUSY; else echo IDLE; fi')
+
+
+def devices_idle(p):
+  return per_host(p, lambda w: last_line(ssh(p, IDLE_CODE, w, timeout=120)))
+
+
+def systemd_run(unit, command, env, log_path, workdir):
+  setenv = ' '.join('--setenv=' + shlex.quote(f'{k}={v}') for k, v in env.items())
+  return (f'sudo -n systemctl reset-failed {unit} 2>/dev/null; '
+          f'sudo -n systemd-run --uid={TPU_USER} --collect --unit={unit} --property=WorkingDirectory={workdir} '
+          f'--property=LimitMEMLOCK=infinity --property=LimitNOFILE=1048576 '
+          f'--property=StandardOutput=append:{log_path} --property=StandardError=append:{log_path} {setenv} '
+          + ' '.join(shlex.quote(c) for c in command) + f' && echo {unit}')
+
+
+class Agent:
+  """A private ssh-agent holding only the GitHub key, for agent-forwarded clones; killed when the supervisor exits."""
+
+  def __init__(self):
+    out = subprocess.run(['ssh-agent', '-s'], capture_output=True, text=True, check=True).stdout
+    env = dict(line.split(';')[0].split('=', 1) for line in out.splitlines() if '=' in line.split(';')[0])
+    self.sock, self.pid = env['SSH_AUTH_SOCK'], env['SSH_AGENT_PID']
+    os.environ['SSH_AUTH_SOCK'] = self.sock
+    subprocess.run(['ssh-add', '-q', GITHUB_KEY], check=True, capture_output=True)
+
+  def close(self):
+    subprocess.run(['kill', self.pid], capture_output=True)
+    os.environ.pop('SSH_AUTH_SOCK', None)
+
+
+# ------------------------------------------------------------------------------------------------------- supervisor
+class Supervisor:
+
+  def __init__(self):
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    self.state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+    self.state.setdefault('runs', {n: dict(lr=lr, status='PENDING', session=None, step=0, updates=None) for n, lr in RUNS.items()})
+    self.state.setdefault('placements', {})
+    self.state.setdefault('node_failures', {})
+    self.state.setdefault('layout_index', {})
+    self.state.setdefault('pool_skip', {})
+    self.state.setdefault('prepare', dict(status='PENDING'))
+    self.verdicts, self.pool_note, self.board_cache, self.agent = {}, '', (0, []), None
+
+  def save(self):
+    atomic(STATE_PATH, self.state)
+
+  # ---------------------------------------------------------------- commit, data and checkpoint identities
+  def commit(self):
+    """The launch commit, pinned at the first claim (like the DAPO supervisor): origin/main of this checkout."""
+    if not self.state.get('commit'):
+      subprocess.run(['git', 'fetch', '-q', 'origin'], cwd=REPO, check=True, timeout=120)
+      self.state['commit'] = subprocess.run(['git', 'rev-parse', 'origin/main'], cwd=REPO, check=True, capture_output=True,
+                                            text=True).stdout.strip()
+      log(f'pinned commit {self.state["commit"][:12]}')
+    return self.state['commit']
+
+  def data_prefix(self):
+    d = SWEEP['data']
+    return f'{SWEEP["prefix"]}/data/{self.commit()[:12]}-t{d["traces_per_problem"]}-h{d["heldout"]}-rl{d["rl_fraction"]}-s{d["split_seed"]}'
+
+  def train_rows(self):
+    stats = self.state['prepare'].get('stats') or {}
+    return (stats.get('sft') or {}).get('rows')
+
+  # ---------------------------------------------------------------- capacity
+  def board(self):
+    if time.time() - self.board_cache[0] > 100:
+      with urllib.request.urlopen(BOARD, timeout=25) as r:
+        self.board_cache = (time.time(), json.load(r)['resources'])
+    return self.board_cache[1]
+
+  def pending_runs(self):
+    return [n for n, r in self.state['runs'].items() if r['status'] == 'PENDING']
+
+  def live(self):
+    return [p for p in self.state['placements'].values() if not p.get('closed')]
+
+  def wants_slot(self):
+    unplaced = [n for n in self.pending_runs() if not any(p.get('run') == n for p in self.live())]
+    idle_placements = [p for p in self.live() if not p.get('run')]
+    return len(unplaced) > len(idle_placements)
+
+  def probe_slot(self, rid, acc, central, allowed):
+    try:
+      ident = jobman('identity', resource_id=rid)
+      if not ident or not ident.get('zone', '').startswith(REGION) or ident.get('accelerator') != acc:
+        return f'identity {ident}'
+      held = central.get(ident['tpu_name'])
+      if held and held not in allowed:
+        return f'central reservation for {held}'
+      d = describe(ident['tpu_name'], ident['zone'])
+      hosts = LAYOUTS[acc][0]['processes']
+      if not d or d.get('state') != 'READY' or d.get('health') not in (None, 'HEALTHY') or len(d.get('networkEndpoints', [])) != hosts:
+        return f'{(d or {}).get("state")} {(d or {}).get("health")} hosts={len((d or {}).get("networkEndpoints", []))}'
+      node_id = str(d['id'])
+      if self.state['node_failures'].get(node_id, {}).get('count', 0) >= MAX_FAILURES:
+        return f'{MAX_FAILURES} failures without progress on instance {node_id}'
+      idle = devices_idle(dict(tpu_name=ident['tpu_name'], zone=ident['zone'], hosts=hosts))
+      if idle != ['IDLE'] * hosts:
+        return f'chips not idle: {idle}'
+    except Exception as e:  # pylint: disable=broad-except
+      return f'probe failed: {str(e)[-200:]}'
+    return ident, node_id
+
+  def capacity(self, dry=False):
+    if not pool_member():
+      self.pool_note = f'{POOL_RUN} is not in pool.json priority: not claiming'
+      return
+    members = pool()['members']
+    pool_exps = sorted({r['experiment'] for r in pool()['runs'].values()} | {EXPERIMENT_ID})
+    held = [p['resource_id'] for p in self.live()]
+    now = time.time()
+    self.state['pool_skip'] = {k: v for k, v in self.state['pool_skip'].items() if v > now}
+    usable = [a for a in PREFERENCE if a in LAYOUTS]
+    if not self.wants_slot():
+      if not dry:
+        with pool_lock():
+          write_intent(waiting=False, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']))
+      self.pool_note = f'holding {len(held)} slot(s); not asking for more'
+      return
+    claims = {r['resource_id']: r['experiment_id'] for r in jobman('active_claims')}
+    central = jobman('central_reservations')
+    rows = [r for r in self.board() if r['resource_id'] in members and r.get('accelerator') in usable]
+    idents = jobman('identities', resource_ids=[r['resource_id'] for r in rows]) if rows else {}
+    ready = []
+    for z in ZONES:
+      rc, nodes = gcloud_json(['compute', 'tpus', 'tpu-vm', 'list', f'--zone={z}'], timeout=120)
+      if rc:
+        continue
+      names = {n['name'].split('/')[-1]: n for n in nodes}
+      for r in rows:
+        n = names.get((idents.get(r['resource_id']) or {}).get('tpu_name') or '')
+        if n and n.get('state') == 'READY' and n.get('health') in (None, 'HEALTHY') and r['resource_id'] not in claims and r['resource_id'] not in held:
+          ready.append((r['resource_id'], r['accelerator']))
+    ready.sort(key=lambda x: (PREFERENCE.index(x[1]), x[0]))
+    for r in rows:
+      self.verdicts[r['resource_id']] = ('claimed by ' + claims[r['resource_id']] if r['resource_id'] in claims else
+                                         'READY, unclaimed' if any(x[0] == r['resource_id'] for x in ready) else 'no READY node')
+    with pool_lock():
+      if not dry:
+        write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']))
+      intents = read_intents()
+      if dry:  # what the choice would be with this run waiting
+        intents[POOL_RUN] = dict(run=POOL_RUN, at=now, waiting=True, usable=usable, skip=sorted(self.state['pool_skip']))
+      choice = pool_choice(POOL_RUN, pool()['priority'], intents, ready, now, units_alive())
+      if choice and not dry:
+        write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']), target=choice)
+    if not choice:
+      self.pool_note = f'waiting: {len(ready)} READY unclaimed pool slot(s), none chosen'
+      return
+    acc = next(a for r_, a in ready if r_ == choice)
+    got = self.probe_slot(choice, acc, central, set(pool_exps))
+    if isinstance(got, str) or dry:
+      self.verdicts[choice] = f'chosen; probe: {got if isinstance(got, str) else "launchable"}'
+      if isinstance(got, str) and not dry:
+        self.state['pool_skip'][choice] = time.time() + POOL_SKIP
+      self.pool_note = f'pool slot {choice}: {self.verdicts[choice]}'
+      return
+    self.claim(choice, *got, acc, pool_exps)
+
+  def claim(self, rid, ident, node_id, acc, pool_exps):
+    session = uuid.uuid4().hex[:12]
+    c = jobman('claim', experiment=EXPERIMENT_ID, shard=f'placement-{session}', resource_id=rid, tpu_name=ident['tpu_name'],
+               pool_experiments=pool_exps)
+    p = dict(session=session, resource_id=rid, tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=node_id, accelerator=acc,
+             hosts=LAYOUTS[acc][0]['processes'], claim=c, claimed_at=time.time(), phase='CLONE', phase_at=time.time(), run=None,
+             polled_at=0, attempt=None)
+    self.state['placements'][session] = p
+    self.state['node_failures'].setdefault(node_id, dict(count=0, history=[]))
+    self.save()
+    held = [x['resource_id'] for x in self.live()]
+    with pool_lock():
+      write_intent(waiting=self.wants_slot(), placed=True, held=held, usable=[a for a in PREFERENCE if a in LAYOUTS],
+                   skip=sorted(self.state['pool_skip']))
+    log(f'claimed {ident["tpu_name"]} ({acc}, node {node_id}) session {session}')
+    self.observe(p, 'RUNNING', phase='CLONE')
+
+  def observe(self, p, state_name, **detail):
+    try:
+      r = jobman('observe', token=p['claim']['claim_token'], state=state_name, detail=dict(detail, session=p['session'], run=p.get('run')))
+      if r.get('state') in ('CLOSED', 'LOST'):
+        p['closed'] = p.get('closed') or time.time()
+      return r
+    except Exception as e:  # pylint: disable=broad-except
+      log(f'{p["session"]} observe {state_name} failed: {e}')
+      return {}
+
+  # ---------------------------------------------------------------- placement steps
+  def set_phase(self, p, phase, **kw):
+    p.update(phase=phase, phase_at=time.time(), **kw)
+    log(f'{p["session"]} {p["tpu_name"][-24:]}: {phase}' + (f' {kw}' if kw else ''))
+    self.save()
+
+  def src(self):
+    return f'{HOST_BASE}/src/{self.commit()[:12]}'
+
+  def clone(self, p):
+    src, commit = self.src(), self.commit()
+    if self.agent is None:
+      self.agent = Agent()
+    code = (f'set -e; export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes"; '
+            f'if test -f {src}/.cloned && test "$(git -C {src} rev-parse HEAD)" = {commit}; then echo CLONED; exit 0; fi; '
+            f'rm -rf {src}.tmp; git clone -q --no-checkout {REMOTE} {src}.tmp; git -C {src}.tmp checkout -q {commit}; '
+            f'git -C {src}.tmp submodule update -q --init third_party/maxtext third_party/tunix; '
+            f'test "$(git -C {src}.tmp rev-parse HEAD)" = {commit}; rm -rf {src}; mv {src}.tmp {src}; touch {src}/.cloned; '
+            f'echo "CLONED $(git -C {src} submodule status | cut -c2-13 | tr "\\n" " ")"')
+    outs = per_host(p, lambda w: last_line(ssh(p, code, w, timeout=900, agent=True)))
+    if all(o.startswith('CLONED') for o in outs):
+      p['submodules'] = outs[0]
+      self.set_phase(p, 'SETUP')
+      self.start_setup(p)
+    else:
+      raise RuntimeError(f'clone: {outs}')
+
+  def start_setup(self, p):
+    key = self.commit()[:16]
+    unit = f'{UNIT}-setup-{key[:8]}'
+    env = dict(REPO=self.src(), RUNTIME=RUNTIME, SETUP_KEY=key, MODEL_REVISION=SWEEP['model_revision'], HOME=f'/home/{TPU_USER}')
+    cmd = (f'mkdir -p {RUNTIME}; test -f {RUNTIME}/setup-{key}.json && echo READY && exit 0; '
+           f'systemctl is-active --quiet {unit} && echo RUNNING && exit 0; '
+           + systemd_run(unit, ['bash', f'{self.src()}/experiments/gemma4-e4b/openr1-sftrl/runtime/host_setup.sh'], env,
+                         f'{RUNTIME}/setup-{key}.log', self.src()))
+    per_host(p, lambda w: ssh(p, cmd, w, timeout=180))
+    p['setup_unit'] = unit
+
+  def setup_status(self, p):
+    key = self.commit()[:16]
+    probe = (f'if test -f {RUNTIME}/setup-{key}.json; then echo READY; elif systemctl is-active --quiet {p["setup_unit"]}; then '
+             f'echo "RUNNING $(grep -o "SETUP_PHASE=[a-z_]*" {RUNTIME}/setup-{key}.log | tail -1)"; else echo "STOPPED $(tail -c 600 {RUNTIME}/setup-{key}.log | tr "\\n" " ")"; fi')
+    return per_host(p, lambda w: last_line(ssh(p, probe, w, timeout=120, check=False)))
+
+  def start_prepare(self, p):
+    d = SWEEP['data']
+    env = dict(REPO=self.src(), RUNTIME=RUNTIME, DATA_PREFIX=self.data_prefix(), CKPT_PREFIX=SWEEP['base_checkpoint'],
+               MODEL_REVISION=SWEEP['model_revision'], TRACES_PER_PROBLEM=d['traces_per_problem'], HELDOUT=d['heldout'], RL_FRACTION=d['rl_fraction'],
+               SPLIT_SEED=d['split_seed'], HOME=f'/home/{TPU_USER}')
+    unit = f'{UNIT}-prepare'
+    cmd = (f'systemctl is-active --quiet {unit} && echo RUNNING && exit 0; '
+           + systemd_run(unit, ['bash', f'{self.src()}/experiments/gemma4-e4b/openr1-sftrl/runtime/prepare.sh'], env,
+                         f'{HOST_BASE}/prepare.log', self.src()))
+    ssh(p, f'mkdir -p {HOST_BASE}; ' + cmd, 0, timeout=180)
+    self.state['prepare'] = dict(status='RUNNING', session=p['session'], started_at=time.time())
+    self.save()
+
+  def prepare_status(self, p):
+    probe = (f'if systemctl is-active --quiet {UNIT}-prepare; then echo "RUNNING $(grep -o "PREPARE_PHASE=[a-z_]*" {HOST_BASE}/prepare.log | tail -1)"; '
+             f'elif grep -q PREPARE_READY {HOST_BASE}/prepare.log; then echo READY; else echo "STOPPED $(tail -c 800 {HOST_BASE}/prepare.log | tr "\\n" " ")"; fi')
+    return last_line(ssh(p, probe, 0, timeout=120, check=False))
+
+  def fetch_stats(self):
+    r = subprocess.run(['gcloud', 'storage', 'cat', f'{self.data_prefix()}/stats.json'], capture_output=True, text=True, timeout=120)
+    if r.returncode:
+      return None
+    return json.loads(r.stdout)
+
+  def data_path(self):
+    return f'{HOST_BASE}/data/{self.data_prefix().rsplit("/", 1)[1]}/sft/train.jsonl'
+
+  def stage(self, p):
+    sha = self.state['prepare']['stats']['sha256']['sft_train_jsonl']
+    path = self.data_path()
+    code = (f'set -e; mkdir -p $(dirname {path}); if ! test -f {path} || test "$(sha256sum {path} | cut -c1-64)" != {sha}; then '
+            f'gcloud storage cp -q {self.data_prefix()}/sft/train.jsonl {path}.tmp; mv {path}.tmp {path}; fi; '
+            f'test "$(sha256sum {path} | cut -c1-64)" = {sha} && echo STAGED')
+    outs = per_host(p, lambda w: last_line(ssh(p, code, w, timeout=900)))
+    if outs != ['STAGED'] * p['hosts']:
+      raise RuntimeError(f'stage: {outs}')
+
+  def layout(self, acc):
+    return LAYOUTS[acc][min(self.state['layout_index'].get(acc, 0), len(LAYOUTS[acc]) - 1)]
+
+  def start_train(self, p, name):
+    lr, rows = self.state['runs'][name]['lr'], self.train_rows()
+    lay = self.layout(p['accelerator'])
+    updates = rows // RECIPE['global_batch_size'] * SWEEP['epochs']
+    mpu = RECIPE['global_batch_size'] // int(lay['per_device_batch_size'] * lay['devices'])
+    src, rundir = self.src(), f'{HOST_BASE}/run/{name}'
+    worker = f'{src}/experiments/gemma4-e4b/openr1-sftrl/sft/worker'
+    override = dict(learning_rate=lr, num_epoch=SWEEP['epochs'], steps=updates * mpu, learning_rate_schedule_steps=updates,
+                    checkpoint_period=SWEEP['checkpoint_every_updates'] * mpu, gradient_clipping_threshold=0.0,
+                    gradient_accumulation_steps=1, ici_fsdp_parallelism=lay['ici_fsdp_parallelism'],
+                    ici_tensor_parallelism=lay['ici_tensor_parallelism'], per_device_batch_size=lay['per_device_batch_size'],
+                    tokenizer_path=f'{RUNTIME}/tokenizer-{SWEEP["model_revision"]}', tokenizer_type='huggingface',
+                    chat_template_path=f'{src}/data/prompts/chat_template.jinja', hf_train_files=self.data_path(),
+                    load_parameters_path=f'{SWEEP["base_checkpoint"]}/0/items', base_output_directory=f'{SWEEP["prefix"]}/sft-sweep',
+                    run_name=name, async_checkpointing='false', grain_worker_count=0, jax_cache_dir=f'{HOST_BASE}/jax-cache',
+                    enable_checkpointing='true')
+    base = [a for a in RECIPE['maxtext_args'] if a.split('=', 1)[0] not in override]
+    args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + base + [f'{k}={v}' for k, v in override.items()] + lay['extra_args']
+    py = f'{RUNTIME}/venv/bin/python'
+    attempt = uuid.uuid4().hex[:8]
+    env = dict(HOME=f'/home/{TPU_USER}', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
+               HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=worker, WANDB_MODE='offline', WANDB_SILENT='true',
+               WANDB_DIR=rundir, WANDB_ENTITY=SWEEP['wandb']['entity'], SFT_WANDB_PROJECT=SWEEP['wandb']['project'], SFT_RUN_NAME=name,
+               SFT_DATA=self.data_path(), SFT_RUN_DIR=rundir, SFT_LR=lr, SFT_EPOCHS=SWEEP['epochs'], SFT_TRAIN_ROWS=rows,
+               SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=SWEEP['checkpoint_every_updates'], SFT_KEEP=SWEEP['keep_checkpoints'])
+
+    def start(w):
+      unit = f'{UNIT}-{name.replace(".", "")}-{attempt}-w{w}'
+      cmd = [py, f'{worker}/tracked.py', '--log', f'{rundir}/worker-{w}.log', '--status', f'{rundir}/tracked-{w}.json', '--progress',
+             f'{rundir}/progress-worker-{w}.json', '--run-id', p['claim']['run_id'], '--experiment', EXPERIMENT_ID, '--worker', str(w),
+             '--', py, '-u', f'{worker}/run_sft.py'] + args
+      prep = (f'mkdir -p {rundir}; cd {rundir}; for f in worker-{w}.log tracked-{w}.json progress-worker-{w}.json restore-worker-{w}.json; do '
+              f'test -f $f && mv $f $f.before-{attempt}; done; '
+              f'd=$(ls /dev/vfio | grep -E "^[0-9]+$" | sed "s|^|/dev/vfio/|"); '
+              f'if test -e /tmp/libtpu_lockfile && ! sudo -n fuser $d >/dev/null 2>&1; then sudo -n rm -f /tmp/libtpu_lockfile; fi; ')
+      return last_line(ssh(p, prep + systemd_run(unit, cmd, dict(env, SFT_WORKER=w), f'{rundir}/unit-{w}.log', rundir), w, timeout=180))
+
+    units = per_host(p, start)
+    self.state['runs'][name].update(status='PLACED', session=p['session'], updates=updates)
+    p.update(run=name, attempt=dict(id=attempt, units=units, layout=lay['name'], started_at=time.time(),
+                                    start_step=self.state['runs'][name]['step'], progress_at=time.time()))
+    self.set_phase(p, 'TRAIN', run=name)
+    self.observe(p, 'RUNNING', phase='TRAIN', layout=lay['name'], lr=lr)
+
+  def poll_train(self, p):
+    name, rundir, a = p['run'], f'{HOST_BASE}/run/{p["run"]}', p['attempt']
+    code = ('import json,pathlib,subprocess,sys;r=pathlib.Path(sys.argv[1]);w=sys.argv[2];u=sys.argv[3];o={}\n'
+            'for k,n in (("progress","progress-worker-%s.json"),("tracked","tracked-%s.json"),("restore","restore-worker-%s.json")):\n'
+            ' f=r/(n%w)\n'
+            ' try:o[k]=json.loads(f.read_text()) if f.exists() else None\n'
+            ' except ValueError:o[k]=None\n'
+            'if isinstance(o["tracked"],dict):o["tracked"]={k:o["tracked"].get(k) for k in ("phase","exit_code","heartbeat")}\n'
+            'o["active"]=subprocess.run(["systemctl","is-active","--quiet",u]).returncode==0\n'
+            'if not o["active"]:\n'
+            ' f=r/("worker-%s.log"%w)\n'
+            ' if f.exists():\n'
+            '  b=f.read_bytes()[-200000:].decode("utf-8","replace");o["oom"]="RESOURCE_EXHAUSTED" in b;o["tail"]=b[-1500:]\n'
+            'print(json.dumps(o))')
+    def probe(w):
+      r = ssh(p, f'python3 -c {shlex.quote(code)} {rundir} {w} {a["units"][w]}', w, timeout=120, check=False)
+      try:
+        return json.loads(last_line(r))
+      except ValueError:
+        return dict(ssh_error=(r.stderr or r.stdout)[-300:])
+    return per_host(p, probe)
+
+  def fail_attempt(self, p, why, oom=False):
+    name, a = p['run'], p['attempt']
+    progressed = self.state['runs'][name]['step'] > a['start_step']
+    nf = self.state['node_failures'][p['node_id']]
+    if progressed:
+      nf['count'] = 0
+    else:
+      nf['count'] += 1
+    nf['history'].append(dict(at=time.time(), run=name, attempt=a['id'], why=why[:500], oom=oom, progressed=progressed))
+    if oom and not progressed:
+      i = self.state['layout_index'].get(p['accelerator'], 0)
+      if i + 1 < len(LAYOUTS[p['accelerator']]):
+        self.state['layout_index'][p['accelerator']] = i + 1
+        log(f'{p["accelerator"]}: layout {LAYOUTS[p["accelerator"]][i]["name"]} ran out of memory; next {LAYOUTS[p["accelerator"]][i + 1]["name"]}')
+    for w, unit in enumerate(a['units']):
+      ssh(p, f'sudo -n systemctl stop {unit} 2>/dev/null; true', w, timeout=120, check=False)
+    log(f'{p["session"]} {name} attempt {a["id"]} failed ({"progressed" if progressed else "no progress"}): {why[:300]}')
+    self.state['runs'][name].update(status='PENDING', session=None)
+    p.update(run=None, attempt=None)
+    if nf['count'] >= MAX_FAILURES:
+      self.release(p, f'{MAX_FAILURES} failures without progress on instance {p["node_id"]}')
+    else:
+      self.set_phase(p, 'READY')
+
+  def finish_run(self, p):
+    name = p['run']
+    r = ssh(p, f'cat {HOST_BASE}/run/{name}/loss-worker-0.jsonl', 0, timeout=120, check=False)
+    (RUN_DIR / 'results').mkdir(exist_ok=True)
+    (RUN_DIR / 'results' / f'{name}-loss.jsonl').write_text(r.stdout)
+    self.state['runs'][name].update(status='DONE', finished_at=time.time())
+    log(f'{name} DONE at step {self.state["runs"][name]["step"]}')
+    p.update(run=None, attempt=None)
+    self.set_phase(p, 'READY')
+
+  def release(self, p, why):
+    for w, unit in enumerate((p.get('attempt') or {}).get('units') or []):
+      try:
+        ssh(p, f'sudo -n systemctl stop {unit} 2>/dev/null; true', w, timeout=120, check=False)
+      except Exception:  # pylint: disable=broad-except  (a gone slice has nothing left to stop)
+        pass
+    if p.get('run'):
+      self.state['runs'][p['run']].update(status='PENDING', session=None)
+      p['run'] = None
+    self.set_phase(p, 'RELEASING', release_reason=why)
+
+  def slice_ok(self, p):
+    d = describe(p['tpu_name'], p['zone'])
+    return bool(d) and str(d.get('id')) == p['node_id'] and d.get('state') == 'READY'
+
+  def drive(self, p):
+    now = time.time()
+    if p['phase'] == 'RELEASING':
+      r = self.observe(p, 'ABSENT', phase='RELEASED', reason=p.get('release_reason'))
+      if r.get('state') == 'LOST' or p.get('closed'):
+        p['closed'] = p.get('closed') or now
+        log(f'{p["session"]} released: {p.get("release_reason")}')
+      return
+    if now - p.get('polled_at', 0) < (POLL_EVERY if p['phase'] in ('SETUP', 'PREPARE', 'WAIT_PREPARE', 'TRAIN') else 0):
+      self.observe(p, 'RUNNING', phase=p['phase'])
+      return
+    p['polled_at'] = now
+    if not self.slice_ok(p):
+      self.release(p, 'slice gone or replaced')
+      return
+    self.observe(p, 'RUNNING', phase=p['phase'])
+    if p['phase'] == 'CLONE':
+      self.clone(p)
+    elif p['phase'] == 'SETUP':
+      st = self.setup_status(p)
+      if all(s.startswith('READY') for s in st):
+        self.set_phase(p, 'WAIT_PREPARE')
+      elif any(s.startswith('STOPPED') for s in st) or now - p['phase_at'] > SETUP_DEADLINE:
+        self.release(p, f'setup failed: {[s[:200] for s in st if not s.startswith("READY")][:2]}')
+    elif p['phase'] == 'WAIT_PREPARE':
+      prep = self.state['prepare']
+      if prep['status'] == 'READY':
+        self.stage(p)
+        self.set_phase(p, 'READY')
+      elif prep['status'] == 'PENDING' or (prep['status'] == 'RUNNING' and prep.get('session') not in self.state['placements']) or (
+          prep['status'] == 'RUNNING' and self.state['placements'][prep['session']].get('closed')):
+        self.start_prepare(p)
+        self.set_phase(p, 'PREPARE')
+    elif p['phase'] == 'PREPARE':
+      st = self.prepare_status(p)
+      if st.startswith('READY'):
+        stats = self.fetch_stats()
+        if not stats:
+          raise RuntimeError('prepare reported READY but stats.json is missing')
+        self.state['prepare'] = dict(status='READY', session=p['session'], stats=stats, at=time.time())
+        log(f'prepared: {stats["heldout"]["problems"]} held-out, {stats["sft"]["problems"]} SFT problems / {stats["sft"]["rows"]} rows, '
+            f'{stats["rl"]["problems"]} RL problems')
+        self.stage(p)
+        self.set_phase(p, 'READY')
+      elif st.startswith('STOPPED') or now - p['phase_at'] > PREPARE_DEADLINE:
+        self.state['prepare'] = dict(status='FAILED', session=p['session'], error=st[-800:], at=time.time())
+        self.release(p, f'prepare failed: {st[:300]}')
+    elif p['phase'] == 'READY':
+      todo = [n for n in self.pending_runs() if not any(x.get('run') == n for x in self.live())]
+      if not todo:
+        self.release(p, 'no pending sweep runs')
+      else:
+        self.start_train(p, todo[0])
+    elif p['phase'] == 'TRAIN':
+      self.check_train(p)
+
+  def check_train(self, p):
+    name, a = p['run'], p['attempt']
+    outs = self.poll_train(p)
+    p['last_poll'] = [{k: v for k, v in o.items() if k != 'tail'} for o in outs]
+    steps = [((o.get('progress') or {}).get('optimizer_step') or (o.get('restore') or {}).get('restored_optimizer_step') or 0) for o in outs]
+    step = min(steps) if steps else 0
+    run = self.state['runs'][name]
+    if step > run['step']:
+      run.update(step=step, loss=(outs[0].get('progress') or {}).get('loss'), progress_at=time.time())
+      a['progress_at'] = time.time()
+    exits = [(o.get('tracked') or {}).get('exit_code') for o in outs]
+    if all(e == 0 for e in exits) and run['step'] >= (run['updates'] or math.inf):
+      self.finish_run(p)
+      return
+    dead = [w for w, o in enumerate(outs) if o.get('active') is False]
+    if dead:
+      o = outs[dead[0]]
+      self.fail_attempt(p, f'worker {dead[0]} exited {exits[dead[0]]}: {o.get("tail", "")[-600:]}', oom=any(x.get('oom') for x in outs))
+      return
+    if time.time() - a['progress_at'] > STALE_PROGRESS + (3600 if run['step'] == a['start_step'] else 0):
+      self.fail_attempt(p, f'no optimizer step for {int((time.time() - a["progress_at"]) / 60)} min')
+
+  # ---------------------------------------------------------------- loop
+  def lifecycle(self):
+    return jobman('lifecycles', experiments=[EXPERIMENT_ID]).get(EXPERIMENT_ID)
+
+  def tick(self):
+    life = self.lifecycle()
+    for p in list(self.live()):
+      try:
+        if life != 'ACTIVE' and p['phase'] != 'RELEASING':
+          self.release(p, f'lifecycle {life}')
+        self.drive(p)
+      except Exception as e:  # pylint: disable=broad-except
+        log(f'{p["session"]} {p["phase"]}: {type(e).__name__}: {str(e)[-600:]}')
+        p['error'] = dict(at=time.time(), phase=p['phase'], error=str(e)[-800:])
+    if life == 'ACTIVE' and self.pending_runs():
+      self.capacity()
+    elif pool_member():
+      with pool_lock():
+        write_intent(waiting=False, placed=bool(self.live()), held=[x['resource_id'] for x in self.live()], usable=[], skip=[])
+    self.save()
+    self.write_status(life)
+
+  def write_status(self, life):
+    atomic(STATUS_PATH, dict(
+        at=time.time(), experiment=EXPERIMENT_ID, lifecycle=life, commit=self.state.get('commit'),
+        prepare={k: v for k, v in self.state['prepare'].items() if k != 'stats'},
+        data=(self.state['prepare'].get('stats') or {}).get('sft'), pool=self.pool_note,
+        runs=self.state['runs'], layout_index=self.state['layout_index'],
+        placements=[{k: p.get(k) for k in ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'error', 'closed')}
+                    for p in self.state['placements'].values() if not p.get('closed') or time.time() - p['closed'] < 6 * 3600]))
+
+  def run(self):
+    log(f'supervisor start: {EXPERIMENT_ID}, runs {list(RUNS)}')
+    try:
+      while True:
+        try:
+          self.tick()
+        except Exception:  # pylint: disable=broad-except
+          log('tick failed: ' + traceback.format_exc()[-1500:])
+        if self.state['runs'] and all(r['status'] == 'DONE' for r in self.state['runs'].values()) and not self.live():
+          log('all sweep runs DONE; exiting')
+          with pool_lock():
+            write_intent(waiting=False, placed=False, held=[], usable=[], skip=[])
+          return
+        time.sleep(TICK)
+    finally:
+      if self.agent:
+        self.agent.close()
+
+
+def main():
+  cmd = sys.argv[1] if len(sys.argv) > 1 else 'status'
+  s = Supervisor()
+  if cmd == 'run':
+    s.run()
+  elif cmd == 'candidates':
+    s.capacity(dry=True)
+    print(json.dumps(dict(pool=s.pool_note, verdicts=s.verdicts), indent=1))
+  else:
+    print(STATUS_PATH.read_text() if STATUS_PATH.exists() else 'no status yet')
+
+
+if __name__ == '__main__':
+  main()

@@ -1,0 +1,12 @@
+[Unit]
+Description=Gemma 4 E4B OpenR1-Math SFT LR sweep supervisor (gemma4-e4b-openr1-sftrl-20261112)
+
+[Service]
+ExecStart=/usr/bin/python3 -u /home/rc1254/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/supervisor.py run
+Restart=on-failure
+RestartSec=120
+StandardOutput=append:/home/rc1254/gemma4-e4b-openr1-sftrl-20261112/supervisor.log
+StandardError=append:/home/rc1254/gemma4-e4b-openr1-sftrl-20261112/supervisor.log
+
+[Install]
+WantedBy=default.target
