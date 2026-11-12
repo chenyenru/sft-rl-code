@@ -410,8 +410,12 @@ class Supervisor:
   def observe(self, p, state_name, **detail):
     try:
       r = jobman('observe', token=p['claim']['claim_token'], state=state_name, detail=dict(detail, session=p['session'], run=p.get('run')))
-      if r.get('state') in ('CLOSED', 'LOST'):
-        p['closed'] = p.get('closed') or time.time()
+      if r.get('state') in ('CLOSED', 'LOST') and not p.get('closed'):
+        p['closed'] = time.time()
+        if p.get('run'):   # Jobman ended the claim (e.g. preemption) without release(): the run goes back to the queue
+          log(f'{p["session"]} claim {r["state"]} while on {p["run"]}; run back to PENDING')
+          self.state['runs'][p['run']].update(status='PENDING', session=None)
+          p['run'] = None
       return r
     except Exception as e:  # pylint: disable=broad-except
       log(f'{p["session"]} observe {state_name} failed: {e}')
