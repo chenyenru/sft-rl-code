@@ -1,0 +1,126 @@
+# DRAFT for review, not launched. MaxText RL config: Gemma 4 E4B base, DAPO-style RL from the base model ("R1-Zero"
+# arm) on the RL half of the OpenR1-Math problems (build_data.py rl/train.parquet), in the shared format
+# (data/prompts/SHARED_FORMAT.md). Adapted from experiments/gemma4-26b-a4b/deepscaler-dapo/recipe.yml; the model
+# and kernel settings follow MaxText's E4B RL script (trainers/post_train/rl/scripts/run_gemma4_e4b_rl.sh).
+# Hardware mapping (meshes, rollout parallelism, micro-batches, HBM fraction) is per accelerator and appended by the
+# launcher; ${REPO}, ${DATA} and ${ASSETS} are rewritten to host paths by the launcher.
+#
+# Differences from deepscaler-dapo, on purpose:
+#  - reward 0.8 * correct + 0.2 * format valid (shared_format.grade_math), not +1/-1; no overlong shaping
+#    (a truncated response can still earn the 0.8 correctness part)
+#  - prompt = shared system prompt + bare problem, "<think>\n" prefill; generation stops only on <eos> (tunix sets
+#    stop_token_ids=[eos_id]); 16,384 new tokens, the SFT target budget
+#  - dense 4B model: no expert parallelism / MoE weight fusion
+# Run length: one full pass over the RL problems (user, 2026-11-11). The launcher sets ${NUM_BATCHES} =
+# floor(rows of rl/train.parquet / batch_size) and ${SCHEDULE_STEPS} = 2 x that. OPEN: placement.
+
+base_config: "post_train/rl.yml"
+
+model_name: "gemma4-e4b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${ASSETS}"            # google/gemma-4-E4B @ 11b8250e tokenizer files, staged on the host
+use_multimodal: false
+scan_layers: false                     # gemma4_small decoder block is incompatible with nn.scan
+load_parameters_path: "gs://rebecca_east5/afterpretraining/gemma4-e4b/base-maxtext-11b8250e/0/items"  # TO CREATE: to_maxtext --hf_model_path=google/gemma-4-E4B scan_layers=false
+
+chat_template_path: "${REPO}/data/prompts/chat_template.jinja"   # only satisfies MaxText's check: process_data renders
+data_template_path: "${REPO}/experiments/gemma4-e4b/openr1-sftrl/rl/data_template.json"
+dataset_type: "hf"
+dataset_name: "open-r1/OpenR1-Math-220k"
+hf_train_files: "${DATA}/rl/train.parquet"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${REPO}/experiments/gemma4-e4b/openr1-sftrl/rl/process_data.py"
+reward_functions_path: "${REPO}/experiments/gemma4-e4b/openr1-sftrl/rl/reward.py"
+reward_functions: "shared_format_math"
+
+batch_size: 16                         # prompts per rollout step (x16 samples = 256 trained responses)
+num_batches: ${NUM_BATCHES}            # one full pass: floor(n_rl / 16), set by the launcher from rl/train.parquet
+rollout_micro_batch_size: 8
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 16
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.28
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 8                   # 2 optimizer updates per rollout step
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true               # drops groups whose rewards are all equal (e.g. all 0, all 0.2, all 1)
+  dynamic_sampling_max_rounds: 10
+  dynamic_sampling_seed: 20261111
+  dynamic_sampling_extra_prompts: 8
+  overlong_buffer_length: 0            # no overlong shaping: the reward is shared_format.grade_math only
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+  reshard_chunk_size: 420
+
+learning_rate: 1.0e-6
+learning_rate_schedule_steps: ${SCHEDULE_STEPS}  # = 2 x num_batches (2 optimizer updates per rollout step)
+warmup_steps_fraction: 0.025
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.1
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: 3072       # longest RL prompt is 2,790 tokens; MaxText silently drops longer prompts
+max_target_length: 19456               # 3,072 prompt + 16,384 response
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"                # bf16 master weights could not absorb ~1e-6 updates (26B GSM8K GRPO, 2026-10-01)
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+
+attention: "flash"
+remat_policy: "full"
+decoder_layer_input: "offload"
+use_iota_embed: true
+use_tokamax_splash: true
+sa_use_fused_bwd_kernel: true
+sa_block_q: 1024
+sa_block_kv: 1024
+sa_block_kv_compute: 512
+sa_block_q_dkv: 1024
+sa_block_kv_dkv: 1024
+sa_block_kv_dkv_compute: 256
+
+enable_dp_attention: true
+async_scheduling: false
+use_weight_converter: false
+max_num_batched_tokens: 2048
+vllm_hf_overrides:
+  architectures: ["MaxTextForCausalLM"]
+vllm_additional_config:
+  maxtext_config:
+    model_name: "gemma4-e4b"
+    model_call_mode: "inference"
+    enable_dp_attention: true
+    log_config: false
+    weight_dtype: "bfloat16"
+
+chips_per_vm: 4
+use_pathways: false
+skip_jax_distributed_system: true
+enable_single_controller: false
+hardware: "tpu"
+jax_distributed_initialization_timeout: 300
+
+enable_dropout: false
+dropout_rate: 0.0
+log_period: 1
+enable_wandb: true
+wandb_project_name: "gemma4-e4b-openr1-sftrl"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: 2                   # optimizer updates = one rollout step, so a preempted spot slice resumes exactly
+max_num_checkpoints_to_keep: 2
+save_checkpoint_on_completion: true
