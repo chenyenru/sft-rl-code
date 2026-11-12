@@ -26,6 +26,7 @@ def test_recipe_matches_maxtext_args():
     assert ARGS["num_epoch"] == str(RECIPE["epochs"]) and ARGS["packing"] == "false"
     assert ARGS["sft_train_on_completion_only"] == "true" and ARGS["train_data_columns"] == "[messages]"
     assert float(ARGS["adam_weight_decay"]) == RECIPE["adam"]["weight_decay"]
+    assert ARGS["scan_layers"] == "false"  # MaxText rejects scan_layers=True for gemma4-e4b (per-layer KV sharing)
 
 
 def test_data_matches_recipe():

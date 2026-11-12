@@ -30,6 +30,7 @@
   "maxtext_args": [
     "model_name=gemma4-e4b",
     "use_multimodal=false",
+    "scan_layers=false",
     "dtype=bfloat16",
     "weight_dtype=bfloat16",
     "mu_dtype=bfloat16",
