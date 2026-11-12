@@ -42,6 +42,7 @@ LAYOUTS = SWEEP['layouts']
 RUN_DIR = Path.home() / EXPERIMENT_ID
 STATE_PATH = RUN_DIR / 'supervisor-state.json'
 STATUS_PATH = RUN_DIR / 'supervisor-status.json'
+PLACEMENT_KEYS = ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'error', 'closed')
 PROJECT, REGION, BUCKET = 'vision-mix', 'us-east5', SWEEP['bucket']
 ZONES = ['us-east5-a', 'us-east5-b', 'us-east5-c']
 SSH_KEY = '/home/rc1254/.ssh/google_compute_engine'
@@ -749,13 +750,25 @@ class Supervisor:
     self.write_status(life)
 
   def write_status(self, life):
+    runs = self.state['runs'].values()
+    live = self.live()
+    if runs and all(r['status'] == 'DONE' for r in runs):
+      phase = 'DONE'
+    else:
+      phase = ','.join(sorted({p['phase'] for p in live})) or 'PENDING_CAPACITY'
+    rows = self.train_rows()
+    # exp-status reads phase, progress (summed optimizer steps over the sweep) and len(placements) (live slices only)
+    progress = dict(completed=sum(r['step'] for r in runs),
+                    total=len(RUNS) * (rows // 128) * SWEEP['epochs'] if rows else None)
     atomic(STATUS_PATH, dict(
-        at=time.time(), experiment=EXPERIMENT_ID, lifecycle=life, commit=self.state.get('commit'),
+        at=time.time(), experiment=EXPERIMENT_ID, lifecycle=life, commit=self.state.get('commit'), phase=phase, progress=progress,
+        live_placements=len(live),
         prepare={k: v for k, v in self.state['prepare'].items() if k != 'stats'},
         data=(self.state['prepare'].get('stats') or {}).get('sft'), pool=self.pool_note,
         runs=self.state['runs'], layout_index=self.state['layout_index'],
-        placements=[{k: p.get(k) for k in ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'error', 'closed')}
-                    for p in self.state['placements'].values() if not p.get('closed') or time.time() - p['closed'] < 6 * 3600]))
+        placements=[{k: p.get(k) for k in PLACEMENT_KEYS} for p in live],
+        recent_closed=[{k: p.get(k) for k in PLACEMENT_KEYS} for p in self.state['placements'].values()
+                       if p.get('closed') and time.time() - p['closed'] < 6 * 3600]))
 
   def run(self):
     log(f'supervisor start: {EXPERIMENT_ID}, runs {list(RUNS)}')
