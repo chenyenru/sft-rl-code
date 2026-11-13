@@ -316,8 +316,8 @@ class Supervisor:
     return [n for n, r in self.state['runs'].items() if r['status'] == 'PENDING']
 
   def unplaced(self, acc=None):
-    """Pending runs without a placement; with acc, only those that may run there: a run with a checkpoint is pinned to its
-    first accelerator and layout (the resume data skip assumes the same host count and microbatch)."""
+    """Pending runs without a placement; with acc, only those that may run there: a run that has trained (and so may have a
+    checkpoint) is pinned to its first accelerator and layout (the resume data skip assumes the same host count and microbatch)."""
     out = [n for n in self.pending_runs() if not any(p.get('run') == n for p in self.live())]
     return [n for n in out if acc is None or not self.state['runs'][n].get('pin') or self.state['runs'][n]['pin']['accelerator'] == acc]
 
@@ -902,7 +902,9 @@ class Supervisor:
     if step > run['step']:
       run.update(step=step, loss=(outs[0].get('progress') or {}).get('loss'), progress_at=time.time())
       a['progress_at'] = time.time()
-    if not run.get('pin') and run['step'] >= run['checkpoint_every']:
+    # pin on the first optimizer step, not the first observed checkpoint: a save can land between polls (one did at update 20,
+    # just before a preemption, with the poll still at 19), and a resume on another host count would skip the wrong rows
+    if not run.get('pin') and run['step'] > 0:
       run['pin'] = dict(accelerator=p['accelerator'], layout=a['layout'], hosts=p['hosts'], at=time.time())
       log(f'{name} pinned to {p["accelerator"]} {a["layout"]} (resume data order)')
     exits = [(o.get('tracked') or {}).get('exit_code') for o in outs]
