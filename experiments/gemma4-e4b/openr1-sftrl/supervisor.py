@@ -42,7 +42,7 @@ LAYOUTS = SWEEP['layouts']
 RUN_DIR = Path.home() / EXPERIMENT_ID
 STATE_PATH = RUN_DIR / 'supervisor-state.json'
 STATUS_PATH = RUN_DIR / 'supervisor-status.json'
-PLACEMENT_KEYS = ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'error', 'closed')
+PLACEMENT_KEYS = ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'eval', 'error', 'closed')
 PROJECT, REGION, BUCKET = 'vision-mix', 'us-east5', SWEEP['bucket']
 ZONES = ['us-east5-a', 'us-east5-b', 'us-east5-c']
 SSH_KEY = '/home/rc1254/.ssh/google_compute_engine'
@@ -86,6 +86,18 @@ def run_specs():
 
 
 RUNS = run_specs()
+EVAL_PROTOCOL_PATH = HERE / 'eval' / 'protocol.json'
+EVAL_PROTOCOL = json.loads(EVAL_PROTOCOL_PATH.read_text())
+EVAL_SHA = hashlib.sha256(EVAL_PROTOCOL_PATH.read_bytes()).hexdigest()
+EVAL_KEY = hashlib.sha256(json.dumps(EVAL_PROTOCOL['runtime'], sort_keys=True).encode()).hexdigest()[:16]
+EVAL_DEADLINE = 5 * 3600     # one attempt: setup, conversion, 500 x 4 samples, grading and loss for one label
+MAX_EVAL_FAILURES = 4
+
+
+def eval_labels():
+  """Held-out eval targets (eval/protocol.json): the base model, each 1-epoch sweep checkpoint, each epoch of each 3-epoch run."""
+  out = ['base'] + [n for n in RUNS if n.startswith('sweep-')]
+  return out + [f'{n}-ep{k}' for n, r in RUNS.items() if n.startswith('full-') and r.get('epoch_checkpoints') for k in range(1, r['epochs'] + 1)]
 
 
 # ------------------------------------------------------------------------------------------------------- shared pool
@@ -260,6 +272,9 @@ class Supervisor:
     runs = self.state.setdefault('runs', {})
     for n, spec in RUNS.items():   # new stages join as PENDING; finished runs keep their status
       runs.setdefault(n, dict(status='PENDING', session=None, step=0, updates=None)).update(spec)
+    evals = self.state.setdefault('evals', {})
+    for label in eval_labels():
+      evals.setdefault(label, dict(status='PENDING', session=None, failures=0))
     self.state.setdefault('placements', {})
     self.state.setdefault('node_failures', {})
     self.state.setdefault('layout_index', {})
@@ -308,7 +323,7 @@ class Supervisor:
 
   def usable(self):
     pins = [self.state['runs'][n].get('pin') for n in self.unplaced()]
-    if not pins or any(x is None for x in pins):
+    if not pins or any(x is None for x in pins) or self.eval_todo():
       return [a for a in PREFERENCE if a in LAYOUTS]
     return [a for a in PREFERENCE if a in {x['accelerator'] for x in pins}]
 
@@ -316,8 +331,31 @@ class Supervisor:
     return [p for p in self.state['placements'].values() if not p.get('closed')]
 
   def wants_slot(self):
-    idle_placements = [p for p in self.live() if not p.get('run')]
-    return len(self.unplaced()) > len(idle_placements)
+    idle_placements = [p for p in self.live() if not p.get('run') and not p.get('eval')]
+    return len(self.unplaced()) + len(self.eval_todo()) > len(idle_placements)
+
+  # ---------------------------------------------------------------- held-out eval targets
+  def eval_checkpoint(self, label):
+    """(checkpoint item URI, compare) once the label's checkpoint is saved, else None. Checkpoint steps count microbatches."""
+    if label == 'base':
+      return f'{SWEEP["base_checkpoint"]}/0/items', True
+    name, _, ep = label.partition('-ep')
+    run, rows = self.state['runs'].get(name), self.train_rows()
+    if not run or not run.get('mpu') or not rows:
+      return None
+    per_epoch = rows // RECIPE['global_batch_size']
+    update = per_epoch * int(ep) if ep else run['updates']
+    saved = run['status'] == 'DONE' if not ep or update >= (run['updates'] or math.inf) else run['step'] >= update + 2
+    if not saved:
+      return None
+    return f'{SWEEP["prefix"]}/{run["output"]}/{name}/checkpoints/{update * run["mpu"]}/model_params', False
+
+  def eval_out(self, label):
+    return f'{SWEEP["prefix"]}/eval/{EVAL_SHA[:12]}/{label}'
+
+  def eval_todo(self):
+    placed = {p.get('eval') for p in self.live()}
+    return [k for k, e in self.state.get('evals', {}).items() if e['status'] == 'PENDING' and k not in placed and self.eval_checkpoint(k)]
 
   def probe_slot(self, rid, acc, central, allowed):
     try:
@@ -436,13 +474,18 @@ class Supervisor:
 
   def observe(self, p, state_name, **detail):
     try:
-      r = jobman('observe', token=p['claim']['claim_token'], state=state_name, detail=dict(detail, session=p['session'], run=p.get('run')))
+      r = jobman('observe', token=p['claim']['claim_token'], state=state_name,
+                 detail=dict(detail, session=p['session'], run=p.get('run'), eval=p.get('eval')))
       if r.get('state') in ('CLOSED', 'LOST') and not p.get('closed'):
         p['closed'] = time.time()
         if p.get('run'):   # Jobman ended the claim (e.g. preemption) without release(): the run goes back to the queue
           log(f'{p["session"]} claim {r["state"]} while on {p["run"]}; run back to PENDING')
           self.state['runs'][p['run']].update(status='PENDING', session=None)
           p['run'] = None
+        if p.get('eval'):
+          log(f'{p["session"]} claim {r["state"]} while on eval {p["eval"]}; back to PENDING')
+          self.state['evals'][p['eval']].update(status='PENDING', session=None)
+          p['eval'] = None
       return r
     except Exception as e:  # pylint: disable=broad-except
       log(f'{p["session"]} observe {state_name} failed: {e}')
@@ -576,7 +619,7 @@ class Supervisor:
       return last_line(ssh(p, prep + systemd_run(unit, cmd, dict(env, SFT_WORKER=w), f'{rundir}/unit-{w}.log', rundir), w, timeout=180))
 
     units = per_host(p, start)
-    run.update(status='PLACED', session=p['session'], updates=updates, save_steps=save_steps)
+    run.update(status='PLACED', session=p['session'], updates=updates, save_steps=save_steps, mpu=mpu)
     p.update(run=name, attempt=dict(id=attempt, units=units, layout=lay['name'], started_at=time.time(),
                                     start_step=self.state['runs'][name]['step'], progress_at=time.time()))
     self.set_phase(p, 'TRAIN', run=name)
@@ -661,6 +704,84 @@ class Supervisor:
     p.update(run=None, attempt=None)
     self.set_phase(p, 'READY')
 
+  def start_eval(self, p, label):
+    ckpt, compare = self.eval_checkpoint(label)
+    src, attempt = self.src(), uuid.uuid4().hex[:8]
+    work = f'{HOST_BASE}/eval/{label}'
+    env = dict(REPO=src, RUNTIME=RUNTIME, HOST_BASE=HOST_BASE, LABEL=label, CKPT=ckpt, COMPARE='1' if compare else '', HOSTS=p['hosts'],
+               DATA_PREFIX=self.data_prefix(), OUT_PREFIX=self.eval_out(label), EVAL_KEY=EVAL_KEY, MODEL_REVISION=SWEEP['model_revision'],
+               HOME=f'/home/{TPU_USER}', PYTHONUNBUFFERED='1')
+
+    def start(w):
+      unit = f'{UNIT}-eval-{label.replace(".", "")}-{attempt}-w{w}'
+      prep = (f'mkdir -p {work}; d=$(ls /dev/vfio | grep -E "^[0-9]+$" | sed "s|^|/dev/vfio/|"); '
+              f'if test -e /tmp/libtpu_lockfile && ! sudo -n fuser $d >/dev/null 2>&1; then sudo -n rm -f /tmp/libtpu_lockfile; fi; ')
+      return last_line(ssh(p, prep + systemd_run(unit, ['bash', f'{src}/experiments/gemma4-e4b/openr1-sftrl/eval/run_eval.sh'],
+                                                 dict(env, WORKER=w), f'{work}/run-{attempt}-{w}.log', work), w, timeout=180))
+
+    units = per_host(p, start)
+    self.state['evals'][label].update(status='PLACED', session=p['session'], checkpoint=ckpt, started_at=time.time())
+    p.update(eval=label, attempt=dict(id=attempt, units=units, kind='eval', started_at=time.time(), log=f'{work}/run-{attempt}'))
+    self.set_phase(p, 'EVAL', eval=label)
+    self.observe(p, 'RUNNING', phase='EVAL', eval=label)
+
+  def check_eval(self, p):
+    label, a = p['eval'], p['attempt']
+    code = ('import json,subprocess,sys;f,u=sys.argv[1],sys.argv[2];o={}\n'
+            'try:t=open(f,errors="replace").read()\n'
+            'except OSError:t=""\n'
+            'L=t.splitlines();o["done"]="EVAL_HOST_DONE" in L\n'
+            'o["phase"]=([x for x in L if x.startswith("EVAL_PHASE=")] or [""])[-1][11:]\n'
+            'o["chunks"]=[x for x in L if x.startswith(("CHUNK_GRADED","CHUNK_GENERATED","CHUNK_LOSS","ENGINE_READY","CONVERTED"))][-6:]\n'
+            'o["chunks"]=[x[:300] for x in o["chunks"]]\n'
+            'o["active"]=subprocess.run(["systemctl","is-active","--quiet",u]).returncode==0\n'
+            'if not o["active"] and not o["done"]:o["tail"]=t[-1500:]\n'
+            'print(json.dumps(o))')
+
+    def probe(w):
+      r = ssh(p, f'python3 -c {shlex.quote(code)} {a["log"]}-{w}.log {a["units"][w]}', w, timeout=120, check=False)
+      try:
+        return json.loads(last_line(r))
+      except ValueError:
+        return dict(ssh_error=(r.stderr or r.stdout)[-300:])
+    outs = per_host(p, probe)
+    p['last_poll'] = [{k: v for k, v in o.items() if k != 'tail'} for o in outs]
+    if all(o.get('done') for o in outs):
+      r = ssh(p, f'python3 {self.src()}/experiments/gemma4-e4b/openr1-sftrl/eval/aggregate.py {self.eval_out(label)} {label} '
+                 f'{EVAL_PROTOCOL["chunks"]}', 0, timeout=900, check=False)
+      line = last_line(r)
+      if line.startswith('SUMMARY '):
+        summary = json.loads(line[8:])
+        (RUN_DIR / 'results').mkdir(exist_ok=True)
+        atomic(RUN_DIR / 'results' / f'eval-{label}.json', summary)
+        self.state['evals'][label].update(status='DONE', session=None, finished_at=time.time(),
+                                          summary={k: summary.get(k) for k in ('accuracy', 'accuracy_se', 'pass_at_n', 'format_valid',
+                                                                               'truncated', 'mean_completion_tokens', 'heldout_loss')})
+        log(f'eval {label} DONE: accuracy {summary["accuracy"]:.4f} pass@n {summary["pass_at_n"]:.4f} format {summary["format_valid"]:.4f} '
+            f'truncated {summary["truncated"]:.4f} loss {summary["heldout_loss"].get("nll_per_token")}')
+        p.update(eval=None, attempt=None)
+        self.set_phase(p, 'READY')
+      else:
+        self.fail_eval(p, f'aggregate: {line[:300] or (r.stderr or "")[-300:]}')
+      return
+    dead = [w for w, o in enumerate(outs) if o.get('active') is False and not o.get('done')]
+    if dead:
+      self.fail_eval(p, f'host {dead[0]} stopped in {outs[dead[0]].get("phase")}: {outs[dead[0]].get("tail", "")[-700:]}')
+    elif time.time() - a['started_at'] > EVAL_DEADLINE:
+      self.fail_eval(p, f'eval attempt over {EVAL_DEADLINE // 3600} h')
+
+  def fail_eval(self, p, why):
+    label, a = p['eval'], p['attempt']
+    for w, unit in enumerate(a['units']):
+      ssh(p, f'sudo -n systemctl stop {unit} 2>/dev/null; true', w, timeout=120, check=False)
+    e = self.state['evals'][label]
+    e['failures'] = e.get('failures', 0) + 1
+    e.setdefault('history', []).append(dict(at=time.time(), session=p['session'], attempt=a['id'], why=why[:600]))
+    e.update(status='FAILED' if e['failures'] >= MAX_EVAL_FAILURES else 'PENDING', session=None)
+    log(f'{p["session"]} eval {label} attempt {a["id"]} failed ({e["failures"]}/{MAX_EVAL_FAILURES}): {why[:400]}')
+    p.update(eval=None, attempt=None)
+    self.set_phase(p, 'READY')
+
   def release(self, p, why):
     for w, unit in enumerate((p.get('attempt') or {}).get('units') or []):
       try:
@@ -670,6 +791,9 @@ class Supervisor:
     if p.get('run'):
       self.state['runs'][p['run']].update(status='PENDING', session=None)
       p['run'] = None
+    if p.get('eval'):
+      self.state['evals'][p['eval']].update(status='PENDING', session=None)
+      p['eval'] = None
     self.set_phase(p, 'RELEASING', release_reason=why)
 
   def can_prepare(self, prep):
@@ -709,7 +833,7 @@ class Supervisor:
         p['closed'] = p.get('closed') or now
         log(f'{p["session"]} released: {p.get("release_reason")}')
       return
-    if now - p.get('polled_at', 0) < (POLL_EVERY if p['phase'] in ('SETUP', 'PREPARE', 'WAIT_PREPARE', 'TRAIN') else 0):
+    if now - p.get('polled_at', 0) < (POLL_EVERY if p['phase'] in ('SETUP', 'PREPARE', 'WAIT_PREPARE', 'TRAIN', 'EVAL') else 0):
       self.observe(p, 'RUNNING', phase=p['phase'])
       return
     p['polled_at'] = now
@@ -755,12 +879,17 @@ class Supervisor:
         self.release(p, f'prepare failed: {st[:300]}')
     elif p['phase'] == 'READY':
       todo = self.unplaced(p['accelerator'])
-      if not todo:
-        self.release(p, 'no pending run for this accelerator')
-      else:
+      evals = self.eval_todo()
+      if todo:
         self.start_train(p, todo[0])
+      elif evals:
+        self.start_eval(p, evals[0])
+      else:
+        self.release(p, 'no pending run for this accelerator and no eval ready')
     elif p['phase'] == 'TRAIN':
       self.check_train(p)
+    elif p['phase'] == 'EVAL':
+      self.check_eval(p)
 
   def check_train(self, p):
     name, a = p['run'], p['attempt']
@@ -802,7 +931,7 @@ class Supervisor:
       except Exception as e:  # pylint: disable=broad-except
         log(f'{p["session"]} {p["phase"]}: {type(e).__name__}: {str(e)[-600:]}')
         p['error'] = dict(at=time.time(), phase=p['phase'], error=str(e)[-800:])
-    if life == 'ACTIVE' and self.pending_runs():
+    if life == 'ACTIVE' and (self.pending_runs() or self.eval_todo()):
       self.capacity()
     elif pool_member():
       with pool_lock():
@@ -810,10 +939,14 @@ class Supervisor:
     self.save()
     self.write_status(life)
 
+  def all_done(self):
+    return (all(r['status'] == 'DONE' for r in self.state['runs'].values())
+            and all(e['status'] in ('DONE', 'FAILED') for e in self.state.get('evals', {}).values()))
+
   def write_status(self, life):
     runs = self.state['runs'].values()
     live = self.live()
-    if runs and all(r['status'] == 'DONE' for r in runs):
+    if self.all_done():
       phase = 'DONE'
     else:
       phase = ','.join(sorted({p['phase'] for p in live})) or 'PENDING_CAPACITY'
@@ -827,6 +960,7 @@ class Supervisor:
         prepare={k: v for k, v in self.state['prepare'].items() if k != 'stats'},
         data=(self.state['prepare'].get('stats') or {}).get('sft'), pool=self.pool_note,
         runs=self.state['runs'], layout_index=self.state['layout_index'],
+        evals={k: {x: e.get(x) for x in ('status', 'failures', 'summary', 'session')} for k, e in self.state.get('evals', {}).items()},
         placements=[{k: p.get(k) for k in PLACEMENT_KEYS} for p in live],
         recent_closed=[{k: p.get(k) for k in PLACEMENT_KEYS} for p in self.state['placements'].values()
                        if p.get('closed') and time.time() - p['closed'] < 6 * 3600]))
@@ -839,8 +973,8 @@ class Supervisor:
           self.tick()
         except Exception:  # pylint: disable=broad-except
           log('tick failed: ' + traceback.format_exc()[-1500:])
-        if self.state['runs'] and all(r['status'] == 'DONE' for r in self.state['runs'].values()) and not self.live():
-          log('all sweep runs DONE; exiting')
+        if self.all_done() and not self.live():
+          log('all runs and evals finished; exiting')
           with pool_lock():
             write_intent(waiting=False, placed=False, held=[], usable=[], skip=[])
           return

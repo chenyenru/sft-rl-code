@@ -1,0 +1,48 @@
+{
+  "schema": "e4b-openr1-heldout-eval-v1",
+  "decided": {
+    "date": "2026-11-13",
+    "request": "user: \"for each of them, do three epoch run. Also, run eval on the held out dataset\"",
+    "checkpoints": "base (google/gemma-4-E4B @ 11b8250e through the same conversion), the three 1-epoch sweep checkpoints, and every epoch checkpoint of the three 3-epoch runs",
+    "decoding": "my choice (not asked): 4 samples per problem, temperature 0.6, top_p 0.95, up to 16,384 new tokens (the SFT response limit); report mean accuracy over samples, pass@4, format-valid rate, truncation rate",
+    "loss": "held-out loss on heldout/sft_eval.jsonl (one reference trace per held-out problem, completion tokens only) from the same weights, best effort: vLLM prompt logprobs"
+  },
+  "dataset": "heldout/problems.parquet of the data prefix: 500 problems stratified by source, drawn before the SFT/RL split, never trained on",
+  "chunks": 20,
+  "chunk_rule": "problem i (heldout/problems.parquet order, sorted by problem_id) is in chunk i % 20; host w of a slice takes chunks c with c % hosts == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
+  "prompt": "data/prompts/shared_format.prompt_ids: the SFT/RL prompt, <bos>{system}\\n\\nUser: {problem}\\n\\nAssistant: <think>\\n",
+  "sampling": {
+    "n": 4,
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "max_tokens": 16384,
+    "seed": 0,
+    "stop_token_ids": [1]
+  },
+  "scoring": "shared_format.grade_math on prompt-free completion text ending in <eos> when the model stopped: correct = Math-Verify on the extracted box (inside <answer> when the format is valid, else the last box after </think>), valid = the full shared format; reward = 0.8 correct + 0.2 valid",
+  "engine": {
+    "backend": "vllm-torchtpu",
+    "placement": "one engine per TPU host on chip 0 (split-host environment, as gemma4-e4b-math500-minerva4-20261026)",
+    "max_model_len": 18560,
+    "max_num_seqs": 64,
+    "max_num_batched_tokens": 8192,
+    "hbm_utilization": 0.85,
+    "prefix_caching": true,
+    "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)"
+  },
+  "loss_engine": {
+    "max_model_len": 17536,
+    "max_num_seqs": 4,
+    "max_num_batched_tokens": 2048,
+    "hbm_utilization": 0.85
+  },
+  "runtime": {
+    "python": "3.12.14 (uv)",
+    "vllm_torchtpu": "0.29.0",
+    "packages": ["vllm-torchtpu==0.29.0", "huggingface_hub", "numpy", "jinja2"],
+    "torch_backend": "cpu",
+    "host_prereqs": ["loginctl enable-linger rebecca", "mkdir -p /dev/shm/torch_tpu_cache/default"],
+    "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+  },
+  "conversion": "eval/convert.py: MaxText to_huggingface (model_name=gemma4-e4b, scan_layers=false, bf16) of the checkpoint's model_params; every converted tensor must exist in the base snapshot with the same shape and dtype and every model.language_model.* tensor of the snapshot must be converted; the converted tensors replace the snapshot's, everything else (config, tokenizer, vision/audio towers) is the snapshot's. The base label converts the MaxText base checkpoint and reports the difference to the snapshot (a round-trip check)."
+}
