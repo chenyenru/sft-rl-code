@@ -69,11 +69,23 @@ POOL_SKIP = 600
 PREFERENCE = SWEEP['preference']   # fastest first; every us-east5 type the user has (sft/sweep.json)
 
 
-def run_name(lr):
-  return f'sweep-lr{lr:.0e}'.replace('e-0', 'e-')
+def run_name(stage, lr):
+  return f'{stage}-lr{lr:.0e}'.replace('e-0', 'e-')
 
 
-RUNS = {run_name(lr): lr for lr in SWEEP['learning_rates']}
+def run_specs():
+  """Every training run: the 1-epoch LR sweep, then (sweep.json "full") one 3-epoch run per LR with epoch checkpoints kept."""
+  specs = {run_name('sweep', lr): dict(lr=lr, epochs=SWEEP['epochs'], checkpoint_every=SWEEP['checkpoint_every_updates'],
+                                       keep=SWEEP['keep_checkpoints'], output='sft-sweep', epoch_checkpoints=False)
+           for lr in SWEEP['learning_rates']}
+  full = SWEEP.get('full')
+  for lr in (full or {}).get('learning_rates', []):
+    specs[run_name('full', lr)] = dict(lr=lr, epochs=full['epochs'], checkpoint_every=full['checkpoint_every_updates'],
+                                       keep=full['keep_checkpoints'], output=full['output'], epoch_checkpoints=full['epoch_checkpoints'])
+  return specs
+
+
+RUNS = run_specs()
 
 
 # ------------------------------------------------------------------------------------------------------- shared pool
@@ -245,7 +257,9 @@ class Supervisor:
   def __init__(self):
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     self.state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
-    self.state.setdefault('runs', {n: dict(lr=lr, status='PENDING', session=None, step=0, updates=None) for n, lr in RUNS.items()})
+    runs = self.state.setdefault('runs', {})
+    for n, spec in RUNS.items():   # new stages join as PENDING; finished runs keep their status
+      runs.setdefault(n, dict(status='PENDING', session=None, step=0, updates=None)).update(spec)
     self.state.setdefault('placements', {})
     self.state.setdefault('node_failures', {})
     self.state.setdefault('layout_index', {})
@@ -267,8 +281,10 @@ class Supervisor:
     return self.state['commit']
 
   def data_prefix(self):
+    """Named by the commit that built it (data_commit, pinned at the first preparation), so a later code commit reuses it."""
     d = SWEEP['data']
-    return f'{SWEEP["prefix"]}/data/{self.commit()[:12]}-t{d["traces_per_problem"]}-h{d["heldout"]}-rl{d["rl_fraction"]}-s{d["split_seed"]}'
+    self.state.setdefault('data_commit', self.commit())
+    return f'{SWEEP["prefix"]}/data/{self.state["data_commit"][:12]}-t{d["traces_per_problem"]}-h{d["heldout"]}-rl{d["rl_fraction"]}-s{d["split_seed"]}'
 
   def train_rows(self):
     stats = self.state['prepare'].get('stats') or {}
@@ -284,13 +300,24 @@ class Supervisor:
   def pending_runs(self):
     return [n for n, r in self.state['runs'].items() if r['status'] == 'PENDING']
 
+  def unplaced(self, acc=None):
+    """Pending runs without a placement; with acc, only those that may run there: a run with a checkpoint is pinned to its
+    first accelerator and layout (the resume data skip assumes the same host count and microbatch)."""
+    out = [n for n in self.pending_runs() if not any(p.get('run') == n for p in self.live())]
+    return [n for n in out if acc is None or not self.state['runs'][n].get('pin') or self.state['runs'][n]['pin']['accelerator'] == acc]
+
+  def usable(self):
+    pins = [self.state['runs'][n].get('pin') for n in self.unplaced()]
+    if not pins or any(x is None for x in pins):
+      return [a for a in PREFERENCE if a in LAYOUTS]
+    return [a for a in PREFERENCE if a in {x['accelerator'] for x in pins}]
+
   def live(self):
     return [p for p in self.state['placements'].values() if not p.get('closed')]
 
   def wants_slot(self):
-    unplaced = [n for n in self.pending_runs() if not any(p.get('run') == n for p in self.live())]
     idle_placements = [p for p in self.live() if not p.get('run')]
-    return len(unplaced) > len(idle_placements)
+    return len(self.unplaced()) > len(idle_placements)
 
   def probe_slot(self, rid, acc, central, allowed):
     try:
@@ -323,7 +350,7 @@ class Supervisor:
     held = [p['resource_id'] for p in self.live()]
     now = time.time()
     self.state['pool_skip'] = {k: v for k, v in self.state['pool_skip'].items() if v > now}
-    usable = [a for a in PREFERENCE if a in LAYOUTS]
+    usable = self.usable()
     if not self.wants_slot():
       if member and not dry:
         with pool_lock():
@@ -402,7 +429,7 @@ class Supervisor:
     held = [x['resource_id'] for x in self.live()]
     if pool_member():
       with pool_lock():
-        write_intent(waiting=self.wants_slot(), placed=True, held=held, usable=[a for a in PREFERENCE if a in LAYOUTS],
+        write_intent(waiting=self.wants_slot(), placed=True, held=held, usable=self.usable(),
                      skip=sorted(self.state['pool_skip']))
     log(f'claimed {ident["tpu_name"]} ({acc}, node {node_id}) session {session}')
     self.observe(p, 'RUNNING', phase='CLONE')
@@ -509,19 +536,22 @@ class Supervisor:
     return LAYOUTS[acc][min(self.state['layout_index'].get(acc, 0), len(LAYOUTS[acc]) - 1)]
 
   def start_train(self, p, name):
-    lr, rows = self.state['runs'][name]['lr'], self.train_rows()
-    lay = self.layout(p['accelerator'])
-    updates = rows // RECIPE['global_batch_size'] * SWEEP['epochs']
+    run, rows = self.state['runs'][name], self.train_rows()
+    lr, epochs = run['lr'], run['epochs']
+    lay = next(x for x in LAYOUTS[p['accelerator']] if x['name'] == run['pin']['layout']) if run.get('pin') else self.layout(p['accelerator'])
+    per_epoch = rows // RECIPE['global_batch_size']
+    updates = per_epoch * epochs
+    save_steps = ','.join(str(per_epoch * k) for k in range(1, epochs + 1)) if run.get('epoch_checkpoints') else ''
     mpu = RECIPE['global_batch_size'] // int(lay['per_device_batch_size'] * lay['devices'])
     src, rundir = self.src(), f'{HOST_BASE}/run/{name}'
     worker = f'{src}/experiments/gemma4-e4b/openr1-sftrl/sft/worker'
-    override = dict(learning_rate=lr, num_epoch=SWEEP['epochs'], steps=updates * mpu, learning_rate_schedule_steps=updates,
-                    checkpoint_period=SWEEP['checkpoint_every_updates'] * mpu, gradient_clipping_threshold=0.0,
+    override = dict(learning_rate=lr, num_epoch=epochs, steps=updates * mpu, learning_rate_schedule_steps=updates,
+                    checkpoint_period=run['checkpoint_every'] * mpu, gradient_clipping_threshold=0.0,
                     gradient_accumulation_steps=1, ici_fsdp_parallelism=lay['ici_fsdp_parallelism'],
                     ici_tensor_parallelism=lay['ici_tensor_parallelism'], per_device_batch_size=lay['per_device_batch_size'],
                     tokenizer_path=f'{RUNTIME}/tokenizer-{SWEEP["model_revision"]}', tokenizer_type='huggingface',
                     chat_template_path=f'{src}/data/prompts/chat_template.jinja', hf_train_files=self.data_path(),
-                    load_parameters_path=f'{SWEEP["base_checkpoint"]}/0/items', base_output_directory=f'{SWEEP["prefix"]}/sft-sweep',
+                    load_parameters_path=f'{SWEEP["base_checkpoint"]}/0/items', base_output_directory=f'{SWEEP["prefix"]}/{run["output"]}',
                     run_name=name, async_checkpointing='false', grain_worker_count=0, jax_cache_dir=f'{HOST_BASE}/jax-cache',
                     enable_checkpointing='true')
     base = [a for a in RECIPE['maxtext_args'] if a.split('=', 1)[0] not in override]
@@ -531,8 +561,8 @@ class Supervisor:
     env = dict(HOME=f'/home/{TPU_USER}', PYTHONUNBUFFERED='1', JAX_PLATFORMS='tpu', NEW_MODEL_DESIGN='1', TOKENIZERS_PARALLELISM='false',
                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=worker, WANDB_MODE='offline', WANDB_SILENT='true',
                WANDB_DIR=rundir, WANDB_ENTITY=SWEEP['wandb']['entity'], SFT_WANDB_PROJECT=SWEEP['wandb']['project'], SFT_RUN_NAME=name,
-               SFT_DATA=self.data_path(), SFT_RUN_DIR=rundir, SFT_LR=lr, SFT_EPOCHS=SWEEP['epochs'], SFT_TRAIN_ROWS=rows,
-               SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=SWEEP['checkpoint_every_updates'], SFT_KEEP=SWEEP['keep_checkpoints'])
+               SFT_DATA=self.data_path(), SFT_RUN_DIR=rundir, SFT_LR=lr, SFT_EPOCHS=epochs, SFT_TRAIN_ROWS=rows,
+               SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=run['checkpoint_every'], SFT_KEEP=run['keep'], SFT_SAVE_STEPS=save_steps)
 
     def start(w):
       unit = f'{UNIT}-{name.replace(".", "")}-{attempt}-w{w}'
@@ -546,7 +576,7 @@ class Supervisor:
       return last_line(ssh(p, prep + systemd_run(unit, cmd, dict(env, SFT_WORKER=w), f'{rundir}/unit-{w}.log', rundir), w, timeout=180))
 
     units = per_host(p, start)
-    self.state['runs'][name].update(status='PLACED', session=p['session'], updates=updates)
+    run.update(status='PLACED', session=p['session'], updates=updates, save_steps=save_steps)
     p.update(run=name, attempt=dict(id=attempt, units=units, layout=lay['name'], started_at=time.time(),
                                     start_step=self.state['runs'][name]['step'], progress_at=time.time()))
     self.set_phase(p, 'TRAIN', run=name)
@@ -560,6 +590,8 @@ class Supervisor:
             ' try:o[k]=json.loads(f.read_text()) if f.exists() else None\n'
             ' except ValueError:o[k]=None\n'
             'if isinstance(o["tracked"],dict):o["tracked"]={k:o["tracked"].get(k) for k in ("phase","exit_code","heartbeat")}\n'
+            'f=r/("loss-worker-%s.jsonl"%w)\n'
+            'if w=="0" and f.exists():o["loss_tail"]=f.read_text().splitlines()[-60:]\n'
             'o["active"]=subprocess.run(["systemctl","is-active","--quiet",u]).returncode==0\n'
             'if not o["active"]:\n'
             ' f=r/("worker-%s.log"%w)\n'
@@ -598,11 +630,32 @@ class Supervisor:
     else:
       self.set_phase(p, 'READY')
 
+  def merge_loss(self, name, lines):
+    """Keep results/{name}-loss.jsonl (one row per optimizer update, later attempts win) on the controller as the run goes,
+    so a lost slice loses no curve."""
+    path = RUN_DIR / 'results' / f'{name}-loss.jsonl'
+    rows = {}
+    if path.exists():
+      for line in path.read_text().splitlines():
+        try:
+          r = json.loads(line); rows[r['step']] = r
+        except (ValueError, KeyError):
+          pass
+    n = len(rows)
+    for line in lines:
+      try:
+        r = json.loads(line); rows[r['step']] = r
+      except (ValueError, KeyError):
+        pass
+    if lines:
+      path.parent.mkdir(exist_ok=True)
+      path.write_text(''.join(json.dumps(rows[k]) + '\n' for k in sorted(rows)))
+    return len(rows) - n
+
   def finish_run(self, p):
     name = p['run']
     r = ssh(p, f'cat {HOST_BASE}/run/{name}/loss-worker-0.jsonl', 0, timeout=120, check=False)
-    (RUN_DIR / 'results').mkdir(exist_ok=True)
-    (RUN_DIR / 'results' / f'{name}-loss.jsonl').write_text(r.stdout)
+    self.merge_loss(name, r.stdout.splitlines())
     self.state['runs'][name].update(status='DONE', finished_at=time.time())
     log(f'{name} DONE at step {self.state["runs"][name]["step"]}')
     p.update(run=None, attempt=None)
@@ -701,9 +754,9 @@ class Supervisor:
         log(f'prepare failed ({failures}/{MAX_PREPARE_FAILURES}): {st[-400:]}')
         self.release(p, f'prepare failed: {st[:300]}')
     elif p['phase'] == 'READY':
-      todo = [n for n in self.pending_runs() if not any(x.get('run') == n for x in self.live())]
+      todo = self.unplaced(p['accelerator'])
       if not todo:
-        self.release(p, 'no pending sweep runs')
+        self.release(p, 'no pending run for this accelerator')
       else:
         self.start_train(p, todo[0])
     elif p['phase'] == 'TRAIN':
@@ -712,13 +765,17 @@ class Supervisor:
   def check_train(self, p):
     name, a = p['run'], p['attempt']
     outs = self.poll_train(p)
-    p['last_poll'] = [{k: v for k, v in o.items() if k != 'tail'} for o in outs]
+    p['last_poll'] = [{k: v for k, v in o.items() if k not in ('tail', 'loss_tail')} for o in outs]
+    self.merge_loss(name, (outs[0] if outs else {}).get('loss_tail') or [])
     steps = [((o.get('progress') or {}).get('optimizer_step') or (o.get('restore') or {}).get('restored_optimizer_step') or 0) for o in outs]
     step = min(steps) if steps else 0
     run = self.state['runs'][name]
     if step > run['step']:
       run.update(step=step, loss=(outs[0].get('progress') or {}).get('loss'), progress_at=time.time())
       a['progress_at'] = time.time()
+    if not run.get('pin') and run['step'] >= run['checkpoint_every']:
+      run['pin'] = dict(accelerator=p['accelerator'], layout=a['layout'], hosts=p['hosts'], at=time.time())
+      log(f'{name} pinned to {p["accelerator"]} {a["layout"]} (resume data order)')
     exits = [(o.get('tracked') or {}).get('exit_code') for o in outs]
     if all(e == 0 for e in exits) and run['step'] >= (run['updates'] or math.inf):
       self.finish_run(p)
@@ -763,7 +820,7 @@ class Supervisor:
     rows = self.train_rows()
     # exp-status reads phase, progress (summed optimizer steps over the sweep) and len(placements) (live slices only)
     progress = dict(completed=sum(r['step'] for r in runs),
-                    total=len(RUNS) * (rows // 128) * SWEEP['epochs'] if rows else None)
+                    total=sum((rows // RECIPE['global_batch_size']) * r['epochs'] for r in runs) if rows else None)
     atomic(STATUS_PATH, dict(
         at=time.time(), experiment=EXPERIMENT_ID, lifecycle=life, commit=self.state.get('commit'), phase=phase, progress=progress,
         live_placements=len(live),

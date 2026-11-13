@@ -6,7 +6,8 @@ against the recipe before training, progress written for the supervisor.
 
 One script serves the LR sweep and the full run; the launcher passes what differs:
   SFT_LR, SFT_EPOCHS, SFT_TRAIN_ROWS, SFT_LAYOUT (json: devices, processes, fsdp, tp, per_device_batch_size, extra_args),
-  SFT_CHECKPOINT_EVERY (optimizer updates), SFT_KEEP (checkpoints kept), SFT_RUN_NAME, SFT_DATA, SFT_RUN_DIR, SFT_WORKER.
+  SFT_CHECKPOINT_EVERY (optimizer updates), SFT_KEEP (checkpoints kept), SFT_RUN_NAME, SFT_DATA, SFT_RUN_DIR, SFT_WORKER,
+  SFT_SAVE_STEPS (optional, comma-separated optimizer updates that are also saved and never deleted: the epoch ends).
 """
 import dataclasses
 import functools
@@ -40,6 +41,8 @@ UPDATES = UPDATES_PER_EPOCH * EPOCHS
 STOP_STEPS = UPDATES * MPU
 CHECKPOINT_EVERY = int(os.environ['SFT_CHECKPOINT_EVERY'])
 KEEP = int(os.environ['SFT_KEEP'])
+SAVE_STEPS = sorted(int(x) for x in os.environ.get('SFT_SAVE_STEPS', '').split(',') if x)   # optimizer updates
+assert all(0 < x <= UPDATES for x in SAVE_STEPS), (SAVE_STEPS, UPDATES)
 
 
 def file_sha256(path):
@@ -63,9 +66,22 @@ from tunix.sft import checkpoint_options as tunix_checkpoint_options  # noqa: E4
 original_resolve = tunix_checkpoint_options.resolve_checkpointing_defaults
 
 
+SAVE_POLICIES = ocp_v1.training.save_decision_policies
+KEEP_POLICIES = ocp_v1.training.preservation_policies
+
+
 def keep_latest(options=None):
+  """Save every CHECKPOINT_EVERY updates (resume points) plus SAVE_STEPS; keep the latest KEEP plus SAVE_STEPS.
+  Checkpoint steps count microbatches (the trainer's train_steps)."""
   resolved = original_resolve(options)
-  return dataclasses.replace(resolved, preservation_policy=ocp_v1.training.preservation_policies.LatestN(n=KEEP))
+  if not SAVE_STEPS:
+    return dataclasses.replace(resolved, preservation_policy=KEEP_POLICIES.LatestN(n=KEEP))
+  steps = [x * MPU for x in SAVE_STEPS]
+  return dataclasses.replace(
+      resolved,
+      save_decision_policy=SAVE_POLICIES.AnySavePolicy([SAVE_POLICIES.FixedIntervalPolicy(CHECKPOINT_EVERY * MPU),
+                                                        SAVE_POLICIES.SpecificStepsPolicy(steps)]),
+      preservation_policy=KEEP_POLICIES.AnyPreservationPolicy([KEEP_POLICIES.LatestN(n=KEEP), KEEP_POLICIES.CustomSteps(steps)]))
 
 
 tunix_checkpoint_options.resolve_checkpointing_defaults = keep_latest
@@ -141,13 +157,14 @@ def checked_setup(mt_config, *args, **kwargs):
     raise RuntimeError('W&B runs offline on the hosts; the controller syncs it')
   trainer, mesh = original_setup(mt_config, *args, **kwargs)
   policy = trainer.checkpoint_manager._options.preservation_policy  # pylint: disable=protected-access
-  if getattr(policy, 'n', None) != KEEP:
-    raise RuntimeError(f'checkpoint preservation policy {policy!r}, expected LatestN({KEEP})')
+  expected = 'LatestN' if not SAVE_STEPS else 'AnyPreservationPolicy'
+  if type(policy).__name__ != expected or (not SAVE_STEPS and getattr(policy, 'n', None) != KEEP):
+    raise RuntimeError(f'checkpoint preservation policy {policy!r}, expected {expected} (keep {KEEP}, save steps {SAVE_STEPS})')
   if trainer.train_steps % MPU:
     raise RuntimeError('Restored mid-update; checkpoints are at update boundaries only')
   restored = trainer.train_steps // MPU
   record = dict(run_name=os.environ['SFT_RUN_NAME'], worker=WORKER, restored_microbatches=trainer.train_steps,
-                restored_optimizer_step=restored, updates=UPDATES, recipe_hash=RECIPE_HASH, at=time.time())
+                restored_optimizer_step=restored, updates=UPDATES, save_steps=SAVE_STEPS, recipe_hash=RECIPE_HASH, at=time.time())
   tmp = RUN / f'restore-worker-{WORKER}.tmp'
   tmp.write_text(json.dumps(record))
   tmp.replace(RUN / f'restore-worker-{WORKER}.json')

@@ -6,7 +6,8 @@
     "capacity": "user: join the us-east5 pool at top priority (E4BSFT > VEROSFT); nothing running is stopped",
     "jobman": "user: register gemma4-e4b-openr1-sftrl-20261112 ACTIVE",
     "code": "user: clone on the hosts over a forwarded ssh-agent (controller key only, never stored on a host)",
-    "tpu_types": "user 2026-11-12: \"add support for all the tpu types i have\": every us-east5 type (v5p-8/16/32/64/128, v6e-8/32/64); pool slots first, then unowned non-pool slots (never one reserved for or assigned to another experiment); europe excluded (data, checkpoints and bucket are us-east5 only)"
+    "tpu_types": "user 2026-11-12: \"add support for all the tpu types i have\": every us-east5 type (v5p-8/16/32/64/128, v6e-8/32/64); pool slots first, then unowned non-pool slots (never one reserved for or assigned to another experiment); europe excluded (data, checkpoints and bucket are us-east5 only)",
+    "full": "user 2026-11-13: \"for each of them, do three epoch run. Also, run eval on the held out dataset\": one 3-epoch run per sweep LR (same recipe, schedule over 3 x 202 updates), checkpoints at each epoch end (updates 202/404/606) kept, plus the latest 2 every-20-update resume points; a run resumes only on its first accelerator/layout (same data order)"
   },
   "experiment": "gemma4-e4b-openr1-sftrl-20261112",
   "pool_run": "E4BSFT",
@@ -204,5 +205,17 @@
     "v5p-16",
     "v6e-8",
     "v5p-8"
-  ]
+  ],
+  "full": {
+    "learning_rates": [
+      1e-05,
+      3e-05,
+      6e-05
+    ],
+    "epochs": 3,
+    "checkpoint_every_updates": 20,
+    "keep_checkpoints": 2,
+    "output": "sft-full",
+    "epoch_checkpoints": true
+  }
 }
