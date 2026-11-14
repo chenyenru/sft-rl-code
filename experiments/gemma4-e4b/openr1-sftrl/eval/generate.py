@@ -42,7 +42,9 @@ llm = LLM(model=args.model, tensor_parallel_size=1, gpu_memory_utilization=E['hb
 print(f'ENGINE_READY {time.time() - t0:.0f}s', flush=True)
 tok = llm.get_tokenizer()
 assert S['stop_token_ids'] == [fmt.EOS_ID]
-params = SamplingParams(n=S['n'], temperature=S['temperature'], top_p=S['top_p'], max_tokens=S['max_tokens'], seed=S['seed'],
+# the seed is the engine's (LLM(seed=...) above): vllm-torchtpu 0.29 rejects SamplingParams.seed ("JAX does not support
+# per-request seed", 2026-11-14: every eval died at its first generate call)
+params = SamplingParams(n=S['n'], temperature=S['temperature'], top_p=S['top_p'], max_tokens=S['max_tokens'],
                         stop_token_ids=S['stop_token_ids'], skip_special_tokens=False)
 for c in todo:
   mine = [q for q in problems if q['idx'] % P['chunks'] == c]
