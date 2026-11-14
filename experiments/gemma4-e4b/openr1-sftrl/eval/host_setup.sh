@@ -26,7 +26,9 @@ mapfile -t pkgs < <(python3 -c "import json;print('\n'.join(json.load(open('$pro
 
 echo EVAL_SETUP_PHASE=model
 if ! test -f "$model/.complete"; then
-  HF_HUB_DISABLE_TELEMETRY=1 "$py" -c "from huggingface_hub import snapshot_download as s; s('google/gemma-4-E4B', revision='$rev', local_dir='$model', allow_patterns=['*.json','*.safetensors','*.model','*.jinja','*.txt'], token=False, max_workers=8)"
+  # run_eval.sh exports HF_HUB_OFFLINE=1 for the later phases; this one-time download must be online (2026-11-13: every eval
+  # failed here with OfflineModeIsEnabled on hosts without the snapshot)
+  HF_HUB_OFFLINE=0 HF_HUB_DISABLE_TELEMETRY=1 "$py" -c "from huggingface_hub import snapshot_download as s; s('google/gemma-4-E4B', revision='$rev', local_dir='$model', allow_patterns=['*.json','*.safetensors','*.model','*.jinja','*.txt'], token=False, max_workers=8)"
   touch "$model/.complete"
 fi
 
