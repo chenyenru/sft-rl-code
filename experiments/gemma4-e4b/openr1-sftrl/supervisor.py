@@ -500,7 +500,8 @@ class Supervisor:
   def src(self):
     return f'{HOST_BASE}/src/{self.commit()[:12]}'
 
-  def clone(self, p):
+  def clone_hosts(self, p):
+    """Make src (the pinned commit) present on every host; idempotent, a no-op where it is already cloned."""
     src, commit = self.src(), self.commit()
     if self.agent is None:
       self.agent = Agent()
@@ -510,7 +511,16 @@ class Supervisor:
             f'git -C {src}.tmp submodule update -q --init third_party/maxtext third_party/tunix; '
             f'test "$(git -C {src}.tmp rev-parse HEAD)" = {commit}; rm -rf {src}; mv {src}.tmp {src}; touch {src}/.cloned; '
             f'echo "CLONED $(git -C {src} submodule status | cut -c2-13 | tr "\\n" " ")"')
-    outs = per_host(p, lambda w: last_line(ssh(p, code, w, timeout=900, agent=True)))
+    return per_host(p, lambda w: last_line(ssh(p, code, w, timeout=900, agent=True)))
+
+  def ensure_src(self, p):
+    """A placement cloned before the pinned commit moved has no src for the new commit: clone it before starting work."""
+    outs = self.clone_hosts(p)
+    if not all(o.startswith('CLONED') for o in outs):
+      raise RuntimeError(f'clone {self.commit()[:12]}: {outs}')
+
+  def clone(self, p):
+    outs = self.clone_hosts(p)
     if all(o.startswith('CLONED') for o in outs):
       p['submodules'] = outs[0]
       self.set_phase(p, 'SETUP')
@@ -579,6 +589,7 @@ class Supervisor:
     return LAYOUTS[acc][min(self.state['layout_index'].get(acc, 0), len(LAYOUTS[acc]) - 1)]
 
   def start_train(self, p, name):
+    self.ensure_src(p)
     run, rows = self.state['runs'][name], self.train_rows()
     lr, epochs = run['lr'], run['epochs']
     lay = next(x for x in LAYOUTS[p['accelerator']] if x['name'] == run['pin']['layout']) if run.get('pin') else self.layout(p['accelerator'])
@@ -705,6 +716,7 @@ class Supervisor:
     self.set_phase(p, 'READY')
 
   def start_eval(self, p, label):
+    self.ensure_src(p)
     ckpt, compare = self.eval_checkpoint(label)
     src, attempt = self.src(), uuid.uuid4().hex[:8]
     work = f'{HOST_BASE}/eval/{label}'

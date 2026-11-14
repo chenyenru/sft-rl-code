@@ -60,8 +60,11 @@ for f in sorted(tmp.rglob('*.safetensors')):
       assert name not in converted, f'{name} twice in the conversion output'
       converted[name] = s.get_tensor(name)
 assert converted, f'no safetensors under {tmp}'
-index = json.loads((base / 'model.safetensors.index.json').read_text())
-weight_map = index['weight_map']
+if (base / 'model.safetensors.index.json').exists():
+  weight_map = json.loads((base / 'model.safetensors.index.json').read_text())['weight_map']
+else:   # single-file snapshot (google/gemma-4-E4B @ 11b8250e ships one model.safetensors and no index)
+  with safe_open(str(base / 'model.safetensors'), framework='flax') as s:
+    weight_map = {name: 'model.safetensors' for name in s.keys()}
 unknown = sorted(set(converted) - set(weight_map))
 assert not unknown, f'converted tensors missing from the snapshot: {unknown[:10]}'
 text = {n for n in weight_map if n.startswith('model.language_model.')}

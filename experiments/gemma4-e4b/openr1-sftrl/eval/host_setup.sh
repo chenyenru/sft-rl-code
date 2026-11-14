@@ -39,8 +39,14 @@ proto, model, ready, repo = sys.argv[1:5]
 p = json.loads(open(proto).read())
 v = {n: m.version(n) for n in ('vllm-torchtpu', 'transformers', 'jinja2')}
 assert v['vllm-torchtpu'] == p['runtime']['vllm_torchtpu'], v
-index = json.loads((pathlib.Path(model) / 'model.safetensors.index.json').read_text())
-assert any(k.startswith('model.language_model.') for k in index['weight_map']), 'snapshot has no language-model tensors'
+index_path = pathlib.Path(model) / 'model.safetensors.index.json'
+if index_path.exists():
+  names = set(json.loads(index_path.read_text())['weight_map'])
+else:   # single-file snapshot: google/gemma-4-E4B @ 11b8250e ships one model.safetensors and no index
+  import struct
+  with open(pathlib.Path(model) / 'model.safetensors', 'rb') as f:
+    names = set(json.loads(f.read(struct.unpack('<Q', f.read(8))[0]))) - {'__metadata__'}
+assert any(k.startswith('model.language_model.') for k in names), 'snapshot has no language-model tensors'
 sys.path.insert(0, f'{repo}/data/prompts')
 import shared_format as fmt
 from transformers import AutoTokenizer
