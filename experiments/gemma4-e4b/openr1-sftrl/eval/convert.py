@@ -20,6 +20,9 @@ import subprocess
 import sys
 import time
 
+# safetensors.flax below imports JAX in this process; on a multi-host slice a TPU backend would wait for every host at
+# PRE_START_SESSION_BARRIER and time out when one host's conversion lags (2026-11-15: base failed twice on host 1)
+os.environ['JAX_PLATFORMS'] = 'cpu'
 ap = argparse.ArgumentParser()
 ap.add_argument('--checkpoint', required=True)
 ap.add_argument('--base-model', required=True)
