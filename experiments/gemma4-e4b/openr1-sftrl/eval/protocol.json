@@ -27,7 +27,8 @@
     "max_num_seqs": 64,
     "max_num_batched_tokens": 8192,
     "hbm_utilization": 0.85,
-    "prefix_caching": true,
+    "prefix_caching": false,
+    "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
     "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)"
   },
   "loss_engine": {
