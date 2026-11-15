@@ -31,6 +31,10 @@ if missing:
   sys.exit(0)
 keys = ('samples', 'correct', 'valid', 'correct_and_valid', 'truncated', 'eos_appended', 'timeouts', 'grader_errors', 'completion_tokens')
 tot = {k: sum(p.get(k, 0) for p in parts.values()) for k in keys}
+if tot['grader_errors']:   # the supervisor fails the attempt on any line but SUMMARY
+  bad = sorted(c for c, p in parts.items() if p.get('grader_errors'))
+  print('GRADER_ERRORS ' + json.dumps(dict(label=label, grader_errors=tot['grader_errors'], chunks=bad)))
+  sys.exit(0)
 per_problem = {pid: v for p in parts.values() for pid, v in p['per_problem'].items()}
 acc = [v[0] / v[2] for v in per_problem.values()]
 mean = sum(acc) / len(acc)

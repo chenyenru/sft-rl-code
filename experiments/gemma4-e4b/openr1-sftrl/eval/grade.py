@@ -17,20 +17,7 @@ import subprocess
 import sys
 import time
 
-ap = argparse.ArgumentParser()
-ap.add_argument('--raw-dir', required=True)
-ap.add_argument('--graded-dir', required=True)
-ap.add_argument('--chunks', required=True)
-ap.add_argument('--out-prefix', required=True)
-ap.add_argument('--label', required=True)
-ap.add_argument('--protocol', required=True)
-ap.add_argument('--src', required=True)
-args = ap.parse_args()
-sys.path.insert(0, f'{args.src}/data/prompts')
-import shared_format as fmt  # noqa: E402
-
 WORKERS, SECONDS_PER_ITEM = 32, 30.0
-PROTOCOL_SHA = hashlib.sha256(Path(args.protocol).read_bytes()).hexdigest()
 
 
 def grade_all(texts, golds):
@@ -59,44 +46,66 @@ def upload(local, remote):
   subprocess.run(['gcloud', 'storage', 'cp', '-q', str(local), remote], check=True, timeout=600)
 
 
-graded_dir = Path(args.graded_dir)
-graded_dir.mkdir(parents=True, exist_ok=True)
-for c in [int(x) for x in args.chunks.split(',') if x]:
-  raw = Path(args.raw_dir) / f'chunk-{c:02d}.raw.jsonl'
-  recs = [json.loads(line) for line in raw.read_text().splitlines() if line.strip()]
-  flat = [(r, s) for r in recs for s in r['samples']]
-  t0 = time.time()
-  grades = grade_all([s['text'] for _, s in flat], [[r['answer']] for r, _ in flat])
-  n = collections.Counter()
-  per_problem, per_source, reasons = {}, collections.defaultdict(lambda: [0, 0, 0]), collections.Counter()
-  for (r, s), g in zip(flat, grades):
-    s.update(correct=bool(g['correct']), valid=bool(g['valid']), reason=g['reason'], predicted=g['predicted'], reward=g['reward'])
-    n['samples'] += 1
-    n['correct'] += s['correct']
-    n['valid'] += s['valid']
-    n['correct_and_valid'] += s['correct'] and s['valid']
-    n['truncated'] += s['finish_reason'] == 'length'
-    n['eos_appended'] += s['eos_appended']
-    n['timeouts'] += g['reason'] == 'timeout'
-    n['grader_errors'] += str(g['reason']).startswith('grader error')
-    n['completion_tokens'] += s['completion_tokens']
-    if not s['valid']:
-      reasons[str(g['reason'])[:80]] += 1
-    pp = per_problem.setdefault(r['problem_id'], [0, 0, 0])
-    pp[0] += s['correct']; pp[1] += s['valid']; pp[2] += 1
-  for r in recs:
-    pp = per_problem[r['problem_id']]
-    ps = per_source[r['source']]
-    ps[0] += 1; ps[1] += pp[0]; ps[2] += pp[2]
-  body = gzip.compress(('\n'.join(json.dumps(r, ensure_ascii=False) for r in recs) + '\n').encode(), mtime=0)
-  gz = graded_dir / f'chunk-{c:02d}.jsonl.gz'
-  gz.write_bytes(body)
-  summary = dict(label=args.label, chunk=c, problems=len(recs), protocol_sha256=PROTOCOL_SHA, jsonl_gz_sha256=hashlib.sha256(body).hexdigest(),
-                 grade_seconds=round(time.time() - t0), **n, per_problem=per_problem, per_source=dict(per_source),
-                 invalid_reasons=dict(reasons.most_common(12)), at=time.time())
-  js = graded_dir / f'chunk-{c:02d}.json'
-  js.write_text(json.dumps(summary))
-  upload(gz, f'{args.out_prefix}/chunk-{c:02d}.jsonl.gz')
-  upload(js, f'{args.out_prefix}/chunk-{c:02d}.json')   # last: marks the chunk done
-  print(f'CHUNK_GRADED {c} samples={n["samples"]} correct={n["correct"]} valid={n["valid"]} truncated={n["truncated"]} '
-        f'timeouts={n["timeouts"]}', flush=True)
+def main():
+  global fmt
+  ap = argparse.ArgumentParser()
+  ap.add_argument('--raw-dir', required=True)
+  ap.add_argument('--graded-dir', required=True)
+  ap.add_argument('--chunks', required=True)
+  ap.add_argument('--out-prefix', required=True)
+  ap.add_argument('--label', required=True)
+  ap.add_argument('--protocol', required=True)
+  ap.add_argument('--src', required=True)
+  args = ap.parse_args()
+  sys.path.insert(0, f'{args.src}/data/prompts')
+  import shared_format as fmt  # noqa: E402  (grade_all's workers import it again from the inherited sys.path)
+  PROTOCOL_SHA = hashlib.sha256(Path(args.protocol).read_bytes()).hexdigest()
+  graded_dir = Path(args.graded_dir)
+  graded_dir.mkdir(parents=True, exist_ok=True)
+  for c in [int(x) for x in args.chunks.split(',') if x]:
+    raw = Path(args.raw_dir) / f'chunk-{c:02d}.raw.jsonl'
+    recs = [json.loads(line) for line in raw.read_text().splitlines() if line.strip()]
+    flat = [(r, s) for r in recs for s in r['samples']]
+    t0 = time.time()
+    grades = grade_all([s['text'] for _, s in flat], [[r['answer']] for r, _ in flat])
+    n = collections.Counter()
+    per_problem, per_source, reasons = {}, collections.defaultdict(lambda: [0, 0, 0]), collections.Counter()
+    for (r, s), g in zip(flat, grades):
+      s.update(correct=bool(g['correct']), valid=bool(g['valid']), reason=g['reason'], predicted=g['predicted'], reward=g['reward'])
+      n['samples'] += 1
+      n['correct'] += s['correct']
+      n['valid'] += s['valid']
+      n['correct_and_valid'] += s['correct'] and s['valid']
+      n['truncated'] += s['finish_reason'] == 'length'
+      n['eos_appended'] += s['eos_appended']
+      n['timeouts'] += g['reason'] == 'timeout'
+      n['grader_errors'] += str(g['reason']).startswith('grader error')
+      n['completion_tokens'] += s['completion_tokens']
+      if not s['valid']:
+        reasons[str(g['reason'])[:80]] += 1
+      pp = per_problem.setdefault(r['problem_id'], [0, 0, 0])
+      pp[0] += s['correct']; pp[1] += s['valid']; pp[2] += 1
+    for r in recs:
+      pp = per_problem[r['problem_id']]
+      ps = per_source[r['source']]
+      ps[0] += 1; ps[1] += pp[0]; ps[2] += pp[2]
+    body = gzip.compress(('\n'.join(json.dumps(r, ensure_ascii=False) for r in recs) + '\n').encode(), mtime=0)
+    gz = graded_dir / f'chunk-{c:02d}.jsonl.gz'
+    gz.write_bytes(body)
+    summary = dict(label=args.label, chunk=c, problems=len(recs), protocol_sha256=PROTOCOL_SHA, jsonl_gz_sha256=hashlib.sha256(body).hexdigest(),
+                   grade_seconds=round(time.time() - t0), **n, per_problem=per_problem, per_source=dict(per_source),
+                   invalid_reasons=dict(reasons.most_common(12)), at=time.time())
+    js = graded_dir / f'chunk-{c:02d}.json'
+    if n['grader_errors']:   # do not mark the chunk done: a later attempt grades it again
+      raise SystemExit(f'GRADE_FAILED chunk {c}: {n["grader_errors"]} grader errors, e.g. {reasons.most_common(1)}')
+    js.write_text(json.dumps(summary))
+    upload(gz, f'{args.out_prefix}/chunk-{c:02d}.jsonl.gz')
+    upload(js, f'{args.out_prefix}/chunk-{c:02d}.json')   # last: marks the chunk done
+    print(f'CHUNK_GRADED {c} samples={n["samples"]} correct={n["correct"]} valid={n["valid"]} truncated={n["truncated"]} '
+          f'timeouts={n["timeouts"]}', flush=True)
+
+
+# spawned grading workers import this file as __mp_main__: only the definitions above may run there (2026-11-15: without
+# the guard every worker re-ran the script, tried to start its own pool and died, so every sample was a grader error)
+if __name__ == '__main__':
+  main()
