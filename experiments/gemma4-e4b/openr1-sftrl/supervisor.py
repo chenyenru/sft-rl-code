@@ -449,7 +449,22 @@ class Supervisor:
           self.pool_note = f'would claim {rid} ({acc}, {"pool" if in_pool else "non-pool"})'
           return
         continue
-      self.claim(rid, *got, acc, pool_exps if in_pool else [])
+      try:
+        self.claim(rid, *got, acc, pool_exps if in_pool else [])
+      except RuntimeError as e:
+        if not str(e).startswith('jobman claim failed'):
+          raise
+        # Jobman refused a slot the board showed free (2026-11-16: "Resource assigned to
+        # ['qwen38-27b-vero-sft-traces-20261024']" on the pool's choice, every tick for 4 hours, so no tick reached save()).
+        # claim() changes no state before Jobman answers. Skip the slot like a failed probe (pool_choice honors the skip
+        # list in this run's intent) and try the next candidate.
+        self.state['pool_skip'][rid] = time.time() + POOL_SKIP
+        self.verdicts[rid] = f'{"pool" if in_pool else "non-pool"} candidate; claim refused'
+        log(f'claim of {rid} refused; skipped for {POOL_SKIP}s: {str(e).strip().splitlines()[-1][-300:]}')
+        if in_pool:
+          with pool_lock():
+            write_intent(waiting=True, placed=bool(held), held=held, usable=usable, skip=sorted(self.state['pool_skip']))
+        continue
       self.pool_note = f'claimed {rid} ({acc}, {"pool" if in_pool else "non-pool"})'
       return
     self.pool_note = f'waiting: {len(pool_ready)} pool + {len(other_ready)} non-pool READY unclaimed slot(s), none launchable'
