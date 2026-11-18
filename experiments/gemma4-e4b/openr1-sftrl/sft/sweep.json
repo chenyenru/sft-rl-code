@@ -12,7 +12,8 @@
     "fp32_weights": "user 2026-11-18: \"set up the fp32 weights sweep test\": the 1-epoch sweep at lr 1e-5 and 3e-5 again with weight_dtype=float32 (compute dtype and mu_dtype stay bfloat16; same recipe, data, order and 202-update schedule). Hypothesis: with bfloat16 weights, Adam updates below half a bf16 ulp of a weight (~0.2% of it) round away, which would explain why every lower LR lost. Compare against sweep-lr1e-5 / sweep-lr3e-5 (bf16 weights) on the epoch-1 loss curve (unseen batches) and the held-out eval. The optimizer's accumulated gradient (MultiSteps) and nu follow the parameter dtype, so they are float32 too.",
     "fp32_weights_full": "user 2026-11-18: \"queue the fp32 3-epoch run at 3e-5\": full-fp32w-lr3e-5, the 3-epoch run (sweep.json \"full\" settings: 3 x 202 updates, epoch checkpoints kept, output sft-full) with weight_dtype=float32, after the 1-epoch fp32 runs beat bf16 at the same LR on the epoch-1 loss (181-202: 0.534 vs 0.583 at 1e-5, 0.507 vs 0.546 at 3e-5). Evaluated at each epoch like the other 3-epoch runs.",
     "priority_evals": "user 2026-11-18: \"prioritize evaluations of fp32 weights runs\": an eval whose label contains an entry of \"priority_evals\" goes first in the eval queue and takes a ready slice before any pending training run (other evals still wait for training).",
-    "fp32_default": "user 2026-11-18: \"make fp32 weights the default in recipe.json\": recipe.json weight_dtype=float32 for every run from now on (compute and mu stay bf16). The \"fp32_weights\" runs keep their explicit override (now equal to the recipe); the finished sweep-lr* / full-lr* runs used bf16 weights."
+    "fp32_default": "user 2026-11-18: \"make fp32 weights the default in recipe.json\": recipe.json weight_dtype=float32 for every run from now on (compute and mu stay bf16). The \"fp32_weights\" runs keep their explicit override (now equal to the recipe); the finished sweep-lr* / full-lr* runs used bf16 weights.",
+    "constant_lr_long": "user 2026-11-18: \"Yes, queue it\" (a 6-epoch fp32 run with constant LR, evaluated at each epoch): full-fp32w-const-lr3e-5, the \"full\" recipe for 6 x 202 = 1212 updates with weight_dtype=float32 and learning_rate_final_fraction=1.0 (the cosine schedule then stays at the peak after the 3% warmup = 36 updates), epoch checkpoints kept (6 x ~51 GB). Purpose: one run whose epoch checkpoints are comparable (no schedule confound), to pick the epoch count before a final decayed run. Its evals match \"priority_evals\" (fp32w)."
   },
   "experiment": "gemma4-e4b-openr1-sftrl-20261112",
   "pool_run": "E4BSFT",
@@ -238,5 +239,16 @@
   },
   "priority_evals": [
     "fp32w"
-  ]
+  ],
+  "constant_lr": {
+    "name": "full-fp32w-const",
+    "learning_rates": [
+      3e-05
+    ],
+    "epochs": 6,
+    "maxtext_overrides": {
+      "weight_dtype": "float32",
+      "learning_rate_final_fraction": 1.0
+    }
+  }
 }

@@ -43,10 +43,14 @@ CHECKPOINT_EVERY = int(os.environ['SFT_CHECKPOINT_EVERY'])
 KEEP = int(os.environ['SFT_KEEP'])
 SAVE_STEPS = sorted(int(x) for x in os.environ.get('SFT_SAVE_STEPS', '').split(',') if x)   # optimizer updates
 assert all(0 < x <= UPDATES for x in SAVE_STEPS), (SAVE_STEPS, UPDATES)
-# Per-run MaxText overrides of recipe values (sweep.json "fp32_weights": weight_dtype). Only these keys may differ.
+# Per-run MaxText overrides of recipe values (sweep.json "fp32_weights": weight_dtype; "constant_lr": learning_rate_final_fraction).
+# Only these keys may differ.
 OVERRIDES = json.loads(os.environ.get('SFT_MAXTEXT_OVERRIDES') or '{}')
-assert set(OVERRIDES) <= {'weight_dtype'} and OVERRIDES.get('weight_dtype', 'float32') in ('float32', 'bfloat16'), OVERRIDES
-DTYPES = dict(RECIPE['precision'], **OVERRIDES)   # recipe.json "precision" (weight_dtype float32 since 2026-11-18)
+assert set(OVERRIDES) <= {'weight_dtype', 'learning_rate_final_fraction'}, OVERRIDES
+assert OVERRIDES.get('weight_dtype', 'float32') in ('float32', 'bfloat16'), OVERRIDES
+assert 0 < float(OVERRIDES.get('learning_rate_final_fraction', 1.0)) <= 1.0, OVERRIDES
+FINAL_FRACTION = float(OVERRIDES.get('learning_rate_final_fraction', ARGS['learning_rate_final_fraction']))
+DTYPES = dict(RECIPE['precision'], **{k: v for k, v in OVERRIDES.items() if k == 'weight_dtype'})   # recipe.json "precision"
 assert all(ARGS[k] == RECIPE['precision'][k] for k in ('dtype', 'weight_dtype', 'mu_dtype')), (RECIPE['precision'], ARGS)
 assert DTYPES['dtype'] == 'bfloat16' and DTYPES['mu_dtype'] == 'bfloat16' and DTYPES['weight_dtype'] in ('float32', 'bfloat16'), DTYPES
 
@@ -136,7 +140,7 @@ EXPECTED = dict(
     per_device_batch_size=LAYOUT['per_device_batch_size'], ici_fsdp_parallelism=LAYOUT['ici_fsdp_parallelism'],
     ici_tensor_parallelism=LAYOUT['ici_tensor_parallelism'], learning_rate=LR,
     warmup_steps_fraction=float(ARGS['warmup_steps_fraction']),
-    learning_rate_final_fraction=float(ARGS['learning_rate_final_fraction']),
+    learning_rate_final_fraction=FINAL_FRACTION,
     adam_b1=RECIPE['adam']['b1'], adam_b2=RECIPE['adam']['b2'], adam_eps=RECIPE['adam']['eps'],
     adam_weight_decay=RECIPE['adam']['weight_decay'], checkpoint_period=CHECKPOINT_EVERY * MPU, scan_layers=False)
 original_setup = train_sft.setup_trainer_state

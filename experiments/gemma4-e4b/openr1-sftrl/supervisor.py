@@ -93,6 +93,13 @@ def run_specs():
     specs[run_name('full-fp32w', lr)] = dict(lr=lr, epochs=full['epochs'], checkpoint_every=full['checkpoint_every_updates'],
                                              keep=full['keep_checkpoints'], output=full['output'], epoch_checkpoints=full['epoch_checkpoints'],
                                              maxtext_overrides=fp32['maxtext_overrides'])
+  # sweep.json "constant_lr": the "full" recipe for more epochs at a constant LR after warmup (learning_rate_final_fraction=1.0),
+  # so its epoch checkpoints are comparable; evaluated at each epoch like "full"
+  const = SWEEP.get('constant_lr')
+  for lr in (const or {}).get('learning_rates', []):
+    specs[run_name(const['name'], lr)] = dict(lr=lr, epochs=const['epochs'], checkpoint_every=full['checkpoint_every_updates'],
+                                              keep=full['keep_checkpoints'], output=full['output'], epoch_checkpoints=True,
+                                              maxtext_overrides=const['maxtext_overrides'])
   return specs
 
 
@@ -640,7 +647,7 @@ class Supervisor:
                     load_parameters_path=f'{SWEEP["base_checkpoint"]}/0/items', base_output_directory=f'{SWEEP["prefix"]}/{run["output"]}',
                     run_name=name, async_checkpointing='false', grain_worker_count=0, jax_cache_dir=f'{HOST_BASE}/jax-cache',
                     enable_checkpointing='true')
-    extra = run.get('maxtext_overrides') or {}   # e.g. weight_dtype=float32 (sweep.json "fp32_weights"); run_sft.py checks them
+    extra = run.get('maxtext_overrides') or {}   # e.g. weight_dtype, learning_rate_final_fraction (sweep.json); run_sft.py checks them
     override.update(extra)
     base = [a for a in RECIPE['maxtext_args'] if a.split('=', 1)[0] not in override]
     args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + base + [f'{k}={v}' for k, v in override.items()] + lay['extra_args']
