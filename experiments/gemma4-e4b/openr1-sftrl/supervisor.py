@@ -88,6 +88,11 @@ def run_specs():
     specs[run_name('sweep-fp32w', lr)] = dict(lr=lr, epochs=SWEEP['epochs'], checkpoint_every=SWEEP['checkpoint_every_updates'],
                                               keep=SWEEP['keep_checkpoints'], output='sft-sweep', epoch_checkpoints=False,
                                               maxtext_overrides=fp32['maxtext_overrides'])
+  # ... and (fp32_weights "full_learning_rates") the 3-epoch run with the same overrides, evaluated at each epoch like "full"
+  for lr in (fp32 or {}).get('full_learning_rates', []):
+    specs[run_name('full-fp32w', lr)] = dict(lr=lr, epochs=full['epochs'], checkpoint_every=full['checkpoint_every_updates'],
+                                             keep=full['keep_checkpoints'], output=full['output'], epoch_checkpoints=full['epoch_checkpoints'],
+                                             maxtext_overrides=fp32['maxtext_overrides'])
   return specs
 
 
@@ -98,6 +103,11 @@ EVAL_SHA = hashlib.sha256(EVAL_PROTOCOL_PATH.read_bytes()).hexdigest()
 EVAL_KEY = hashlib.sha256(json.dumps(EVAL_PROTOCOL['runtime'], sort_keys=True).encode()).hexdigest()[:16]
 EVAL_DEADLINE = 5 * 3600     # one attempt: setup, conversion, 500 x 4 samples, grading and loss for one label
 MAX_EVAL_FAILURES = 4
+PRIORITY_EVALS = SWEEP.get('priority_evals', [])   # label substrings: first in the eval queue, and ahead of training on a ready slice
+
+
+def priority_eval(label):
+  return any(s in label for s in PRIORITY_EVALS)
 
 
 def eval_labels():
@@ -361,7 +371,8 @@ class Supervisor:
 
   def eval_todo(self):
     placed = {p.get('eval') for p in self.live()}
-    return [k for k, e in self.state.get('evals', {}).items() if e['status'] == 'PENDING' and k not in placed and self.eval_checkpoint(k)]
+    todo = [k for k, e in self.state.get('evals', {}).items() if e['status'] == 'PENDING' and k not in placed and self.eval_checkpoint(k)]
+    return sorted(todo, key=lambda k: not priority_eval(k))   # stable: priority labels first, each group in state order
 
   def probe_slot(self, rid, acc, central, allowed):
     try:
@@ -916,7 +927,9 @@ class Supervisor:
     elif p['phase'] == 'READY':
       todo = self.unplaced(p['accelerator'])
       evals = self.eval_todo()
-      if todo:
+      if evals and priority_eval(evals[0]):   # sweep.json "priority_evals" go before training
+        self.start_eval(p, evals[0])
+      elif todo:
         self.start_train(p, todo[0])
       elif evals:
         self.start_eval(p, evals[0])
