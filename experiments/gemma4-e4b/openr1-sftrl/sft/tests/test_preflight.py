@@ -27,6 +27,9 @@ def test_recipe_matches_maxtext_args():
     assert ARGS["sft_train_on_completion_only"] == "true" and ARGS["train_data_columns"] == "[messages]"
     assert float(ARGS["adam_weight_decay"]) == RECIPE["adam"]["weight_decay"]
     assert ARGS["scan_layers"] == "false"  # MaxText rejects scan_layers=True for gemma4-e4b (per-layer KV sharing)
+    # fp32 weights by default (2026-11-18); run_sft.py checks the built parameters against "precision"
+    assert {k: ARGS[k] for k in ("dtype", "weight_dtype", "mu_dtype")} == RECIPE["precision"]
+    assert RECIPE["precision"] == {"dtype": "bfloat16", "weight_dtype": "float32", "mu_dtype": "bfloat16"}
 
 
 def test_data_matches_recipe():

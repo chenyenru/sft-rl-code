@@ -43,10 +43,12 @@ CHECKPOINT_EVERY = int(os.environ['SFT_CHECKPOINT_EVERY'])
 KEEP = int(os.environ['SFT_KEEP'])
 SAVE_STEPS = sorted(int(x) for x in os.environ.get('SFT_SAVE_STEPS', '').split(',') if x)   # optimizer updates
 assert all(0 < x <= UPDATES for x in SAVE_STEPS), (SAVE_STEPS, UPDATES)
-# Per-run MaxText overrides of recipe values (sweep.json "fp32_weights": weight_dtype=float32). Only these keys may differ.
+# Per-run MaxText overrides of recipe values (sweep.json "fp32_weights": weight_dtype). Only these keys may differ.
 OVERRIDES = json.loads(os.environ.get('SFT_MAXTEXT_OVERRIDES') or '{}')
 assert set(OVERRIDES) <= {'weight_dtype'} and OVERRIDES.get('weight_dtype', 'float32') in ('float32', 'bfloat16'), OVERRIDES
-DTYPES = dict(dtype='bfloat16', weight_dtype=OVERRIDES.get('weight_dtype', 'bfloat16'), mu_dtype='bfloat16')
+DTYPES = dict(RECIPE['precision'], **OVERRIDES)   # recipe.json "precision" (weight_dtype float32 since 2026-11-18)
+assert all(ARGS[k] == RECIPE['precision'][k] for k in ('dtype', 'weight_dtype', 'mu_dtype')), (RECIPE['precision'], ARGS)
+assert DTYPES['dtype'] == 'bfloat16' and DTYPES['mu_dtype'] == 'bfloat16' and DTYPES['weight_dtype'] in ('float32', 'bfloat16'), DTYPES
 
 
 def file_sha256(path):
