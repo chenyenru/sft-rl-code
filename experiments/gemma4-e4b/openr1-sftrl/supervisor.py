@@ -82,6 +82,12 @@ def run_specs():
   for lr in (full or {}).get('learning_rates', []):
     specs[run_name('full', lr)] = dict(lr=lr, epochs=full['epochs'], checkpoint_every=full['checkpoint_every_updates'],
                                        keep=full['keep_checkpoints'], output=full['output'], epoch_checkpoints=full['epoch_checkpoints'])
+  # sweep.json "fp32_weights": the 1-epoch sweep again with MaxText overrides (weight_dtype=float32); evaluated like the sweep
+  fp32 = SWEEP.get('fp32_weights')
+  for lr in (fp32 or {}).get('learning_rates', []):
+    specs[run_name('sweep-fp32w', lr)] = dict(lr=lr, epochs=SWEEP['epochs'], checkpoint_every=SWEEP['checkpoint_every_updates'],
+                                              keep=SWEEP['keep_checkpoints'], output='sft-sweep', epoch_checkpoints=False,
+                                              maxtext_overrides=fp32['maxtext_overrides'])
   return specs
 
 
@@ -623,6 +629,8 @@ class Supervisor:
                     load_parameters_path=f'{SWEEP["base_checkpoint"]}/0/items', base_output_directory=f'{SWEEP["prefix"]}/{run["output"]}',
                     run_name=name, async_checkpointing='false', grain_worker_count=0, jax_cache_dir=f'{HOST_BASE}/jax-cache',
                     enable_checkpointing='true')
+    extra = run.get('maxtext_overrides') or {}   # e.g. weight_dtype=float32 (sweep.json "fp32_weights"); run_sft.py checks them
+    override.update(extra)
     base = [a for a in RECIPE['maxtext_args'] if a.split('=', 1)[0] not in override]
     args = [f'{src}/third_party/maxtext/src/maxtext/configs/post_train/sft.yml'] + base + [f'{k}={v}' for k, v in override.items()] + lay['extra_args']
     py = f'{RUNTIME}/venv/bin/python'
@@ -631,7 +639,8 @@ class Supervisor:
                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONPATH=worker, WANDB_MODE='offline', WANDB_SILENT='true',
                WANDB_DIR=rundir, WANDB_ENTITY=SWEEP['wandb']['entity'], SFT_WANDB_PROJECT=SWEEP['wandb']['project'], SFT_RUN_NAME=name,
                SFT_DATA=self.data_path(), SFT_RUN_DIR=rundir, SFT_LR=lr, SFT_EPOCHS=epochs, SFT_TRAIN_ROWS=rows,
-               SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=run['checkpoint_every'], SFT_KEEP=run['keep'], SFT_SAVE_STEPS=save_steps)
+               SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=run['checkpoint_every'], SFT_KEEP=run['keep'], SFT_SAVE_STEPS=save_steps,
+               SFT_MAXTEXT_OVERRIDES=json.dumps(extra, sort_keys=True, separators=(',', ':')))
 
     def start(w):
       unit = f'{UNIT}-{name.replace(".", "")}-{attempt}-w{w}'

@@ -43,6 +43,10 @@ CHECKPOINT_EVERY = int(os.environ['SFT_CHECKPOINT_EVERY'])
 KEEP = int(os.environ['SFT_KEEP'])
 SAVE_STEPS = sorted(int(x) for x in os.environ.get('SFT_SAVE_STEPS', '').split(',') if x)   # optimizer updates
 assert all(0 < x <= UPDATES for x in SAVE_STEPS), (SAVE_STEPS, UPDATES)
+# Per-run MaxText overrides of recipe values (sweep.json "fp32_weights": weight_dtype=float32). Only these keys may differ.
+OVERRIDES = json.loads(os.environ.get('SFT_MAXTEXT_OVERRIDES') or '{}')
+assert set(OVERRIDES) <= {'weight_dtype'} and OVERRIDES.get('weight_dtype', 'float32') in ('float32', 'bfloat16'), OVERRIDES
+DTYPES = dict(dtype='bfloat16', weight_dtype=OVERRIDES.get('weight_dtype', 'bfloat16'), mu_dtype='bfloat16')
 
 
 def file_sha256(path):
@@ -141,8 +145,9 @@ def checked_setup(mt_config, *args, **kwargs):
     actual = getattr(mt_config, key)
     if not (math.isclose(actual, expected) if isinstance(expected, float) else actual == expected):
       raise ValueError(f'{key}={actual!r}, expected {expected!r}')
-  for key in ('dtype', 'weight_dtype', 'mu_dtype'):
-    assert 'bfloat16' in str(getattr(mt_config, key)).lower(), (key, getattr(mt_config, key))
+  for key, want in DTYPES.items():
+    got = str(getattr(mt_config, key)).lower()
+    assert want in got and not (want == 'float32' and 'bfloat16' in got), (key, getattr(mt_config, key), want)
   assert str(mt_config.lr_schedule_type).lower().endswith(ARGS['lr_schedule_type']), mt_config.lr_schedule_type
   assert mt_config.model_name == 'gemma4-e4b', mt_config.model_name
   # MaxText silently falls back to the tokenizer's own template when chat_template_path is missing.
@@ -156,7 +161,20 @@ def checked_setup(mt_config, *args, **kwargs):
   if os.environ.get('WANDB_MODE') != 'offline':
     raise RuntimeError('W&B runs offline on the hosts; the controller syncs it')
   trainer, mesh = original_setup(mt_config, *args, **kwargs)
-  policy = trainer.checkpoint_manager._options.preservation_policy  # pylint: disable=protected-access
+  try:   # the parameters as built, not just the config: the bulk of the weights must be in weight_dtype
+    from flax import nnx  # pylint: disable=import-outside-toplevel
+    leaves = [x for x in jax.tree.leaves(nnx.state(trainer.model, nnx.Param)) if hasattr(x, 'dtype') and hasattr(x, 'size')]
+    by_dtype = {}
+    for x in leaves:
+      by_dtype[str(x.dtype)] = by_dtype.get(str(x.dtype), 0) + int(x.size)
+  except Exception as e:  # pylint: disable=broad-except
+    by_dtype = None
+    print(f'SFT_PARAM_DTYPES unavailable: {e!r}', flush=True)
+  if by_dtype:
+    print(f'SFT_PARAM_DTYPES {json.dumps(by_dtype, sort_keys=True)}', flush=True)
+    if max(by_dtype, key=by_dtype.get) != DTYPES['weight_dtype']:
+      raise RuntimeError(f'parameters are {by_dtype}, expected mostly {DTYPES["weight_dtype"]}')
+  policy =trainer.checkpoint_manager._options.preservation_policy  # pylint: disable=protected-access
   expected = 'LatestN' if not SAVE_STEPS else 'AnyPreservationPolicy'
   if type(policy).__name__ != expected or (not SAVE_STEPS and getattr(policy, 'n', None) != KEEP):
     raise RuntimeError(f'checkpoint preservation policy {policy!r}, expected {expected} (keep {KEEP}, save steps {SAVE_STEPS})')

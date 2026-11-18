@@ -8,7 +8,8 @@
     "code": "user: clone on the hosts over a forwarded ssh-agent (controller key only, never stored on a host)",
     "tpu_types": "user 2026-11-12: \"add support for all the tpu types i have\": every us-east5 type (v5p-8/16/32/64/128, v6e-8/32/64); pool slots first, then unowned non-pool slots (never one reserved for or assigned to another experiment); europe excluded (data, checkpoints and bucket are us-east5 only)",
     "full": "user 2026-11-13: \"for each of them, do three epoch run. Also, run eval on the held out dataset\": one 3-epoch run per sweep LR (same recipe, schedule over 3 x 202 updates), checkpoints at each epoch end (updates 202/404/606) kept, plus the latest 2 every-20-update resume points; a run resumes only on its first accelerator/layout (same data order)",
-    "lr_1e-4": "user 2026-11-16: \"Add a single sweep-lr1e-4 now\": one more 1-epoch sweep run at 1e-4 (same recipe, data and 202-update schedule) to test whether the best LR is above 6e-5; no 3-epoch run for it unless it wins"
+    "lr_1e-4": "user 2026-11-16: \"Add a single sweep-lr1e-4 now\": one more 1-epoch sweep run at 1e-4 (same recipe, data and 202-update schedule) to test whether the best LR is above 6e-5; no 3-epoch run for it unless it wins",
+    "fp32_weights": "user 2026-11-18: \"set up the fp32 weights sweep test\": the 1-epoch sweep at lr 1e-5 and 3e-5 again with weight_dtype=float32 (compute dtype and mu_dtype stay bfloat16; same recipe, data, order and 202-update schedule). Hypothesis: with bfloat16 weights, Adam updates below half a bf16 ulp of a weight (~0.2% of it) round away, which would explain why every lower LR lost. Compare against sweep-lr1e-5 / sweep-lr3e-5 (bf16 weights) on the epoch-1 loss curve (unseen batches) and the held-out eval. The optimizer's accumulated gradient (MultiSteps) and nu follow the parameter dtype, so they are float32 too."
   },
   "experiment": "gemma4-e4b-openr1-sftrl-20261112",
   "pool_run": "E4BSFT",
@@ -219,5 +220,14 @@
     "keep_checkpoints": 2,
     "output": "sft-full",
     "epoch_checkpoints": true
+  },
+  "fp32_weights": {
+    "learning_rates": [
+      1e-05,
+      3e-05
+    ],
+    "maxtext_overrides": {
+      "weight_dtype": "float32"
+    }
   }
 }
