@@ -13,6 +13,7 @@
     "fp32_weights_full": "user 2026-11-18: \"queue the fp32 3-epoch run at 3e-5\": full-fp32w-lr3e-5, the 3-epoch run (sweep.json \"full\" settings: 3 x 202 updates, epoch checkpoints kept, output sft-full) with weight_dtype=float32, after the 1-epoch fp32 runs beat bf16 at the same LR on the epoch-1 loss (181-202: 0.534 vs 0.583 at 1e-5, 0.507 vs 0.546 at 3e-5). Evaluated at each epoch like the other 3-epoch runs.",
     "priority_evals": "user 2026-11-18: \"prioritize evaluations of fp32 weights runs\": an eval whose label contains an entry of \"priority_evals\" goes first in the eval queue and takes a ready slice before any pending training run (other evals still wait for training).",
     "fp32_default": "user 2026-11-18: \"make fp32 weights the default in recipe.json\": recipe.json weight_dtype=float32 for every run from now on (compute and mu stay bf16). The \"fp32_weights\" runs keep their explicit override (now equal to the recipe); the finished sweep-lr* / full-lr* runs used bf16 weights.",
+    "fp32_lr6e-5": "user 2026-11-19: \"queue fp32 6e-5\": full-fp32w-lr6e-5, the 3-epoch cosine \"full\" run with weight_dtype=float32 at lr 6e-5, the bf16 LR whose 3-epoch run looked best (full-lr6e-5-ep3 0.152 on 8 of 20 eval chunks) and which fp32 had not been tried at; fp32 at 3e-5 already matched bf16 6e-5 on loss and beat it on held-out accuracy (0.0895 vs 0.065, 1 epoch). Trains after full-fp32w-const-lr3e-5 and before full-fp32w-lr3e-5. The SFT traces were checked for loops first (analysis/data_loops.py): 0.3% have an exact repeat run of >= 300 characters and the tail repeats 14x less than the model's own finished samples, so the eval loops are not learned from the data.",
     "constant_lr_long": "user 2026-11-18: \"Yes, queue it\" (a 6-epoch fp32 run with constant LR, evaluated at each epoch): full-fp32w-const-lr3e-5, the \"full\" recipe for 6 x 202 = 1212 updates with weight_dtype=float32 and learning_rate_final_fraction=1.0 (the cosine schedule then stays at the peak after the 3% warmup = 36 updates), epoch checkpoints kept (6 x ~51 GB). Purpose: one run whose epoch checkpoints are comparable (no schedule confound), to pick the epoch count before a final decayed run. Its evals match \"priority_evals\" (fp32w)."
   },
   "experiment": "gemma4-e4b-openr1-sftrl-20261112",
@@ -234,7 +235,8 @@
       "weight_dtype": "float32"
     },
     "full_learning_rates": [
-      3e-05
+      3e-05,
+      6e-05
     ]
   },
   "priority_evals": [
