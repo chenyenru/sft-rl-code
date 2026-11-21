@@ -1,6 +1,7 @@
-"""Generate held-out completions for some chunks with one vLLM engine on this host's chip 0 (eval venv; eval/protocol.json).
+"""Generate benchmark completions for some chunks with one vLLM engine on this host's chip 0 (eval venv; eval/protocol.json).
 
-Prompt = shared_format.prompt_ids (the SFT/RL prompt, one <bos>, ends with "Assistant: <think>\\n"); n samples per problem;
+Prompt = shared_format.prompt_ids (the SFT/RL prompt, one <bos>, ends with "Assistant: <think>\\n"); each problem's own n samples
+(benchmarks.jsonl `n`: 16 for AIME 2026, 4 for MATH-500, 1 for GSM8K-Platinum);
 stop only at <eos> (generation_config="vllm"). The completion text keeps special tokens and ends with <eos> when the model
 stopped on it, which is the form shared_format.parse and the RL reward expect. Writes <out-dir>/chunk-NN.raw.jsonl per chunk.
 """
@@ -44,17 +45,18 @@ tok = llm.get_tokenizer()
 assert S['stop_token_ids'] == [fmt.EOS_ID]
 # the seed is the engine's (LLM(seed=...) above): vllm-torchtpu 0.29 rejects SamplingParams.seed ("JAX does not support
 # per-request seed", 2026-11-14: every eval died at its first generate call)
-params = SamplingParams(n=S['n'], temperature=S['temperature'], top_p=S['top_p'], max_tokens=S['max_tokens'],
-                        stop_token_ids=S['stop_token_ids'], skip_special_tokens=False)
+params = {n: SamplingParams(n=n, temperature=S['temperature'], top_p=S['top_p'], max_tokens=S['max_tokens'],
+                             stop_token_ids=S['stop_token_ids'], skip_special_tokens=False) for n in {q['n'] for q in problems}}
 for c in todo:
   mine = [q for q in problems if q['idx'] % P['chunks'] == c]
   ids = [fmt.prompt_ids(q['problem'], tok) for q in mine]
   t1 = time.time()
-  outs = llm.generate([{'prompt_token_ids': x} for x in ids], sampling_params=params, use_tqdm=False)
+  outs = llm.generate([{'prompt_token_ids': x} for x in ids], sampling_params=[params[q['n']] for q in mine], use_tqdm=False)
   dt, tokens = time.time() - t1, 0
   lines = []
   for q, x, o in zip(mine, ids, outs):
     assert list(o.prompt_token_ids) == x, f'prompt changed for {q["problem_id"]}'
+    assert len(o.outputs) == q['n'], (q['problem_id'], len(o.outputs), q['n'])
     samples = []
     for i, s in enumerate(o.outputs):
       got = list(s.token_ids)
