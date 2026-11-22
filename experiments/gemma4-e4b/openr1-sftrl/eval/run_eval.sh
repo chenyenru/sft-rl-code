@@ -5,6 +5,9 @@
 #   setup (eval venv + base snapshot) -> data (eval/benchmarks.jsonl from the clone) -> convert (MaxText runtime)
 #   -> generate (vLLM, chip 0) -> grade + upload
 # Env: REPO RUNTIME HOST_BASE LABEL CKPT COMPARE WORKER HOSTS OUT_PREFIX EVAL_KEY MODEL_REVISION (DATA_PREFIX is unused)
+#   CKPT=hf: evaluate the base snapshot itself (no MaxText checkpoint, no conversion; the base eval run outside us-east5).
+#   CHIP (default 0): the chip this engine uses; several processes on one host (WORKER=CHIP=0..7, HOSTS=8 on a v6e-8) run
+#   one engine per chip.
 set -Eeuo pipefail
 umask 022
 repo=${REPO:?}; runtime=${RUNTIME:?}; base=${HOST_BASE:?}; label=${LABEL:?}; ckpt=${CKPT:?}; w=${WORKER:?}; hosts=${HOSTS:?}
@@ -20,8 +23,9 @@ mkdir -p "$work/raw" "$work/graded"
 nchunks=$(python3 -c "import json;print(json.load(open('$proto'))['chunks'])")
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false HF_HUB_DISABLE_TELEMETRY=1
 
+chip=${CHIP:-0}
 echo EVAL_PHASE=setup
-bash "$here/host_setup.sh"
+flock "$base/.eval-setup.lock" bash "$here/host_setup.sh"   # one setup per host when several engines share it
 
 echo EVAL_PHASE=data
 problems=$here/benchmarks.jsonl
@@ -43,7 +47,10 @@ echo EVAL_PHASE=convert
 rm -rf "$base/eval/$label/model"   # a converted model left by a lost held-out attempt (old layout): free its disk
 free_gb=$(df -BG --output=avail "$base" | tail -1 | tr -dc 0-9)
 model=$work/model
-if ! test -f "$model/.merged"; then
+if test "$ckpt" = hf; then
+  model=$basemodel
+  test -f "$model/conversion.json" || echo '{"checkpoint": "hf snapshot (no conversion)", "converted": 0}' > "$model/conversion.json"
+elif ! test -f "$model/.merged"; then
   (( free_gb >= 40 )) || { echo "EVAL_FAILED disk: ${free_gb} GB free < 40 GB (conversion output + merged model)"; exit 3; }
   "$rpy" -u "$here/convert.py" --checkpoint "$ckpt" --base-model "$basemodel" --out "$model" --maxtext "$repo/third_party/maxtext" \
     ${COMPARE:+--compare}
@@ -51,8 +58,8 @@ fi
 gcloud storage cp -q "$model/conversion.json" "$out/conversion-$w.json"
 
 # one engine per host on chip 0 (split-host environment, as the E4B MATH-500 eval); torch_tpu caches live in /dev/shm
-split=(env TPU_PROCESS_BOUNDS=1,1,1 TPU_CHIPS_PER_PROCESS_BOUNDS=1,1,1 TPU_VISIBLE_CHIPS=0 TPU_PROCESS_PORT=8476
-       TPU_PROCESS_ADDRESSES=127.0.0.1:8476 CLOUD_TPU_TASK_ID=0)
+split=(env TPU_PROCESS_BOUNDS=1,1,1 TPU_CHIPS_PER_PROCESS_BOUNDS=1,1,1 TPU_VISIBLE_CHIPS=$chip TPU_PROCESS_PORT=$((8476 + chip))
+       TPU_PROCESS_ADDRESSES=127.0.0.1:$((8476 + chip)) CLOUD_TPU_TASK_ID=0)
 mkdir -p /dev/shm/torch_tpu_cache/default
 if (( ${#todo[@]} )); then
   echo EVAL_PHASE=generate
@@ -62,5 +69,5 @@ if (( ${#todo[@]} )); then
   JAX_PLATFORMS=cpu "$rpy" -u "$here/grade.py" --raw-dir "$work/raw" --graded-dir "$work/graded" --chunks "$(join "${todo[@]}")" \
     --out-prefix "$out" --label "$label" --protocol "$proto" --src "$repo"
 fi
-rm -rf "$model"
+test "$ckpt" = hf || rm -rf "$model"
 echo EVAL_HOST_DONE
