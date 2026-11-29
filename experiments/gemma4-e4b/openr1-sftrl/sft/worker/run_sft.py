@@ -8,7 +8,10 @@ One script serves the LR sweep and the full run; the launcher passes what differ
   SFT_LR, SFT_EPOCHS, SFT_TRAIN_ROWS, SFT_LAYOUT (json: devices, processes, fsdp, tp, per_device_batch_size, extra_args),
   SFT_CHECKPOINT_EVERY (optimizer updates), SFT_KEEP (checkpoints kept), SFT_RUN_NAME, SFT_DATA, SFT_RUN_DIR, SFT_WORKER,
   SFT_RECIPE_PATH (optional, an alternate recipe staged on the worker),
-  SFT_SAVE_STEPS (optional, comma-separated optimizer updates that are also saved and never deleted: the epoch ends).
+  SFT_SAVE_STEPS (optional, comma-separated optimizer updates that are also saved and never deleted: the epoch ends),
+  SFT_PACKED_ROWS (packed recipes only: packed rows per epoch, measured with MaxText's own packer on this data).
+A recipe with "packing": true trains on packed rows (several examples per row, isolated by segment ids); then the
+global batch counts packed rows and updates per epoch come from SFT_PACKED_ROWS. Unpacked recipes are unchanged.
 """
 import dataclasses
 import functools
@@ -37,7 +40,13 @@ GLOBAL = RECIPE['global_batch_size']
 MICRO = int(LAYOUT['per_device_batch_size'] * LAYOUT['devices'])   # rows per microbatch
 assert GLOBAL % MICRO == 0, (GLOBAL, MICRO)
 MPU = GLOBAL // MICRO                                               # microbatches per optimizer update
-UPDATES_PER_EPOCH = ROWS // GLOBAL                                  # the last partial batch (< 128 rows) is not trained
+PACKING = bool(RECIPE.get('packing'))
+assert ARGS.get('packing', 'false') == str(PACKING).lower(), ('recipe packing and maxtext_args disagree', ARGS.get('packing'))
+if PACKING:
+  PACKED_ROWS = int(os.environ['SFT_PACKED_ROWS'])                   # packed rows per epoch (the launcher measured them)
+  UPDATES_PER_EPOCH = PACKED_ROWS // GLOBAL
+else:
+  UPDATES_PER_EPOCH = ROWS // GLOBAL                                # the last partial batch (< 128 rows) is not trained
 UPDATES = UPDATES_PER_EPOCH * EPOCHS
 STOP_STEPS = UPDATES * MPU
 CHECKPOINT_EVERY = int(os.environ['SFT_CHECKPOINT_EVERY'])
@@ -73,7 +82,7 @@ if RECIPE.get('max_epochs') is not None:
 assert UPDATES > 0
 
 from absl import app  # noqa: E402
-from batch_checks import check_sft_batch  # noqa: E402
+from batch_checks import check_sft_batch, check_sft_batch_packed  # noqa: E402
 import jax  # noqa: E402
 from maxtext.trainers.post_train.hooks import BaseDataHooks, BaseTrainingHooks  # noqa: E402
 from maxtext.trainers.post_train.sft import train_sft  # noqa: E402
@@ -140,7 +149,7 @@ def resumed_load(self, ctx):
   # <eos> with one leading <bos> (batch_checks.py). Fails the run before the first update instead of training on them.
   done = getattr(self, '_sft_eos_checked', 0)
   if batch is not None and done < MPU:
-    rows = check_sft_batch(batch)
+    rows = check_sft_batch_packed(batch) if PACKING else check_sft_batch(batch)
     self._sft_eos_checked = done + 1
     print(f'SFT_EOS_CHECK ok microbatch={done + 1}/{MPU} rows={rows}', flush=True)
   return batch
@@ -151,7 +160,7 @@ BaseDataHooks.load_next_train_batch = resumed_load
 EXPECTED = dict(
     enable_data_shuffling=False, num_epoch=EPOCHS, gradient_accumulation_steps=1, gradient_clipping_threshold=0.0,
     max_target_length=RECIPE['max_length'], enable_dropout=False, dropout_rate=0.0, steps=STOP_STEPS,
-    learning_rate_schedule_steps=UPDATES, packing=False, sft_train_on_completion_only=True,
+    learning_rate_schedule_steps=UPDATES, packing=PACKING, sft_train_on_completion_only=True,
     per_device_batch_size=LAYOUT['per_device_batch_size'], ici_fsdp_parallelism=LAYOUT['ici_fsdp_parallelism'],
     ici_tensor_parallelism=LAYOUT['ici_tensor_parallelism'], learning_rate=LR,
     lr_schedule_type=ARGS['lr_schedule_type'],

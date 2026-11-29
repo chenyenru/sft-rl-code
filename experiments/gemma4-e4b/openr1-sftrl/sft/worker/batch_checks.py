@@ -53,3 +53,40 @@ def check_sft_batch(batch):
   if bad:
     raise ValueError(f'{len(bad)} of {checked} SFT rows break the <bos>/<eos> layout: ' + ' | '.join(bad[:4]))
   return checked
+
+
+def check_sft_batch_packed(batch):
+  """The same rules per example inside packed rows (recipes with "packing": true). MaxText marks each example's tokens
+  with its segment id in inputs_segmentation; within one segment the inputs start with the only <bos> and hold one
+  <eos>, and the last trained target is that <eos>, trained once. Positions must restart at 0 in every segment, which
+  is what keeps examples from seeing each other. Returns the number of examples checked."""
+  inputs, targets, weight, segs = (host_rows(batch[k]) for k in ('inputs', 'targets', 'targets_segmentation', 'inputs_segmentation'))
+  pos = host_rows(batch['inputs_position']) if 'inputs_position' in batch else None
+  assert inputs.shape == targets.shape == weight.shape == segs.shape, (inputs.shape, targets.shape, weight.shape, segs.shape)
+  checked, bad = 0, []
+  for i in range(inputs.shape[0]):
+    for s in sorted(set(segs[i][segs[i] > 0].tolist())):
+      idx = segs[i] == s
+      w = idx & (weight[i] > 0)
+      if not w.any():
+        continue
+      checked += 1
+      trained, ins = targets[i][w], inputs[i][idx]
+      why = []
+      if trained[-1] != EOS_ID:
+        why.append(f'last trained target {int(trained[-1])}, not <eos>')
+      if (trained == EOS_ID).sum() != 1:
+        why.append(f'<eos> trained {int((trained == EOS_ID).sum())} times')
+      if ins[0] != BOS_ID or (ins == BOS_ID).sum() != 1:
+        why.append(f'segment starts with {int(ins[0])} and holds {int((ins == BOS_ID).sum())} <bos>')
+      if (ins == EOS_ID).sum() != 1:
+        why.append(f'segment holds {int((ins == EOS_ID).sum())} <eos>')
+      if pos is not None:
+        p = pos[i][idx]
+        if p[0] != 0 or not (p[1:] - p[:-1] == 1).all():
+          why.append('positions do not restart at 0 and count up within the segment')
+      if why:
+        bad.append(f'row {i} segment {s}: ' + '; '.join(why))
+  if bad:
+    raise ValueError(f'{len(bad)} of {checked} packed SFT examples break the <bos>/<eos> layout: ' + ' | '.join(bad[:4]))
+  return checked

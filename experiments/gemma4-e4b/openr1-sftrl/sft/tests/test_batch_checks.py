@@ -68,3 +68,56 @@ def test_host_rows_reassembles_shards():
   assert (host_rows(Global(x)) == x).all()
   b = batch([GOOD, GOOD])
   assert check_sft_batch({k: Global(v) for k, v in b.items()}) == 2
+
+
+# ---- packed rows (recipes with "packing": true)
+
+from batch_checks import check_sft_batch_packed  # noqa: E402
+
+
+def packed_row(examples, length=24):
+  """Several (prompt, completion) examples in one row, MaxText-style: segment ids 1..k, positions restart per example."""
+  inputs, targets, iseg, tseg, pos = [], [], [], [], []
+  for s, (prompt, completion) in enumerate(examples, start=1):
+    ins = prompt + completion
+    tg = [PAD] * len(prompt) + completion
+    tg = tg[1:] + [PAD]                              # shift left within the example
+    inputs += ins
+    targets += tg
+    iseg += [s] * len(ins)
+    tseg += [s if t not in (PAD, BOS_ID) else 0 for t in tg]
+    pos += list(range(len(ins)))
+  pad = length - len(inputs)
+  return dict(inputs=inputs + [PAD] * pad, targets=targets + [PAD] * pad, inputs_segmentation=iseg + [0] * pad,
+              targets_segmentation=tseg + [0] * pad, inputs_position=pos + [0] * pad)
+
+
+def packed_batch(rows):
+  return {k: np.array([r[k] for r in rows]) for k in rows[0]}
+
+
+EX1 = ([BOS_ID, 10, 11], [20, 21, EOS_ID])
+EX2 = ([BOS_ID, 12], [22, 23, 24, EOS_ID])
+
+
+def test_packed_examples_pass_and_are_counted():
+  assert check_sft_batch_packed(packed_batch([packed_row([EX1, EX2]), packed_row([EX2])])) == 3
+
+
+def test_packed_example_missing_eos_fails():
+  bad = ([BOS_ID, 10, 11], [20, 21, 22])
+  with pytest.raises(ValueError, match="segment 2"):
+    check_sft_batch_packed(packed_batch([packed_row([EX1, bad])]))
+
+
+def test_packed_positions_must_restart_per_example():
+  row = packed_row([EX1, EX2])
+  row["inputs_position"] = list(range(len(row["inputs"])))   # positions run on across examples: a leak
+  with pytest.raises(ValueError, match="positions"):
+    check_sft_batch_packed(packed_batch([row]))
+
+
+def test_unpacked_check_rejects_a_packed_row():
+  row = packed_row([EX1, EX2])
+  with pytest.raises(ValueError):
+    check_sft_batch({k: np.array([row[k]]) for k in ("inputs", "targets", "targets_segmentation")})
