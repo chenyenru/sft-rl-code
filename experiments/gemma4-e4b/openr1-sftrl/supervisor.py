@@ -39,15 +39,15 @@ RECIPE = json.loads((HERE / 'sft' / 'recipe.json').read_text())
 EXPERIMENT_ID = SWEEP['experiment']
 POOL_RUN = SWEEP['pool_run']
 LAYOUTS = SWEEP['layouts']
-RUN_DIR = Path.home() / EXPERIMENT_ID
+RUN_DIR = HERE / 'runs' / EXPERIMENT_ID
 STATE_PATH = RUN_DIR / 'supervisor-state.json'
 STATUS_PATH = RUN_DIR / 'supervisor-status.json'
 PLACEMENT_KEYS = ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'eval', 'error', 'closed')
 PROJECT, REGION, BUCKET = 'vision-mix', 'us-east5', SWEEP['bucket']
 ZONES = ['us-east5-a', 'us-east5-b', 'us-east5-c']
-SSH_KEY = '/home/rc1254/.ssh/google_compute_engine'
-GITHUB_KEY = '/home/rc1254/.ssh/id_ed25519_github'
-JOBMAN_PY = '/home/rc1254/.venvs/jobman-v4/bin/python'
+SSH_KEY = '/home/chenyenru/.ssh/google_compute_engine'
+GITHUB_KEY = '/home/chenyenru/.ssh/id_ed25519_github'
+JOBMAN_PY = '/home/chenyenru/.venvs/jobman-v4/bin/python'
 BOARD = 'http://127.0.0.1:8787/api/snapshot'
 TPU_USER = 'rebecca'
 HOST_BASE = f'/home/{TPU_USER}/e4b-openr1'
@@ -62,7 +62,7 @@ STALE_PROGRESS = 45 * 60      # no new optimizer step for this long while TRAINI
 MAX_FAILURES = 3              # attempts without measured progress per TPU instance
 UNHEALTHY_GRACE = 20 * 60     # a slice unhealthy (e.g. UNHEALTHY_MAINTENANCE, SSH timing out) this long is treated as gone
 MAX_PREPARE_FAILURES = 3      # prepare.sh failures (not lost slices) before preparation stops and waits for a fix
-POOL_DIR = Path('/home/rc1254/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
+POOL_DIR = Path('/home/chenyenru/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
 POOL_FILE = POOL_DIR / 'pool.json'
 POOL_FRESH = 1800
 POOL_SKIP = 600
@@ -108,7 +108,7 @@ EVAL_PROTOCOL_PATH = HERE / 'eval' / 'protocol.json'
 EVAL_PROTOCOL = json.loads(EVAL_PROTOCOL_PATH.read_text())
 EVAL_SHA = hashlib.sha256(EVAL_PROTOCOL_PATH.read_bytes()).hexdigest()
 EVAL_KEY = hashlib.sha256(json.dumps(EVAL_PROTOCOL['runtime'], sort_keys=True).encode()).hexdigest()[:16]
-EVAL_DEADLINE = 5 * 3600     # one attempt: setup, conversion, 500 x 4 samples, grading and loss for one label
+EVAL_DEADLINE = 5 * 3600     # one attempt: setup, conversion, 1,739 problems (3,689 samples), grading for one label
 MAX_EVAL_FAILURES = 4
 PRIORITY_EVALS = SWEEP.get('priority_evals', [])   # label substrings: first in the eval queue, and ahead of training on a ready slice
 
@@ -118,7 +118,8 @@ def priority_eval(label):
 
 
 def eval_labels():
-  """Held-out eval targets (eval/protocol.json): the base model, each 1-epoch sweep checkpoint, each epoch of each 3-epoch run."""
+  """Benchmark eval targets (eval/protocol.json: AIME 2026, MATH-500, GSM8K-Platinum): the base model, each 1-epoch sweep
+  checkpoint, each epoch of each multi-epoch run."""
   out = ['base'] + [n for n in RUNS if n.startswith('sweep-')]
   return out + [f'{n}-ep{k}' for n, r in RUNS.items() if n.startswith('full-') and r.get('epoch_checkpoints') for k in range(1, r['epochs'] + 1)]
 
@@ -183,7 +184,7 @@ def units_alive():
   return out
 
 
-# --- verbatim from /home/rc1254/grpo-gsm8k-20260912/pt98k-sft309-rlvr-beta0-20261020/controller.py (as in VEROSFT)
+# --- verbatim from /home/chenyenru/grpo-gsm8k-20260912/pt98k-sft309-rlvr-beta0-20261020/controller.py (as in VEROSFT)
 def pool_choice(run,priority,intents,ready,now,alive,fresh=POOL_FRESH):
  live={r:x for r,x in intents.items() if r!=run and r in alive and now-float(x.get('at',0))<fresh}
  taken={x.get('target') for x in live.values() if x.get('target')}
@@ -357,7 +358,7 @@ class Supervisor:
     idle_placements = [p for p in self.live() if not p.get('run') and not p.get('eval')]
     return len(self.unplaced()) + len(self.eval_todo()) > len(idle_placements)
 
-  # ---------------------------------------------------------------- held-out eval targets
+  # ---------------------------------------------------------------- benchmark eval targets
   def eval_checkpoint(self, label):
     """(checkpoint item URI, compare) once the label's checkpoint is saved, else None. Checkpoint steps count microbatches."""
     if label == 'base':
@@ -405,7 +406,8 @@ class Supervisor:
 
   def capacity(self, dry=False):
     """Pool slots first (shared pool protocol, E4BSFT at top priority), then unowned non-pool slots: never one that is
-    reserved for or assigned to another experiment (user 2026-11-12: all TPU types). One claim per tick."""
+    reserved for or assigned to another ACTIVE experiment (user 2026-11-12: all TPU types; 2026-11-28: completed, abandoned
+    and paused experiments own nothing). One claim per tick."""
     member = pool_member()
     members = set(pool()['members']) if member else set()
     pool_exps = sorted({r['experiment'] for r in pool()['runs'].values()} | {EXPERIMENT_ID}) if member else [EXPERIMENT_ID]
@@ -422,10 +424,20 @@ class Supervisor:
     claims = {r['resource_id']: r['experiment_id'] for r in jobman('active_claims')}
     central = jobman('central_reservations')
 
+    # Only ACTIVE experiments own slots (user 2026-11-28): a reservation or assignment left by a COMPLETED, ABANDONED or
+    # PAUSED experiment is stale and the slot is free. An owner with no lifecycle row reads as ACTIVE, as on the board.
+    # Live work on a stale-owned slot is still caught by the claims check and the per-host idle probe.
+    board = self.board()
+    owners = sorted({x for r in board for x in ((r.get('reservation') or {}).get('experiment_id'), r.get('assigned_experiment_id'))
+                     if x and x != EXPERIMENT_ID})
+    lifecycles = jobman('lifecycles', experiments=owners) if owners else {}
+
+    def owns(x):
+      return x not in (None, EXPERIMENT_ID) and lifecycles.get(x) in (None, 'ACTIVE')
+
     def unowned(r):
-      owner, assigned = (r.get('reservation') or {}).get('experiment_id'), r.get('assigned_experiment_id')
-      return owner in (None, EXPERIMENT_ID) and assigned in (None, EXPERIMENT_ID)
-    rows = [r for r in self.board() if r.get('region') == REGION and r.get('accelerator') in usable
+      return not owns((r.get('reservation') or {}).get('experiment_id')) and not owns(r.get('assigned_experiment_id'))
+    rows = [r for r in board if r.get('region') == REGION and r.get('accelerator') in usable
             and (r['resource_id'] in members or unowned(r))]
     idents = jobman('identities', resource_ids=[r['resource_id'] for r in rows]) if rows else {}
     names = {}
@@ -809,10 +821,10 @@ class Supervisor:
         (RUN_DIR / 'results').mkdir(exist_ok=True)
         atomic(RUN_DIR / 'results' / f'eval-{label}.json', summary)
         self.state['evals'][label].update(status='DONE', session=None, finished_at=time.time(),
-                                          summary={k: summary.get(k) for k in ('accuracy', 'accuracy_se', 'pass_at_n', 'format_valid',
-                                                                               'truncated', 'mean_completion_tokens', 'heldout_loss')})
-        log(f'eval {label} DONE: accuracy {summary["accuracy"]:.4f} pass@n {summary["pass_at_n"]:.4f} format {summary["format_valid"]:.4f} '
-            f'truncated {summary["truncated"]:.4f} loss {summary["heldout_loss"].get("nll_per_token")}')
+                                          summary={k: summary.get(k) for k in ('benchmarks', 'format_valid', 'truncated',
+                                                                               'mean_completion_tokens')})
+        log(f'eval {label} DONE: ' + '; '.join(f'{b} acc {v["accuracy"]:.4f} pass@{v["samples_per_problem"]} {v["pass_at_n"]:.4f} '
+                                               f'trunc {v["truncated"]:.3f}' for b, v in summary['benchmarks'].items()))
         p.update(eval=None, attempt=None)
         self.set_phase(p, 'READY')
       else:

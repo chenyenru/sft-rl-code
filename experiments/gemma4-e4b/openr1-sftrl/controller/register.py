@@ -11,9 +11,9 @@ from jobman.database import Database
 EXP_DIR = Path(__file__).resolve().parents[1]
 SWEEP = json.loads((EXP_DIR / 'sft' / 'sweep.json').read_text())
 E, RUN = SWEEP['experiment'], SWEEP['pool_run']
-RUN_DIR = Path.home() / E
+RUN_DIR = EXP_DIR / 'runs' / E
 UNIT = 'gemma4-e4b-openr1-sftrl.service'
-POOL_DIR = Path('/home/rc1254/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
+POOL_DIR = Path('/home/chenyenru/grpo-gsm8k-20260912/pt98k-rlvr-20261020')
 RUN_DIR.mkdir(parents=True, exist_ok=True)
 
 entry = dict(id=E, title='Gemma 4 E4B base · OpenR1-Math · SFT LR sweep (1e-5/3e-5/6e-5 x 1 epoch), then full SFT and RL-zero',

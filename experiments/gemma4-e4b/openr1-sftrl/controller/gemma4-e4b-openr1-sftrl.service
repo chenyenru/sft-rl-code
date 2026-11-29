@@ -4,13 +4,13 @@ Description=Gemma 4 E4B OpenR1-Math SFT LR sweep supervisor (gemma4-e4b-openr1-s
 [Service]
 # gcloud is the vis-della egress meter (controller/egress, MIGRATION-VIS-DELLA.md section 5), as in the other pool units
 Environment=EGRESS_METER=1
-Environment=EGRESS_REAL_GCLOUD=/home/rc1254/.local/bin/gcloud
-Environment=PATH=/home/rc1254/jobman-controller/controller/egress/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
-ExecStart=/usr/bin/python3 -u /home/rc1254/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/supervisor.py run
+Environment=EGRESS_REAL_GCLOUD=/home/chenyenru/.local/bin/gcloud
+Environment=PATH=/home/chenyenru/jobman-controller/controller/egress/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/supervisor.py run
 Restart=on-failure
 RestartSec=120
-StandardOutput=append:/home/rc1254/gemma4-e4b-openr1-sftrl-20261112/supervisor.log
-StandardError=append:/home/rc1254/gemma4-e4b-openr1-sftrl-20261112/supervisor.log
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/supervisor.log
+StandardError=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/supervisor.log
 
 [Install]
 WantedBy=default.target
