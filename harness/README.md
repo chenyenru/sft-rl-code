@@ -37,6 +37,24 @@ A Claude Code agent orchestrates the sft-rl experiments. Hooks and a Jobman watc
 - **Guard** (`POLICIES.md`). It enforces the TPU cluster-guide cost rules, `~/AGENTS.md` and the HANDOFF rules on every
   tool call.
 
+## Subagents (Claude and Codex)
+
+| Agent | Does | Claude | Codex |
+|---|---|---|---|
+| `run-diagnoser` | finds why a run failed, stalled or went stale (read-only) | `.claude/agents/run-diagnoser.md` | `.codex/agents/run-diagnoser.toml` |
+| `capacity-scout` | reports slots that are really available (READY, idle, owned by no other ACTIVE experiment), and why when none are | `.claude/agents/capacity-scout.md` | `.codex/agents/capacity-scout.toml` |
+| `eval-reporter` | adds a checked results row (correct/total, SE, truncation, checkpoint) | `.claude/agents/eval-reporter.md` | `.codex/agents/eval-reporter.toml` |
+
+- **Where they are defined:** edit the Claude files, then run `python3 harness/hx.py agents --sync` to regenerate the
+  Codex roles and `.codex/config.toml`. That config also turns on Codex's `multi_agent_v2` for this repo. A test fails
+  when the two sides drift.
+- **Codex worker:** the orchestrator hands self-contained code tasks to Codex with
+  `python3 harness/hx.py codex "<task>" [--write]`. It runs headless in the repo with the same guard, in strict mode,
+  inside Codex's sandbox with no network. The answer comes back to the orchestrator, and the log is kept under
+  `~/.local/state/sftrl-harness/codex/`.
+- **Codex hooks:** `.codex/hooks.json` gives Codex sessions here the same brief, events, guard and reminders as Claude
+  sessions.
+
 ## Steering it
 
 | You want | Do |

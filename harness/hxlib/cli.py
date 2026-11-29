@@ -5,6 +5,8 @@ import os
 import sys
 import time
 
+from . import agents
+from . import codexw
 from . import hooks
 from . import monitor
 from . import plan as planlib
@@ -52,14 +54,19 @@ def cmd_events(a, cfg):
 
 
 def cmd_ack(a, cfg):
-  known = {e['id'] for e in store.read_events(cfg)}
-  ids = [i for i in a.ids if i in known]
-  missing = sorted(set(a.ids) - known)
+  events = {e['id']: e for e in store.read_events(cfg)}
+  ids = [i for i in a.ids if i in events]
+  missing = sorted(set(a.ids) - set(events))
   if a.ids == ['all-pending']:
-    ids = [e['id'] for e in store.pending(cfg)]
+    # A headless run acks only action events; messages meant for the user stay in their brief.
+    ids = [e['id'] for e in store.pending(cfg, sevs=('action',) if store.orchestrator_mode() else ('action', 'user'))]
     missing = []
   if missing:
     raise SystemExit(f'Unknown event ids: {missing}')
+  if store.orchestrator_mode():
+    user_ids = [i for i in ids if events[i]['sev'] == 'user']
+    if user_ids:
+      raise SystemExit(f'Refused: {user_ids} are messages for the user; only the user acks them')
   snooze = store.parse_duration(a.snooze) if a.snooze else None
   store.ack(ids, a.note, planlib.by(), snooze, cfg)
   print(f'acked {len(ids)}' + (f', snoozed {a.snooze}' if snooze else ''))
@@ -74,13 +81,17 @@ def cmd_journal(a, cfg):
   wid = os.environ.get('HARNESS_WAKE_ID')
   head = time.strftime('%Y-%m-%d %H:%M %Z') + (f' · wake {wid}' if wid else ' · session')
   path = store.HARNESS / 'JOURNAL.md'
-  text = path.read_text() if path.exists() else '# Research journal\n'
-  path.write_text(text.rstrip('\n') + f'\n\n## {head}\n\n{a.message.strip()}\n')
+  with store.locked('journal', cfg), open(path, 'a') as f:
+    if path.stat().st_size == 0:
+      f.write('# Research journal\n')
+    f.write(f'\n## {head}\n\n{a.message.strip()}\n')
   if wid:
-    wp = store.state_dir(cfg) / 'wakes' / f'{wid}.json'
-    w = store.load_json(wp, {})
-    w['journaled'] = True
-    store.save_json(wp, w)
+    with store.locked('wake', cfg):
+      wp = store.state_dir(cfg) / 'wakes' / f'{wid}.json'
+      w = store.load_json(wp)
+      if w is not None:
+        w['journaled'] = True
+        store.save_json(wp, w)
   print(f'appended to {path}')
 
 
@@ -129,6 +140,26 @@ def cmd_tpus(a, cfg):
     print(f'  {region:16} {acc:9} ' + '  '.join(f'{c} {n}' for c, n in sorted(v.items())))
   for rid, v in sorted((slots.get('stale') or {}).items()):
     print(f'  stale: {rid} -> {v["owner"]} ({v["lifecycle"]})')
+
+
+def cmd_agents(a, cfg):
+  if a.sync:
+    for p in agents.sync():
+      print(f'wrote {p}')
+    return
+  for x in agents.claude_agents():
+    print(f'- {x["name"]} (model {x.get("model", "inherit")}): {x["description"][:150]}')
+  d = agents.drift()
+  print('Codex roles in sync with .claude/agents' if not d else f'Codex roles out of date: {d}; run `hx.py agents --sync`')
+  if a.check and d:
+    return 1
+
+
+def cmd_codex(a, cfg):
+  rec = codexw.run(a.task, write=a.write, timeout_min=a.timeout, model=a.model, cfg=cfg)
+  print(json.dumps(dict(id=rec['id'], exit=rec['exit'], seconds=rec['seconds']), indent=None))
+  print(rec['answer'] or '(no final message; see ~/.local/state/sftrl-harness/codex/' + rec['id'] + '.log)')
+  return 0 if rec['exit'] == 0 else 1
 
 
 def cmd_orchestrate(a, cfg):
@@ -194,6 +225,16 @@ def main(argv=None):
   s.add_argument('--release-stale', action='store_true', help='back up and release assignments of non-ACTIVE experiments')
   s.add_argument('--dry-run', action='store_true', help='show what --release-stale would release')
   s.set_defaults(fn=cmd_tpus)
+  s = sub.add_parser('agents', help='list subagents; --sync writes the Codex roles from .claude/agents')
+  s.add_argument('--sync', action='store_true')
+  s.add_argument('--check', action='store_true', help='exit 1 if the Codex roles are out of date')
+  s.set_defaults(fn=cmd_agents)
+  s = sub.add_parser('codex', help='hand a self-contained task to a headless Codex worker; prints its answer')
+  s.add_argument('task')
+  s.add_argument('--write', action='store_true', help='let it edit files in the repo (workspace-write sandbox)')
+  s.add_argument('--timeout', type=int, default=30, help='minutes')
+  s.add_argument('--model')
+  s.set_defaults(fn=cmd_codex)
   s = sub.add_parser('orchestrate', help='run one headless orchestrator session now (the orchestrator unit runs this)')
   s.add_argument('--force', action='store_true', help='run even with no pending action events')
   s.set_defaults(fn=cmd_orchestrate)

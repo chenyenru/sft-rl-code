@@ -107,8 +107,10 @@ def append_events(events, cfg=None):
         f.write(json.dumps(e, default=str) + '\n')
     keep = int(cfg.get('events_keep', 3000))
     lines = path.read_text().splitlines()
-    if len(lines) > keep * 1.2:
-      path.write_text('\n'.join(lines[-keep:]) + '\n')
+    if len(lines) > keep * 1.2:  # atomic replace: a concurrent reader sees the old or the new file, never half of one
+      tmp = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
+      tmp.write_text('\n'.join(lines[-keep:]) + '\n')
+      os.replace(tmp, path)
 
 
 def read_events(cfg=None):
@@ -129,7 +131,7 @@ def acks(cfg=None):
 
 def ack(ids, note, by, snooze_s=None, cfg=None):
   cfg = cfg or config()
-  with locked('acks', cfg):
+  with locked('events', cfg), locked('acks', cfg):  # same order everywhere: events, then acks
     a = acks(cfg)
     now = time.time()
     for i in ids:

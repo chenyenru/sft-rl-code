@@ -16,6 +16,16 @@
    "done_when": "step 1404/1404 with epoch checkpoints at 468, 936 and 1404."
   },
   {
+   "id": "codeforces-sft",
+   "title": "Open-R1 Codeforces low-data SFT on Gemma 4 E4B (279 updates, v6e-8)",
+   "status": "running",
+   "experiment": "e4b-codeforces",
+   "est_chip_hours": null,
+   "depends_on": [],
+   "launch": "Already running under gemma4-e4b-openr1-codeforces-lowdata-sft.service (experiments/open-r1-codeforces-sftrl/full_sft.py).",
+   "done_when": "step 279/279; the supervisor then marks the Jobman experiment COMPLETED."
+  },
+  {
    "id": "eval-sft60k",
    "title": "Evaluate the 60K SFT epoch checkpoints on AIME 2026, MATH-500, GSM8K-Platinum (protocol e4b-openr1-math-benchmarks-v1)",
    "status": "proposed",
@@ -41,7 +51,9 @@
    "status": "proposed",
    "experiment": null,
    "est_chip_hours": null,
-   "depends_on": ["eval-sft60k"],
+   "depends_on": [
+    "eval-sft60k"
+   ],
    "launch": "Not designed yet.",
    "why": "HANDOFF: an RL arm comes later on the same problem pool split."
   }

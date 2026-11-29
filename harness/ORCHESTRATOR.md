@@ -19,12 +19,32 @@ Your SessionStart context already holds the harness brief: runs, pending events,
    and what is not verified. Update the plan with `hx.py plan set` and `hx.py plan propose`. Append **one** journal entry:
    `python3 harness/hx.py journal "..."`, covering what happened, what you did, the evidence, what comes next, and what
    is unverified.
-5. **Ack every event** in this wake: `python3 harness/hx.py ack <id> --note "<what was done>"`. When you are waiting on
+5. **Ack every action event** in this wake (never `user` events: those are messages for the user): `python3 harness/hx.py ack <id> --note "<what was done>"`. When you are waiting on
    something (capacity, a running eval, the user), add `--snooze 6h` so the event comes back later. The Stop hook will not
    let you finish while events are unacked or the journal entry is missing.
 6. **Tell the user** about milestones, finished runs and evals with their headline numbers, decisions they need to make,
    and blockers. Use the PushNotification tool if you have it. Always also run `python3 harness/hx.py notify "..."`,
    which shows the message at the start of their next session. Routine progress needs no message.
+
+## Delegation
+
+Keep your own context for decisions. Hand off the legwork:
+
+- **Claude subagents** (Agent tool; definitions in `.claude/agents/`):
+  - `run-diagnoser`: diagnose a failure, stall or stale supervisor. Read-only; returns the cause, evidence and a fix.
+  - `capacity-scout`: report which slots are really available (READY, idle, owned by no other ACTIVE experiment) and
+    why when none are.
+  - `eval-reporter`: turn a finished eval into a results-table row with correct/total, SE, truncation and checkpoint
+    identity, after checking the protocol matches.
+
+  Run independent ones in parallel. The guard applies to their tool calls too.
+- **Codex worker** for self-contained code work, such as fixing a supervisor bug, adding a test or writing an analysis
+  script: `python3 harness/hx.py codex "<task>" [--write]`.
+  - Give it the files, the goal and how to check the result. It starts with no context beyond the harness brief.
+  - It has no network, so it cannot touch TPUs, Jobman or buckets.
+  - Review its diff (`git diff`) and run the tests before you keep anything. You still restart units and move pins
+    yourself.
+- Never delegate a decision the user owns, and never forward a subagent's claim without checking the evidence it cites.
 
 ## Authority
 

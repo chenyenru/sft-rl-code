@@ -124,21 +124,23 @@ def brief(cfg=None, journal_entries=2):
 
 
 def session_start(inp, cfg):
-  cur = store.load_json(store.state_dir(cfg) / 'cursors.json', {})
-  cur[inp.get('session_id', '?')] = time.time()
-  cur = {k: v for k, v in cur.items() if time.time() - v < 14 * 86400}
-  store.save_json(store.state_dir(cfg) / 'cursors.json', cur)
+  with store.locked('cursors', cfg):
+    cur = store.load_json(store.state_dir(cfg) / 'cursors.json', {})
+    cur[inp.get('session_id', '?')] = time.time()
+    cur = {k: v for k, v in cur.items() if time.time() - v < 14 * 86400}
+    store.save_json(store.state_dir(cfg) / 'cursors.json', cur)
   return context('SessionStart', brief(cfg))
 
 
 def user_prompt(inp, cfg):
   path = store.state_dir(cfg) / 'cursors.json'
-  cur = store.load_json(path, {})
   sid = inp.get('session_id', '?')
-  since = cur.get(sid, time.time())
+  with store.locked('cursors', cfg):
+    cur = store.load_json(path, {})
+    since = cur.get(sid, time.time())
+    cur[sid] = time.time()
+    store.save_json(path, cur)
   new = [e for e in store.pending(cfg) if e['at'] > since]
-  cur[sid] = time.time()
-  store.save_json(path, cur)
   if not new:
     return None
   text = '[harness] New experiment events since your last turn:\n' + '\n'.join(
@@ -170,11 +172,17 @@ def post_tool(inp, cfg):
   if store.orchestrator_mode() and tool == 'Bash':
     with open(store.state_dir(cfg) / 'actions.jsonl', 'a') as f:
       f.write(json.dumps(dict(at=time.time(), wake=os.environ.get('HARNESS_WAKE_ID'), cmd=ti.get('command', '')[:800])) + '\n')
-  if tool not in ('Edit', 'Write', 'MultiEdit'):
+  if tool == 'apply_patch':  # Codex
+    cwd = inp.get('cwd') or os.getcwd()
+    paths = [os.path.normpath(p if os.path.isabs(p) else os.path.join(cwd, p))
+             for p in guard.patch_paths(ti.get('command') or ti.get('patch') or '')]
+  elif tool in ('Edit', 'Write', 'MultiEdit'):
+    paths = [os.path.normpath(ti.get('file_path', ''))]
+  else:
     return None
-  p = os.path.normpath(ti.get('file_path', ''))
-  def under(paths):
-    return any(p == c or p.startswith(c.rstrip('/') + '/') for c in paths)
+
+  def under(roots):
+    return any(p == c or p.startswith(c.rstrip('/') + '/') for p in paths for c in roots)
   reg = store.registry()
   sup = [(k, e.get('unit')) for k, e in reg.items() if under(e.get('code_paths', []))]
   host = [k for k, e in reg.items() if under(e.get('host_paths', []))]
@@ -195,6 +203,11 @@ def stop(inp, cfg):
   wid = os.environ.get('HARNESS_WAKE_ID')
   if not (store.orchestrator_mode() and wid):
     return None
+  with store.locked('wake', cfg):
+    return _stop(wid, cfg)
+
+
+def _stop(wid, cfg):
   sd = store.state_dir(cfg)
   wpath = sd / 'wakes' / f'{wid}.json'
   w = store.load_json(wpath)
@@ -223,6 +236,12 @@ def main(name):
   try:
     inp = json.loads(raw) if raw.strip() else {}
   except json.JSONDecodeError:
+    inp = None
+  if not isinstance(inp, dict):
+    if name == 'pre-tool' and store.orchestrator_mode():  # cannot see the tool call: refuse when nobody is watching
+      out({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                  'permissionDecisionReason': '[harness] unreadable hook input; refusing in headless mode'}})
+      return 0
     inp = {}
   cfg = store.config()
   try:

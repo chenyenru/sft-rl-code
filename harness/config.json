@@ -33,5 +33,10 @@
   "permission_mode": "bypassPermissions"
  },
  "events_keep": 3000,
- "jobman_python": "~/.venvs/jobman-v4/bin/python"
+ "jobman_python": "~/.venvs/jobman-v4/bin/python",
+ "codex": {
+  "cli": "auto",
+  "model": null,
+  "bypass_hook_trust": true
+ }
 }

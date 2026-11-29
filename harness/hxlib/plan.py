@@ -45,13 +45,21 @@ def spent(cfg=None):
 
 
 def committed(plan, ledger):
-  """Chip-hours still expected from running items: estimate minus what their experiment has already used."""
+  """Chip-hours still expected from running items. An experiment's use since its earliest running item started is
+  shared out across its running items in start order, so two items on one experiment do not both subtract it all."""
   by = ledger.get('by_experiment', {})
-  total = 0.0
+  groups = {}
   for it in plan.get('items', []):
     if it.get('status') == 'running' and it.get('est_chip_hours'):
-      used = by.get(it.get('experiment'), 0.0) - it.get('chip_hours_at_start', 0.0)
-      total += max(0.0, it['est_chip_hours'] - used)
+      groups.setdefault(it.get('experiment'), []).append(it)
+  total = 0.0
+  for exp, items in groups.items():
+    items.sort(key=lambda i: i.get('started_at', 0))
+    pool = max(0.0, by.get(exp, 0.0) - min(i.get('chip_hours_at_start', 0.0) for i in items))
+    for it in items:
+      used = min(pool, it['est_chip_hours'])
+      pool -= used
+      total += it['est_chip_hours'] - used
   return total
 
 
@@ -85,6 +93,11 @@ def check_start(plan, it, ledger):
 
 
 def start(item_id, note, cfg=None):
+  with store.locked('plan'):
+    return _start(item_id, note, cfg)
+
+
+def _start(item_id, note, cfg=None):
   plan = load()
   it = item(plan, item_id)
   ledger = store.load_json(store.state_dir(cfg) / 'ledger.json', {})
@@ -105,15 +118,21 @@ def set_status(item_id, status, note):
     raise SystemExit('Refused: only the user moves an item to ready (that is the approval)')
   if status == 'running':
     raise SystemExit('Use `hx plan start` so the budget is checked')
-  plan = load()
-  it = item(plan, item_id)
-  it['status'] = status
-  it.setdefault('history', []).append(dict(at=time.time(), status=status, note=note, by=by()))
-  save(plan)
+  with store.locked('plan'):
+    plan = load()
+    it = item(plan, item_id)
+    it['status'] = status
+    it.setdefault('history', []).append(dict(at=time.time(), status=status, note=note, by=by()))
+    save(plan)
   return it
 
 
 def propose(item_id, title, launch, est, depends, experiment, why):
+  with store.locked('plan'):
+    return _propose(item_id, title, launch, est, depends, experiment, why)
+
+
+def _propose(item_id, title, launch, est, depends, experiment, why):
   plan = load()
   if any(i['id'] == item_id for i in plan.get('items', [])):
     raise SystemExit(f'Plan item {item_id!r} exists')

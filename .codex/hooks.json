@@ -1,0 +1,61 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --show-superproject-working-tree 2>/dev/null | grep . || git rev-parse --show-toplevel 2>/dev/null)/harness/hx.py\"; [ -f \"$f\" ] || exit 0; timeout 50 python3 \"$f\" hook session-start",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --show-superproject-working-tree 2>/dev/null | grep . || git rev-parse --show-toplevel 2>/dev/null)/harness/hx.py\"; [ -f \"$f\" ] || exit 0; timeout 50 python3 \"$f\" hook user-prompt",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --show-superproject-working-tree 2>/dev/null | grep . || git rev-parse --show-toplevel 2>/dev/null)/harness/hx.py\"; if [ ! -f \"$f\" ]; then if [ \"$HARNESS_ORCHESTRATOR\" = 1 ]; then echo \"harness guard missing\" >&2; exit 2; fi; exit 0; fi; timeout 15 python3 \"$f\" hook pre-tool; rc=$?; if [ $rc -ne 0 ] && [ \"$HARNESS_ORCHESTRATOR\" = 1 ]; then echo \"harness guard failed (exit $rc); refusing in a headless run\" >&2; exit 2; fi; exit $rc",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --show-superproject-working-tree 2>/dev/null | grep . || git rev-parse --show-toplevel 2>/dev/null)/harness/hx.py\"; [ -f \"$f\" ] || exit 0; timeout 50 python3 \"$f\" hook post-tool",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --show-superproject-working-tree 2>/dev/null | grep . || git rev-parse --show-toplevel 2>/dev/null)/harness/hx.py\"; [ -f \"$f\" ] || exit 0; timeout 50 python3 \"$f\" hook stop",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

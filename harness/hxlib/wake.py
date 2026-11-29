@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -46,16 +47,19 @@ def should_wake(cfg, now=None):
   if n_today >= w['max_per_day']:
     return False, f'{n_today} wakes today (max_per_day {w["max_per_day"]})'
   fails = 0
-  for x in reversed(ws):
-    if x.get('status') != 'failed':
+  for x in reversed(ws):  # a wake that failed, or ended with its events unacked, backs the next one off
+    if x.get('status') not in ('failed', 'incomplete'):
       break
     fails += 1
   interval = w['min_interval_min'] * 60 * (2 ** min(fails, 5))
   if ws and now - ws[-1]['at'] < interval:
-    newest = max(e['at'] for e in todo)
-    if not (newest > ws[-1]['at'] and fails == 0 and now - ws[-1]['at'] >= 600):
+    urgent = [e for e in todo if e['kind'] in URGENT and e['at'] > ws[-1]['at']]
+    if not (urgent and fails == 0 and now - ws[-1]['at'] >= 600):
       return False, f'last wake {store.ago(ws[-1]["at"], now)}; waiting {interval / 60:.0f} min between wakes'
   return True, f'{len(todo)} pending action events'
+
+
+URGENT = {'run_failed', 'eval_failed', 'unit_down', 'disk_low', 'egress_high', 'training_region', 'step_regressed'}
 
 
 def trigger(cfg):
@@ -122,21 +126,44 @@ def orchestrate(cfg=None, force=False):
     if w.get('max_budget_usd'):
       cmd += ['--max-budget-usd', str(w['max_budget_usd'])]
     env = dict(os.environ, HARNESS_ORCHESTRATOR='1', HARNESS_WAKE_ID=wake_id)
-    try:
-      p = subprocess.run(cmd, cwd=store.REPO, env=env, capture_output=True, text=True, timeout=w['timeout_min'] * 60)
+    out_path, err_path = sd / 'wakes' / f'{wake_id}.out', sd / 'wakes' / f'{wake_id}.err'
+    # Output goes to files and the CLI gets its own process group: on timeout the whole group is killed, so children
+    # holding pipes cannot leave this runner (and the wake record) hanging.
+    with open(out_path, 'w') as fo, open(err_path, 'w') as fe:
+      p = subprocess.Popen(cmd, cwd=store.REPO, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+                           start_new_session=True)
       try:
-        result = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else None
+        rc = p.wait(timeout=w['timeout_min'] * 60)
+      except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGTERM)
+        try:
+          p.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+          os.killpg(p.pid, signal.SIGKILL)
+          p.wait()
+        rc = None
+    stdout, stderr = out_path.read_text(errors='replace'), err_path.read_text(errors='replace')
+    if rc is None:
+      summary = f'timed out after {w["timeout_min"]} min'
+    else:
+      try:
+        result = json.loads(stdout.strip().splitlines()[-1]) if stdout.strip() else None
       except (json.JSONDecodeError, IndexError):
         result = None
       if result is None:
-        summary = f'CLI exit {p.returncode}: {(p.stderr or p.stdout)[-400:]}'
+        summary = f'CLI exit {rc}: {(stderr or stdout)[-400:]}'
       else:
         status = 'failed' if result.get('is_error') else 'done'
         summary = str(result.get('result') or '')[-1500:]
-    except subprocess.TimeoutExpired:
-      summary = f'timed out after {w["timeout_min"]} min'
+    for f in (out_path, err_path):
+      if f.stat().st_size > 1_000_000:
+        f.write_text(f.read_text(errors='replace')[-1_000_000:])
+  acked = store.acks(cfg)
+  unacked = [i for i in rec['events'] if i not in acked]
+  if status == 'done' and unacked:
+    status = 'incomplete'  # counts toward the backoff, so unresolved events do not buy a fresh $-capped run every 30 min
   rec = store.load_json(sd / 'wakes' / f'{wake_id}.json', rec)
-  rec.update(status=status, finished_at=time.time(), summary=summary,
+  rec.update(status=status, finished_at=time.time(), summary=summary, unacked=unacked,
              cost_usd=(result or {}).get('total_cost_usd'), session_id=(result or {}).get('session_id'),
              turns=(result or {}).get('num_turns'))
   store.save_json(sd / 'wakes' / f'{wake_id}.json', rec)
@@ -155,9 +182,10 @@ def orchestrate(cfg=None, force=False):
 
 
 def prune(sd, keep=100):
-  files = sorted(Path(sd, 'wakes').glob('w*.json'))
-  for f in files[:-keep]:
-    f.unlink(missing_ok=True)
+  ids = sorted({f.name.split('.')[0] for f in Path(sd, 'wakes').glob('w*.*')})
+  for wid in ids[:-keep]:
+    for f in Path(sd, 'wakes').glob(f'{wid}.*'):
+      f.unlink(missing_ok=True)
   actions = Path(sd, 'actions.jsonl')
   if actions.exists() and actions.stat().st_size > 2_000_000:
     lines = actions.read_text().splitlines()

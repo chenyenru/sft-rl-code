@@ -207,3 +207,251 @@ def test_capped_or_local_ssh_is_fine(remote):
 def test_scp_from_tpu_denied_to_tpu_allowed():
   assert decide('gcloud compute tpus tpu-vm scp rebecca-v6e-32-a:/tmp/out.json . --zone=us-east5-b --worker=0') == 'deny'
   assert decide('gcloud compute tpus tpu-vm scp ./recipe.json rebecca-v6e-32-a:/tmp/ --zone=us-east5-b --worker=all') is None
+
+
+def patch(*headers):
+  return {'command': '*** Begin Patch\n' + ''.join(f'*** {h}\n+x\n' for h in headers) + '*** End Patch'}
+
+
+def test_codex_apply_patch_paths():
+  p = patch('Add File: a.txt', 'Update File: dir/b.py', 'Delete File: c.md')['command'] + '\n*** Move to: d.py'
+  assert guard.patch_paths(p) == ['a.txt', 'dir/b.py', 'c.md', 'd.py']
+
+
+def test_codex_apply_patch_rules():
+  state = f'{STATE_DIR}/supervisor-state.json'
+  assert guard.check('apply_patch', patch(f'Update File: {state}'), ctx())[0] == 'deny'
+  assert guard.check('apply_patch', patch('Update File: llm.env'), ctx())[0] == 'deny'
+  assert guard.check('apply_patch', patch('Update File: harness/plan.json'), ctx(orch=True))[0] == 'deny'
+  assert guard.check('apply_patch', patch('Update File: .codex/hooks.json'), ctx(orch=True))[0] == 'deny'
+  assert guard.check('apply_patch', patch('Add File: .claude/agents/new.md'), ctx(orch=True))[0] == 'deny'
+  assert guard.check('apply_patch', patch('Update File: experiments/x/README.md'), ctx(orch=True)) is None
+  assert guard.check('apply_patch', patch('Update File: harness/plan.json'), ctx()) is None  # the user may edit it
+
+
+# ---- review findings (Fable, 2026-11-28): bypasses that must now be caught in headless runs
+
+@pytest.mark.parametrize('cmd', [
+    'for z in a b; do gsutil ls gs://rebecca_east5/x; done',
+    'if true; then gsutil ls gs://rebecca_east5/x; fi',
+    '{ gsutil ls gs://rebecca_east5/x; }',
+    '! gsutil ls gs://rebecca_east5/x',
+    'bash -lc "gsutil ls gs://rebecca_east5/x"',
+    "sh -c 'gcloud storage cp gs://rebecca_east5/a .'",
+    'eval "gsutil ls gs://rebecca_east5/"',
+    'echo "$(gsutil ls gs://rebecca_east5/)"',
+    'echo `gsutil ls gs://rebecca_east5/`',
+    'gcloud --account foo storage ls gs://rebecca_east5/',
+    'curl -s https://storage.googleapis.com/rebecca_east5/x.json',
+    'python3 -c "import gcsfs; gcsfs.GCSFileSystem().ls(\'gs://rebecca_east5\')"',
+])
+def test_hidden_controller_bucket_calls(cmd):
+  assert decide(cmd, orch=True) == 'deny'
+
+
+@pytest.mark.parametrize('cmd', [
+    'gcloud compute tpus tpu-vm ssh vm --zone=us-east5-a -- gsutil cp gs://rebecca_europe_west4/x /tmp/',
+    SSH.format(z='us-east5-a', c='for f in a b; do gsutil cp gs://rebecca_europe_west4/$f /tmp/; done'),
+    SSH.format(z='us-east5-a', c="bash -lc 'gsutil cp gs://rebecca_europe_west4/x /tmp/'"),
+    'ssh 10.0.0.5 gsutil cp gs://rebecca_east5/x /tmp/',  # plain ssh: zone unknown
+])
+def test_hidden_remote_bucket_calls(cmd):
+  assert decide(cmd, orch=True) == 'deny'
+
+
+@pytest.mark.parametrize('cmd', [
+    SSH.format(z='us-east5-a', c='cat /var/log/big.log 2>/dev/null'),
+    SSH.format(z='us-east5-a', c='tail -n +1 /var/log/big.log'),
+    SSH.format(z='us-east5-a', c='head -c 10M /var/log/big.log'),
+    SSH.format(z='us-east5-a', c='grep -r step /var/log'),
+    'gcloud compute tpus tpu-vm ssh vm --zone=us-east5-a -- cat /var/log/big.log',
+    'ssh vm cat /big',
+    'scp vm:/x .',
+    'rsync -a vm:/x ./x',
+    'gcloud compute scp vm:/x . --zone=us-east5-a',
+    'gcloud compute tpus tpu-vm ssh vm --zone=us-east5-a',  # interactive
+])
+def test_egress_shapes(cmd):
+  assert decide(cmd, orch=True) == 'deny'
+
+
+def test_egress_capped_reads_still_fine():
+  for c in ['tail -n 50 /var/log/x.log 2>/dev/null', 'head -c 64K /var/log/x', 'grep -rc step /var/log',
+            'cat /tmp/a > /tmp/b 2>&1', 'journalctl -n 100 --no-pager']:
+    assert decide(SSH.format(z='us-east5-a', c=c), orch=True) is None, c
+  assert decide('scp ./recipe.json vm:/tmp/') is None
+  assert decide('scp -i ~/.ssh/google_compute_engine ./a vm:/tmp/') is None
+
+
+def test_git_global_options_and_bulk_pushes():
+  assert decide('git -C /home/chenyenru/repo/sft-rl-code push origin main', orch=True) == 'deny'
+  assert decide('git -c user.name=x push origin main', orch=True) == 'deny'
+  assert decide('git push --all origin', orch=True) == 'deny'
+  assert decide('git push --tags origin', orch=True) == 'deny'
+
+
+def test_git_push_head_resolves_branch(monkeypatch):
+  monkeypatch.setattr(guard.Ctx, 'git_branch', lambda self, cwd=None: 'harness/x')
+  assert decide('git push origin HEAD', orch=True) is None
+  monkeypatch.setattr(guard.Ctx, 'git_branch', lambda self, cwd=None: 'main')
+  assert decide('git push origin HEAD', orch=True) == 'deny'
+
+
+def test_git_operations_that_remove_the_harness():
+  assert decide('git checkout main') == 'ask'
+  assert decide('git switch main', orch=True) == 'deny'
+  assert decide('git checkout main -- harness/hxlib/guard.py', orch=True) == 'deny'
+  assert decide('git stash', orch=True) == 'deny'
+  assert decide('git reset --hard', orch=True) == 'deny'
+  assert decide('git clean -fdx', orch=True) == 'deny'
+  assert decide('git checkout -b harness/new-fix') is None
+  assert decide('git checkout -- experiments/x/README.md') is None
+  assert decide('git stash list') is None
+
+
+def test_state_edits_via_cd_and_python():
+  run = STATE_DIR.removeprefix(str(store.REPO) + '/')
+  assert decide(f'cd {run} && sed -i s/a/b/ supervisor-state.json') == 'deny'
+  assert decide(f'python3 -c "import json; json.dump({{}}, open(\'{STATE_DIR}/supervisor-state.json\',\'w\'))"') == 'deny'
+  assert decide(f'cd {run} && cp supervisor-state.json supervisor-state.json.bak-x') is None
+
+
+def test_state_edit_with_unknown_directory_while_any_supervisor_runs():
+  assert decide('sed -i s/a/b/ /some/other/place/supervisor-state.json') == 'deny'
+  assert decide('sed -i s/a/b/ /some/other/place/supervisor-state.json', active={'x.service': 'inactive'}) is None
+
+
+@pytest.mark.parametrize('cmd', [
+    'cat ~/.codex/auth.json', 'cat ~/.claude/.credentials.json', 'cat ~/.boto', 'cat ~/.kaggle/kaggle.json',
+    'diff ~/.netrc /dev/null', 'sort ~/.netrc', 'python3 -c "print(open(\'/home/u/.netrc\').read())"',
+    'python3 -c "import os; print(os.environ)"', 'python3 -c "import os,json; print(json.dumps(dict(os.environ)))"',
+])
+def test_more_credentials(cmd):
+  assert decide(cmd) == 'deny'
+
+
+def test_grep_tool_on_credential_dirs():
+  for p in ['~/.config/gcloud', os.path.expanduser('~/.ssh'), '~/.codex']:
+    assert guard.check('Grep', {'path': p, 'pattern': 'x'}, ctx())[0] == 'deny', p
+
+
+def test_harness_self_protection():
+  for f in ['harness/hx.py', 'harness/ORCHESTRATOR.md', '.claude/settings.local.json', 'harness/systemd/x.service']:
+    assert decide(f'echo x > {f}', orch=True) == 'deny', f
+  assert decide('python3 -c "open(\'harness/plan.json\',\'w\').write(\'{}\')"', orch=True) == 'deny'
+  assert decide('HARNESS_ORCHESTRATOR= python3 harness/hx.py plan set X ready --note x', orch=True) == 'deny'
+  assert decide('env -u HARNESS_ORCHESTRATOR python3 harness/hx.py status', orch=True) == 'deny'
+  assert decide('python3 harness/hx.py plan set X ready --note x', orch=True) == 'deny'
+  assert decide('python3 harness/hx.py plan set X done --note x', orch=True) is None
+
+
+def test_other_review_shapes():
+  assert decide('pkill -f jobman', orch=True) == 'deny'
+  assert decide('pkill -f supervise_60k', orch=False) == 'ask'
+  assert decide('~/.venvs/jobman-v4/bin/python -m jobman queue stop q1', orch=True) == 'deny'
+  assert decide('systemd-run --user --unit=adhoc python3 x.py', orch=True) == 'deny'
+  assert decide('systemd-run --user --unit=x.service python3 x.py', orch=True) is None
+  assert decide('find experiments/a/runs -name "*.tmp" -delete') == 'ask'
+
+
+# ---- review findings: false positives that must now pass
+
+@pytest.mark.parametrize('cmd', [
+    'set -x', 'set -euo pipefail', 'grep -rn push_to_hub experiments', 'git commit -m "drop push_to_hub"',
+    'grep -rn HF_TOKEN .', 'rm -rf experiments/foo/__pycache__', 'grep -rn "gs://" experiments/',
+    'rm -rf /tmp/scratch-dir',
+])
+def test_former_false_positives(cmd):
+  assert decide(cmd, orch=True) is None
+
+
+def test_heredoc_bodies_are_data():
+  msg = "git commit -q -F - <<'EOF'\nUse `gsutil cp gs://a gs://b` never.\nprintenv\nrm -rf runs/x\nEOF"
+  assert decide(msg, orch=True) is None
+  expanding = "cat > /tmp/x <<EOF\n$(gsutil ls gs://rebecca_east5/)\nEOF"
+  assert decide(expanding, orch=True) == 'deny'
+
+
+def test_single_quoted_substitutions_are_literal():
+  assert decide("grep -rn '$(gsutil ls)' experiments", orch=True) is None
+  assert decide('git commit -m "run `gsutil ls gs://rebecca_east5`"', orch=True) == 'deny'  # bash runs this
+
+
+# ---- second review (Fable, 2026-11-28)
+
+def test_heredoc_fed_interpreters_are_code():
+  s = f'{STATE_DIR}/supervisor-state.json'
+  assert decide(f"python3 - <<'EOF'\nimport json\njson.dump({{}}, open('{s}','w'))\nEOF") == 'deny'
+  assert decide("python3 - <<'EOF'\nfrom google.cloud import storage\nstorage.Client()\nEOF", orch=True) == 'deny'
+  assert decide("python3 <<'EOF'\nprint(open('/home/u/.netrc').read())\nEOF") == 'deny'
+  assert decide("bash <<'EOF'\ngsutil ls gs://rebecca_east5/\nEOF", orch=True) == 'deny'
+  assert decide("cat <<'EOF' | python3 -\nimport os; print(os.environ)\nEOF") == 'deny'
+  assert decide("gcloud compute tpus tpu-vm ssh vm --zone=us-east5-a --command 'bash -s' <<'EOF'\n"
+                "gsutil cp gs://rebecca_europe_west4/x /tmp/\nEOF", orch=True) == 'deny'
+  assert decide("gcloud compute tpus tpu-vm ssh vm --zone=us-east5-a --command 'bash -s' <<'EOF'\ncat /var/log/big.log\nEOF",
+                orch=True) == 'deny'
+
+
+def test_heredoc_data_stays_data():
+  assert decide("git commit -F - <<'EOF'\nmention gsutil, printenv and ~/.netrc in prose\nEOF", orch=True) is None
+  assert decide("cat > /tmp/notes.md <<'EOF'\ngcloud storage cp gs://a gs://b\nEOF", orch=True) is None
+  assert decide("python3 script.py <<'EOF'\nprint(open('/home/u/.netrc').read())\nEOF", orch=True) is None  # stdin data
+
+
+def test_here_strings_and_quoted_shifts_do_not_hide_lines():
+  assert decide('grep foo <<< "hello"\ngsutil ls gs://rebecca_east5', orch=True) == 'deny'
+  assert decide('python3 -c "print(1 << 3)"\ngsutil ls gs://rebecca_east5', orch=True) == 'deny'
+  assert decide("cat <<EOF\nno closing delimiter\ngsutil ls gs://rebecca_east5", orch=True) == 'deny'
+
+
+@pytest.mark.parametrize('cmd', [
+    'python3 harness/hx.py journal "checkpoint 468 is in gs://rebecca_east5/ckpt"',
+    'python3 harness/hx.py ack abc --note "reads ~/.netrc failed on host"',
+    'python3 harness/hx.py journal "we did not push_to_hub"',
+    'python3 harness/hx.py notify "eval written to gs://rebecca_east5/evals/x.json"',
+    'python3 harness/hx.py codex "fix the eval writer for gs://rebecca_east5 paths"',
+    'python3 experiments/x/supervisor.py --bucket gs://rebecca_east5/x',
+])
+def test_harness_notes_and_script_arguments_are_not_code(cmd):
+  assert decide(cmd, orch=True) is None
+
+
+def test_script_given_a_credential_path_is_still_caught():
+  assert decide('python3 tools/read.py ~/.netrc') == 'deny'
+
+
+def test_git_checkout_files_vs_branches(monkeypatch):
+  assert decide('git checkout README.md') is None
+  assert decide('git checkout harness/README.md', orch=True) == 'deny'  # discards harness edits
+  monkeypatch.setattr(guard.Ctx, 'rev_has_harness', lambda self, rev, cwd=None: rev == 'harness/other')
+  assert decide('git checkout harness/other', orch=True) is None
+  assert decide('git checkout main', orch=True) == 'deny'
+
+
+@pytest.mark.parametrize('cmd', ['cp -r ~/.ssh /tmp/x', 'tar czf /tmp/x.tgz ~/.ssh', 'grep -r token ~/.codex',
+                                 'rsync -a ~/.config/gcloud/ /tmp/g/'])
+def test_credential_folders_via_bash(cmd):
+  assert decide(cmd) == 'deny'
+
+
+@pytest.mark.parametrize('remote', [
+    "sudo bash -c 'cat /big'", 'python3 -c "print(open(\'/big\').read())"', 'sed -n 1,100000p /big', 'sed s/a/b/ /big',
+    'ls -R /', 'find / -name x',
+])
+def test_more_egress_shapes(remote):
+  assert decide(SSH.format(z='us-east5-a', c=remote.replace('"', '\\"')), orch=True) == 'deny'
+
+
+@pytest.mark.parametrize('remote', ['sed -n 1,50p /var/log/x.log', 'sed -n 10p /f', 'ls -la /tmp', 'find ~/run -maxdepth 2 -name "*.json"'])
+def test_small_remote_reads_fine(remote):
+  assert decide(SSH.format(z='us-east5-a', c=remote.replace('"', '\\"')), orch=True) is None
+
+
+def test_small_items():
+  assert decide('echo 2 > harness/plan.json', orch=True) == 'deny'  # 2 is an argument, not an fd
+  assert decide('ls 2>/dev/null', orch=True) is None
+  assert decide('kill $(pgrep -f jobman)', orch=True) == 'deny'
+  assert decide('grep -rn "\\.env" .', orch=True) is None
+  assert decide('grep -rn "sftrl-harness/env" harness', orch=True) is None
+  assert decide('rm -rf /tmp/scratch/results', orch=True) is None
+  assert guard.check('Bash', {'command': None}, ctx(orch=True)) is None

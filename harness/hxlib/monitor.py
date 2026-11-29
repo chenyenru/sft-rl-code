@@ -157,7 +157,7 @@ def _save_steps(r):
     return []
 
 
-def conditions(snap, cfg, reg, plan, ledger):
+def conditions(snap, cfg, reg, plan, ledger, prev=None):
   """Level-triggered problems: {key: (kind, sev, msg, data)}. An event fires when a key appears; it clears when it goes."""
   th = cfg.get('thresholds', {})
   out = {}
@@ -169,26 +169,40 @@ def conditions(snap, cfg, reg, plan, ledger):
                           f'controller egress {eg.get("today_bytes", 0) / 1e6:.0f} MB today '
                           f'({"over the daily cap" if eg.get("over_cap") else "over target two days running"}); top source '
                           f'{eg.get("top_source")} ({(eg.get("top_bytes") or 0) / 1e6:.0f} MB)', {})
+  prev_errors = (prev or {}).get('errors') or {}
   for src, err in snap.get('errors', {}).items():
-    out[f'watch_error:{src}'] = ('watch_error', 'action', f'watcher cannot read {src}: {err}', {})
+    if src in prev_errors:  # two polls in a row: one failed read is not worth a wake
+      out[f'watch_error:{src}'] = ('watch_error', 'action', f'watcher cannot read {src}: {err}', {})
   for u in cfg.get('protected_units', []):
     if snap['units'].get(u) not in ('active', None):
       out[f'unit_down:{u}'] = ('unit_down', 'user', f'{u} is {snap["units"][u]} (Jobman recovery or board; the user decides)', {})
+  stale_s = th.get('status_stale_min', 30) * 60
   for key, e in reg.items():
     unit, st = e.get('unit'), snap['units'].get(e.get('unit'))
-    if e.get('expect_running') and unit and st != 'active':
-      out[f'unit_down:{key}'] = ('unit_down', 'action', f'{key}: supervisor {unit} is {st}', dict(experiment=key))
     v = snap['runs'].get(key) or {}
-    if st == 'active' and v.get('age') and v['age'] > th.get('status_stale_min', 30) * 60:
+    fresh = v.get('age') is not None and v['age'] < stale_s
+    pv = ((prev or {}).get('runs') or {}).get(key) or {}
+    advancing = fresh and (pv.get('at') is None or (v.get('at') or 0) > pv['at'])  # no history: trust a fresh file
+    if e.get('expect_running') and unit and st != 'active':
+      if advancing:  # status still being written: the supervisor runs under another unit name (systemd-run relaunches)
+        out[f'unit_mismatch:{key}'] = ('unit_mismatch', 'user',
+                                       f'{key}: {unit} is {st}, but the status file is fresh, so the supervisor runs under '
+                                       'another unit. Update "unit" in harness/experiments.json.', dict(experiment=key))
+      else:
+        out[f'unit_down:{key}'] = ('unit_down', 'action', f'{key}: supervisor {unit} is {st} and its status file is '
+                                   f'{store.ago(v.get("at"), snap["at"])}', dict(experiment=key))
+    if st == 'active' and v.get('age') and v['age'] > stale_s:
       out[f'status_stale:{key}'] = ('status_stale', 'action',
                                     f'{key}: {unit} is active but its status file is {store.ago(v["at"], snap["at"])}',
                                     dict(experiment=key))
     if v.get('code_sha_matches_disk') is False:
       out[f'stale_code:{key}'] = ('stale_code', 'action', f'{key}: supervisor runs code older than the tree', dict(experiment=key))
-    live_runs = {p.get('run') for p in v.get('live') or [] if p.get('phase') == 'TRAIN'}
+    train_since = {p.get('run'): p.get('phase_at') or 0 for p in v.get('live') or [] if p.get('phase') == 'TRAIN'}
     for name, r in (v.get('runs') or {}).items():
-      last = r.get('progress_at')
-      if r.get('status') == 'PLACED' and name in live_runs and last and snap['at'] - last > th.get('stall_min', 120) * 60:
+      # Measure from this placement's start of training, so a step from an earlier attempt cannot fire a stall at once,
+      # and a placement that never measures a step still does.
+      last = max(r.get('progress_at') or 0, train_since.get(name) or 0) or None
+      if fresh and r.get('status') == 'PLACED' and name in train_since and last and snap['at'] - last > th.get('stall_min', 120) * 60:
         out[f'stalled:{key}/{name}'] = ('stalled', 'action',
                                         f'{key}/{name}: placed and training but no measured step since {store.ago(last, snap["at"])} '
                                         f'(step {r.get("step")}/{r.get("updates")})', dict(experiment=key, run=name))
@@ -241,6 +255,15 @@ def transitions(prev, snap):
     return out
   for key, v in snap['runs'].items():
     pv = prev.get('runs', {}).get(key) or {}
+    if v.get('error'):
+      continue
+    if not pv or pv.get('error'):  # first good view of this experiment: no history to diff against
+      for name, r in (v.get('runs') or {}).items():
+        if r.get('status') == 'FAILED':
+          out.append(('run_failed', 'action', f'{key}/{name}', f'{key}/{name} is FAILED at step {r.get("step")} (first seen)',
+                      dict(experiment=key, run=name, step=r.get('step'))))
+      out.append(('experiment_seen', 'info', key, f'{key}: first readable status', {}))
+      continue
     for name, r in (v.get('runs') or {}).items():
       pr = (pv.get('runs') or {}).get(name)
       if pr is None:
@@ -291,16 +314,20 @@ def transitions(prev, snap):
 
 
 def accrue(ledger, prev, snap, reg, cfg):
-  """Add chip-hours for slices that were live in both snapshots. Gaps longer than 3 poll intervals are not billed."""
+  """Add chip-hours for slices live in both snapshots, only while that supervisor is alive (fresh status file: a dead
+  supervisor's last placement record must not bill forever). A gap longer than 3 poll intervals bills 3 intervals."""
   ledger.setdefault('total', 0.0)
   ledger.setdefault('by_experiment', {})
   ledger.setdefault('since', snap['at'])
   if not prev:
     return ledger
-  dt = snap['at'] - prev['at']
-  if dt <= 0 or dt > 3 * cfg.get('poll_minutes', 10) * 60:
+  window = 3 * cfg.get('poll_minutes', 10) * 60
+  dt = min(snap['at'] - prev['at'], window)
+  if dt <= 0:
     return ledger
   for key, v in snap['runs'].items():
+    if v.get('error') or v.get('age') is None or v['age'] > window:
+      continue
     before = {p.get('session') for p in (prev.get('runs', {}).get(key) or {}).get('live') or []}
     h = sum(chips(p.get('accelerator')) * dt / 3600 for p in v.get('live') or [] if p.get('session') in before)
     if h:
@@ -317,34 +344,85 @@ def daily_review_due(cfg, last_review_date, now):
   return t.hour >= int(hour) and last_review_date != t.date().isoformat()
 
 
+CLEAR_AFTER_POLLS = 2
+BOARD_CLEAR_AFTER_POLLS = 6  # Jobman board labels flap with 10-20 minute gaps; an hour absorbs that
+
+
+def clear_after(key):
+  return BOARD_CLEAR_AFTER_POLLS if key.startswith(('board_mismatch:', 'stale_assignments')) else CLEAR_AFTER_POLLS
+
+
+def carried(key, snap):
+  """Conditions whose source could not be read this poll keep their last state instead of clearing."""
+  errs = snap.get('errors') or {}
+  if 'board' in errs and key.startswith(('stale_assignments', 'board_mismatch:', 'training_region:')):
+    return True
+  for src in errs:
+    if src.startswith('status:'):
+      k = src.split(':', 1)[1]
+      if key.startswith((f'stalled:{k}/', f'status_stale:{k}', f'training_region:{k}/', f'prepare_failed:{k}',
+                         f'stale_code:{k}', f'unit_mismatch:{k}', f'unit_down:{k}')):
+        return True
+  return False
+
+
 def watch_once(cfg=None, now=None, snap=None):
   """One poll: snapshot, diff, record events and the chip-hour ledger. Returns (snapshot, new events)."""
   cfg = cfg or store.config()
+  with store.locked('watch', cfg):
+    return _watch_once(cfg, now, snap)
+
+
+def _watch_once(cfg, now, snap):
   reg = store.registry()
   now = time.time() if now is None else now
   sd = store.state_dir(cfg)
   snap = snap or take_snapshot(cfg, reg, now)
   prev = store.load_json(sd / 'snapshot.json')
+  # Diff each experiment against its last readable view, so one unreadable poll neither re-fires old evals nor hides
+  # a run that finished during the gap.
+  last_good = store.load_json(sd / 'last-good.json', {})
+  prev_eff = None
+  if prev is not None:
+    prev_eff = dict(prev, runs=dict(prev.get('runs') or {}))
+    for key in snap.get('runs', {}):
+      pv = prev_eff['runs'].get(key)
+      if (pv is None or pv.get('error')) and key in last_good:
+        prev_eff['runs'][key] = last_good[key]
+    if 'board' in (snap.get('errors') or {}):
+      snap = dict(snap, board=prev.get('board') or {}, slots=prev.get('slots') or {})
   plan = planlib.load()
   ledger = accrue(store.load_json(sd / 'ledger.json', {}), prev, snap, reg, cfg)
   events = []
   if prev is None:
     events.append(store.make_event('harness_started', 'info', 'harness', 'harness watcher took its first snapshot', at=now))
-  for kind, sev, key, msg, data in transitions(prev, snap):
+  for kind, sev, key, msg, data in transitions(prev_eff, snap):
     events.append(store.make_event(kind, sev, key, msg, data, at=now))
+  for key, v in snap.get('runs', {}).items():
+    if not v.get('error'):
+      last_good[key] = v
 
   cond_path = sd / 'conditions.json'
   old = store.load_json(cond_path, {})
-  cur = conditions(snap, cfg, reg, plan, ledger)
+  cur = conditions(snap, cfg, reg, plan, ledger, prev_eff)
   new_cond = {}
   for key, (kind, sev, msg, data) in cur.items():
     if key in old:
-      new_cond[key] = old[key]
+      new_cond[key] = dict(old[key], missing=0)
       continue
     e = store.make_event(kind, sev, key, msg, dict(data, condition=key), at=now)
     events.append(e)
-    new_cond[key] = dict(since=now, event=e['id'])
-  cleared = [k for k in old if k not in cur]
+    new_cond[key] = dict(since=now, event=e['id'], missing=0)
+  cleared = []
+  for key, c in old.items():
+    if key in cur:
+      continue
+    if carried(key, snap):
+      new_cond[key] = c
+    elif c.get('missing', 0) + 1 < clear_after(key):  # debounce: a condition that flaps must stay gone a while
+      new_cond[key] = dict(c, missing=c.get('missing', 0) + 1)
+    else:
+      cleared.append(key)
   for key in cleared:
     events.append(store.make_event('cleared', 'info', key, f'cleared: {key}', dict(condition=key), at=now))
 
@@ -361,6 +439,7 @@ def watch_once(cfg=None, now=None, snap=None):
       store.ack(ids, 'auto: condition cleared', 'watcher', cfg=cfg)
   store.save_json(cond_path, new_cond)
   store.save_json(sd / 'ledger.json', ledger)
+  store.save_json(sd / 'last-good.json', {k: v for k, v in last_good.items() if k in reg})
   store.save_json(sd / 'snapshot.json', snap)
   state['last_poll'] = now
   store.save_json(sd / 'watch-state.json', state)

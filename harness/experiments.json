@@ -8,7 +8,7 @@
     "us-east5": "rebecca_east5"
    },
    "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
-   "unit": "gemma4-e4b-openr1-sft60k-named.service",
+   "unit": "gemma4-e4b-openr1-sft60k-east5b.service",
    "expect_running": true,
    "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/full-fp32w-sft60k-const-lr3e-5/supervisor-status.json",
    "readme": "experiments/gemma4-e4b/openr1-sftrl/HANDOFF.md",
@@ -39,6 +39,26 @@
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
     "experiments/gemma4-e4b/openr1-sftrl/eval"
+   ]
+  },
+  "e4b-codeforces": {
+   "title": "Gemma 4 E4B, Open-R1 Codeforces low-data SFT (279 updates) on us-east5 v6e-8",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-codeforces-lowdata-sft",
+   "unit": "gemma4-e4b-openr1-codeforces-lowdata-sft.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft/supervisor-status.json",
+   "readme": "experiments/open-r1-codeforces-sftrl/full_sft.py",
+   "code_paths": [
+    "experiments/open-r1-codeforces-sftrl/full_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
    ]
   }
  }

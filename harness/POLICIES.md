@@ -40,6 +40,19 @@ interactive session asks you to confirm, and a headless orchestrator run is refu
 | Figures follow the lab figure guide | [HO] | prompt (`figure-guide` skill) |
 | Only you approve new work: a plan item becomes `ready` only by your edit; launches are capped by chip-hours | harness | `hx plan` refuses `ready` in headless runs; guard blocks direct edits to `plan.json`; `plan start` checks the budget |
 
+## Codex
+
+`.codex/hooks.json` runs the same guard, brief, event and reminder hooks for Codex sessions in this repo. Codex sends
+shell commands as `Bash` and file edits as `apply_patch`, and the guard reads every file path in a patch. This was
+verified on Codex 0.172 on 2026-11-28: a deny blocks the command, and the SessionStart brief arrives.
+
+- **Headless Codex workers** (`hx.py codex`) run with `HARNESS_ORCHESTRATOR=1`, so every *ask* becomes *deny*. They
+  also run inside Codex's own sandbox, `read-only` or `workspace-write`, both with no network.
+- **Interactive Codex sessions** get the interactive rules. Codex may ask you once to trust the project's hooks; until
+  you do, the guard does not run there.
+- `.codex/config.toml` and `.codex/agents/*.toml` are generated from `.claude/agents/*.md` by `hx.py agents --sync`, and
+  a test fails when they drift.
+
 ## Where the sources disagree
 
 - **Checkpoints.** [CG] Cost 6 says to keep one checkpoint per run "unless deliberate and necessary". [AG] keeps the
@@ -50,7 +63,30 @@ interactive session asks you to confirm, and a headless orchestrator run is refu
 
 ## Limits of the guard
 
-The guard parses shell commands with `shlex` and recurses into `tpu-vm ssh --command`. It cannot see inside scripts it
-does not run inline, such as `python my_script.py` or `bash run.sh`. Code that supervisors run is therefore not checked.
-Review supervisor and worker code against these rules when you change it. If the guard itself crashes, interactive
-sessions fail open: the call goes ahead and an error goes to stderr. Headless runs fail closed and refuse the call.
+**How it reads commands.** The guard parses shell commands with `shlex`. Before applying the rules it:
+- drops shell keywords (`for`, `do`, `if`, `then`, `!`, `{`) and wrappers (`sudo`, `timeout`, `env`, `xargs`);
+- follows `cd` from one segment to the next;
+- re-checks nested command strings: `bash -c`, `sh -lc`, `eval`, `$(...)` and backticks (skipping single-quoted text);
+- re-checks remote commands: `tpu-vm ssh --command`, `tpu-vm ssh VM -- cmd`, and plain `ssh host cmd`;
+- treats heredoc bodies as data (commit messages, `cat > file`), except when they are fed to a shell, an interpreter
+  (`python3 -`, `bash`, `cat <<EOF | python3`) or `ssh ... bash -s`: then they are checked as code. A `$(...)` inside an
+  unquoted heredoc is checked too. Content rules (Cloud Storage, credentials, Hugging Face) apply only to inline code
+  (`-c`/`-e`, heredoc bodies), so a script's arguments or `hx.py journal "... gs://..."` notes are not read as code.
+
+These shapes were added after the 2026-11-28 review. The tests in `tests/test_guard.py` list each one.
+
+**What it cannot see.**
+- Code inside scripts it does not run inline, such as `python my_script.py` or `bash run.sh`. That includes the
+  supervisors' own code. Review supervisor and worker code against these rules when you change it.
+- A determined attempt to evade it. It aims at the shapes a well-meaning agent plausibly types. In headless runs, a
+  command that mentions Cloud Storage in a form the guard could not examine is refused.
+
+**When the guard itself fails.**
+- *Headless runs fail closed.* The hook wrapper in `.claude/settings.json` and `.codex/hooks.json` refuses the call
+  (exit 2) when `harness/hx.py` is missing, when it crashes, or when it runs longer than 15 seconds.
+- *Interactive sessions fail open.* The call goes ahead, and the error goes to stderr.
+
+**The harness lives on its own branch.** Until `harness/research-orchestrator` is merged into `main`, switching this
+checkout to a branch without it removes `harness/`, `.claude/` and `.codex/`, and stops the watcher. The guard asks
+before `git checkout <branch>`, `git switch`, `git stash`, `git reset --hard` and `git clean -f` here, and refuses
+them in headless runs.
