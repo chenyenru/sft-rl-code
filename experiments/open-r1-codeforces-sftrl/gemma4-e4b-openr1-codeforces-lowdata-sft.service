@@ -1,0 +1,15 @@
+[Unit]
+Description=Gemma 4 E4B Open-R1 Codeforces SFT supervisor
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/open-r1-codeforces-sftrl/full_sft.py run
+Restart=on-failure
+RestartSec=120
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
