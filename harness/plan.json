@@ -1,8 +1,8 @@
 {
  "_doc": "Research plan. Statuses: proposed -> ready -> running -> done (or blocked, dropped). Setting an item to ready is your approval: the orchestrator may then start it with `hx.py plan start` once its dependencies are done and the budget allows. It cannot set ready itself or edit this file directly. Chip-hours are measured from live placements in supervisor status files, counted from when the watcher started.",
  "budget": {
-  "chip_hours": null,
-  "note": "Set a number (e.g. 3000) to let the orchestrator start ready items. v6e-32 = 32 chips, so 1 hour on it = 32 chip-hours; v5p-64 = 32 chips."
+  "chip_hours": 500,
+  "note": "User 2026-11-28: 500 chip-hours. Set a number (e.g. 3000) to let the orchestrator start ready items. v6e-32 = 32 chips, so 1 hour on it = 32 chip-hours; v5p-64 = 32 chips."
  },
  "items": [
   {
@@ -56,6 +56,104 @@
    ],
    "launch": "Not designed yet.",
    "why": "HANDOFF: an RL arm comes later on the same problem pool split."
+  },
+  {
+   "id": "packing-isolation-test",
+   "title": "Check that MaxText Gemma 4 E4B keeps packed SFT examples isolated (analysis/packing_test.py)",
+   "status": "running",
+   "experiment": "e4b-packtest-east5a",
+   "est_chip_hours": 8.0,
+   "depends_on": [],
+   "launch": "On any free us-east5 TPU host claimed through Jobman (runs/.../analysis/claim_slot.py, then release): run experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/packing_test.py <src> <runtime> <sample.jsonl> --len 4096 with a few hundred rows of the 60K train.jsonl. Pass = packed vs unpacked trained-token log-probs agree at float noise, and the leak control changes them. No checkpoint, no bucket. Print one summary line back (egress cap).",
+   "why": "71.8% of the 60K run's token slots are padding (mean 4,915 of 17,408 tokens); packing could cut slots 2.9-3.5x, but only if examples stay isolated. No recorded result for this test exists.",
+   "history": [
+    {
+     "at": 1795934767.0969822,
+     "status": "proposed",
+     "note": "71.8% of the 60K run's token slots are padding (mean 4,915 of 17,408 tokens); packing could cut slots 2.9-3.5x, but only if examples stay isolated. No recorded result for this test exists.",
+     "by": "user-session"
+    },
+    {
+     "at": 1795935978.3135233,
+     "status": "ready",
+     "by": "user",
+     "note": "User 2026-11-28: \"have all of these ready to run and in the us-east5-a queue and europe-west\""
+    },
+    {
+     "at": 1795935978.3135233,
+     "status": "running",
+     "by": "user-session",
+     "note": "queued: units gemma4-e4b-packing-test-{east5a,euw4}; first free v5p-8 / v6e-8 runs it"
+    }
+   ],
+   "started_at": 1795935978.3135233,
+   "chip_hours_at_start": 0.0
+  },
+  {
+   "id": "packed-60k-trial",
+   "title": "Packed variant of the 60K SFT recipe, 1 epoch: 32 packed rows per update (about 100-112 examples), us-east5-a v5p",
+   "status": "running",
+   "experiment": "e4b-packed",
+   "est_chip_hours": 60.0,
+   "depends_on": [
+    "packing-isolation-test"
+   ],
+   "launch": "Copy sft/recipe-60k-constant.json to a packed recipe (packing=true, global batch chosen so each update holds ~128 examples; same LR, schedule, epochs, seed), commit it and move the pin, register a supervisor run, and compare against the unpacked run at matched examples: train loss curve, step time, and the e4b-openr1-math-benchmarks-v1 eval of the epoch-1 checkpoint.",
+   "why": "Same optimization semantics, roughly 3x fewer token slots per update: a faster 60K-scale run if isolation holds.",
+   "history": [
+    {
+     "at": 1795934767.1293306,
+     "status": "proposed",
+     "note": "Same optimization semantics, roughly 3x fewer token slots per update: a faster 60K-scale run if isolation holds.",
+     "by": "user-session"
+    },
+    {
+     "at": 1795935978.3135233,
+     "status": "ready",
+     "by": "user",
+     "note": "User 2026-11-28: \"have all of these ready to run and in the us-east5-a queue and europe-west\""
+    },
+    {
+     "at": 1795935978.3135233,
+     "status": "running",
+     "by": "user-session",
+     "note": "queued: unit gemma4-e4b-sft60k-packed-trial; claims nothing until the packing test passes"
+    }
+   ],
+   "started_at": 1795935978.3135233,
+   "chip_hours_at_start": 0.0
+  },
+  {
+   "id": "codeforces-batch64",
+   "title": "Codeforces SFT at global batch 64 (561 updates) vs the running batch-128 run (279 updates), europe-west4 v6e-8",
+   "status": "running",
+   "experiment": "e4b-codeforces-b64",
+   "est_chip_hours": 40.0,
+   "depends_on": [],
+   "launch": "Copy the codeforces recipe with global_batch_size=64 (all else equal: lr 3e-5, 3% warmup then constant, 3 epochs, seed), run it on a us-east5 v6e-8 through the same full_sft.py supervisor under a new run name, and evaluate both final checkpoints on the same protocol. Optional second arm: batch 128 at lr 6e-5 cosine, the best 26K setting.",
+   "why": "12K rows at batch 128 give only 279 updates; the 26K results kept improving with more optimization (6e-5 x 3 epochs: MATH-500 50.7 vs 39.4 for 3e-5 constant), and TailSFT/OpenThoughts use smaller batches or more epochs at this data size.",
+   "history": [
+    {
+     "at": 1795934767.1608124,
+     "status": "proposed",
+     "note": "12K rows at batch 128 give only 279 updates; the 26K results kept improving with more optimization (6e-5 x 3 epochs: MATH-500 50.7 vs 39.4 for 3e-5 constant), and TailSFT/OpenThoughts use smaller batches or more epochs at this data size.",
+     "by": "user-session"
+    },
+    {
+     "at": 1795935978.3135233,
+     "status": "ready",
+     "by": "user",
+     "note": "User 2026-11-28: \"have all of these ready to run and in the us-east5-a queue and europe-west\""
+    },
+    {
+     "at": 1795935978.3135233,
+     "status": "running",
+     "by": "user-session",
+     "note": "queued: unit gemma4-e4b-openr1-codeforces-b64-euw4; europe-west4 v6e-8"
+    }
+   ],
+   "started_at": 1795935978.3135233,
+   "chip_hours_at_start": 0.0
   }
  ]
 }

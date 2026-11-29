@@ -60,6 +60,75 @@
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
    ]
+  },
+  "e4b-packtest-east5a": {
+   "title": "Packing isolation test, us-east5-a v5p-8 instance (one-shot)",
+   "kind": "test",
+   "jobman_experiment": "gemma4-e4b-packing-isolation-test",
+   "unit": "gemma4-e4b-packing-test-east5a.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packing-isolation-test/east5a/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
+   ]
+  },
+  "e4b-packtest-euw4": {
+   "title": "Packing isolation test, europe-west4-a v6e-8 instance (one-shot)",
+   "kind": "test",
+   "jobman_experiment": "gemma4-e4b-packing-isolation-test",
+   "unit": "gemma4-e4b-packing-test-euw4.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packing-isolation-test/euw4/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
+   ]
+  },
+  "e4b-packed": {
+   "title": "60K SFT packed trial, 1 epoch, 32 packed rows/update (us-east5-a v5p; waits for the packing test)",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sft60k-packed-trial",
+   "unit": "gemma4-e4b-sft60k-packed-trial.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packed-fp32w-sft60k-const-lr3e-5-ep1/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_packed.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ]
+  },
+  "e4b-codeforces-b64": {
+   "title": "Codeforces SFT batch-64 arm, 561 updates (europe-west4 v6e-8)",
+   "kind": "training",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4",
+   "unit": "gemma4-e4b-openr1-codeforces-b64-euw4.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4/supervisor-status.json",
+   "code_paths": [
+    "experiments/open-r1-codeforces-sftrl/full_sft_b64.py",
+    "experiments/open-r1-codeforces-sftrl/full_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime/convert_base.sh"
+   ]
   }
  }
 }

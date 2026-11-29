@@ -297,7 +297,8 @@ def test_git_push_head_resolves_branch(monkeypatch):
   assert decide('git push origin HEAD', orch=True) == 'deny'
 
 
-def test_git_operations_that_remove_the_harness():
+def test_git_operations_that_remove_the_harness(monkeypatch):
+  monkeypatch.setattr(guard.Ctx, 'rev_has_harness', lambda self, rev, cwd=None: False)  # a branch without the harness
   assert decide('git checkout main') == 'ask'
   assert decide('git switch main', orch=True) == 'deny'
   assert decide('git checkout main -- harness/hxlib/guard.py', orch=True) == 'deny'
