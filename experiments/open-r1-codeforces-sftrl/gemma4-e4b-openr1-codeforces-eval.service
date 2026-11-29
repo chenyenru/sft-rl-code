@@ -1,0 +1,22 @@
+[Unit]
+Description=Gemma 4 E4B Codeforces SFT held-out Codeforces eval (us-east5 v6e-8)
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+# The pushed commit the TPU hosts clone. Set it in a drop-in, not here (this file is committed before that SHA exists):
+#   ~/.config/systemd/user/gemma4-e4b-openr1-codeforces-eval.service.d/commit.conf
+#     [Service]
+#     Environment=CF_EVAL_COMMIT=<full 40-hex SHA>
+# eval_codeforces.py refuses the placeholder below (exit 2, which RestartPreventExitStatus keeps from restarting).
+Environment=CF_EVAL_COMMIT=unset
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/open-r1-codeforces-sftrl/eval_codeforces.py run --commit ${CF_EVAL_COMMIT}
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-eval/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

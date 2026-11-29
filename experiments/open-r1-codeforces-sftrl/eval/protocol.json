@@ -1,0 +1,80 @@
+{
+ "schema": "e4b-codeforces-holdout-v1-provisional",
+ "decided": {
+  "date": "2026-11-29",
+  "status": "PROVISIONAL: built automatically by Claude Code, not chosen by the user. The problems, samples per problem, checkpoints and metric below await the user's confirmation. Any change to this file changes its sha256, so confirmed results go to a new eval/<sha12>/ prefix and the provisional ones stay where they are.",
+  "request": "user 2026-11-29: \"commit the eval code and have the eval run on the updated github repo\" (held-out Codeforces eval of the Gemma 4 E4B Codeforces SFT checkpoints)",
+  "problems": "the 100 held-out problems of the low-data split (split.py, seed 42: stratified by rating band over problems with a complete official suite). Disjoint from the 1,008 SFT and 1,008 RL problems by problem_id and normalized prompt hash, and no user turn of the 12,000 SFT rows is a holdout statement (build_problems.py checks all three)",
+  "samples": "n = 4 per problem, 400 samples per checkpoint (my choice, not asked)",
+  "checkpoints": "base (the MaxText base checkpoint through the same conversion, compared with the snapshot as a round-trip check) and the epoch checkpoints of full-fp32w-openr1-codeforces-lowdata-sft: ep1/ep2/ep3 = updates 93/186/279 (microbatch steps 1488/2976/4464). The batch-64 arm's epochs can be added later as b64-ep1..3 (eval_codeforces.py ARMS)",
+  "decoding": "the math benchmark protocol's prompt, sampling, stop rule, engine settings and runtime, unchanged: the shared SFT prompt with the problem statement as the user turn (as in the Codeforces SFT rows), temperature 0.6, top_p 0.95, up to 16,384 new tokens (the SFT response limit), stop only at <eos>, no tools. Longest holdout prompt: 1,537 tokens, under the 2,176-token prompt room of max_model_len",
+  "metric": "pass@1 = mean over samples of passing every official test (the same as the mean over problems of passes/4), with its standard error over problems; also pass@4 (share of problems with at least one passing sample), the format-valid rate, the truncation rate, per-status counts (passed / wrong_output / timeout / execution_error / no_program) and pass@1 by rating band"
+ },
+ "dataset": "eval/problems.jsonl (eval/build_problems.py from /tmp/open-r1-codeforces-lowdata/holdout/problems.jsonl, sha256 5674c4bb526383fa1d2618fc083e048dea7bb9ff5c9848a80ec77880cd801fb4; committed, so hosts read it from the repo clone). Rows: idx, problem_id, source codeforces-holdout, problem (the statement), answer (= problem_id, the fixtures key), n, rating, official_cases",
+ "source": {
+  "problems": "open-r1/codeforces @ fbe3f6e903ee854eec2e69e9d96d0306cde59baf",
+  "split": "experiments/open-r1-codeforces-sftrl/split.py (seed 42, 100 holdout problems)",
+  "tests": "experiments/open-r1-codeforces-sftrl/pack_fixtures.py: each problem's official_tests minus the statement's examples, one case per whitespace-split input (prepare.official_cases); 4,979 cases, 5 to 221 per problem"
+ },
+ "benchmarks_sha256": "3b88116b993eddff81d8e83a8c28e64b3ebe02e8c65a192a0ca7f11b004e21c2",
+ "fixtures": "holdout-fixtures.sqlite: table fixtures(id, split, cases, data = zlib JSON [[stdin, stdout], ...]) with the 100 holdout rows of official-fixtures.sqlite, blobs copied byte for byte (eval/build_problems.py). Not committed: the launcher copies it from the controller's run directory to the TPU host over scp (into GCP; no bucket holds it) and run_eval.sh checks fixtures_sha256 before anything runs. fixtures_content_sha256 = sha256 over (id, split, cases, sha256(data)) lines in idx order, the same for any SQLite build",
+ "fixtures_sha256": "02d8b7fe9589166283584a6a76a918105301228cedfc0de18e761c50070c14d6",
+ "fixtures_content_sha256": "7dea4ba4f3db9df779f9dd3a2dd93028ee69c7c35cba49a46d790ee38223b949",
+ "problems": 100,
+ "n": 4,
+ "official_cases": 4979,
+ "chunks": 8,
+ "chunk_rule": "problem i (problems.jsonl order) is in chunk i % 8; engine w of E engines takes chunks c with c % E == w (E = 8: one chunk per chip); a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after the samples file it names, chunk-NN.<sha12 of its bytes>.jsonl.gz; each records the commit and checkpoint it was made with)",
+ "prompt": "data/prompts/shared_format.prompt_ids: the SFT/RL prompt, <bos>{system}\\n\\nUser: {problem}\\n\\nAssistant: <think>\\n",
+ "sampling": {
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "seed": 0,
+  "stop_token_ids": [
+   1
+  ]
+ },
+ "scoring": "eval/grade_code.py with experiments/open-r1-codeforces-sftrl/reward.py's rule on the prompt-free completion text (ending in <eos> when the model stopped): the program is the single ```python block inside <answer> when shared_format.parse(kind=\"python\") finds the format valid, else the last fenced block (```python, ```py or bare) after the last </think> (the whole text when there is none); no program -> no_program; otherwise verify_code_targets.judge runs it on the problem's official cases in order and stops at the first failure: passed / wrong_output / timeout / execution_error. correct = passed; valid = the full shared format; reward = 0.8 correct + 0.2 valid (the RL reward). A sample the grader cannot finish (exception, the chunk's hard deadline, or a sandbox failure) leaves the chunk not done, so a later attempt grades it again",
+ "grader": {
+  "sandbox": "bubblewrap (--unshare-all, --die-with-parent, cleared environment, read-only /usr /lib /lib64, tmpfs /tmp remounted read-only) around prlimit --as=768 MiB --cpu=3 s --fsize=16 MiB --nofile=64 --nproc=256 and the host's /usr/bin/python3 -I; 4 s wall per case. run_eval.sh installs bubblewrap when it is missing and runs a judge self-test before generating",
+  "comparison": "stdout and the expected output split on whitespace must be equal (bytes). No holdout problem has a decimal in an expected output, and none asks for any one of several answers (regex check of outputs and statements, 2026-11-29), so exact comparison needs no special checker here",
+  "parallelism": "a spawned process pool per chunk (8 workers); hard deadline = sum of per-sample bounds / workers + largest bound + 120 s, where a sample's bound is 10 s + 4.5 s per official case",
+  "statuses": [
+   "passed",
+   "wrong_output",
+   "timeout",
+   "execution_error",
+   "no_program"
+  ],
+  "statuses_note": "judge statuses as in the RL reward: execution_error = a nonzero exit, which includes a CPU-bound program killed at the 3 s CPU limit (SIGXCPU) and memory-limit failures; timeout = 4 s of wall time before the CPU limit (sleeping or blocked); wrong_output = the first case whose output differs; no_program = no program found in the completion; a run in which bubblewrap reports no exit code on --json-status-fd (the sandbox itself failed, eval/bwrap_status.sh) is a grader failure, never the program's execution_error"
+ },
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "placement": "one engine per TPU chip (8 on a v6e-8, all on host 0): CHIP=c, WORKER=c, HOSTS=8 in run_eval.sh, the split-host environment of the math eval per chip (as the base-model math eval in europe-west4); the engine settings below are the math protocol's",
+  "max_model_len": 18560,
+  "max_num_seqs": 64,
+  "max_num_batched_tokens": 8192,
+  "hbm_utilization": 0.85,
+  "prefix_caching": false,
+  "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
+  "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)"
+ },
+ "runtime": {
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0",
+  "packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "torch_backend": "cpu",
+  "host_prereqs": [
+   "loginctl enable-linger rebecca",
+   "mkdir -p /dev/shm/torch_tpu_cache/default"
+  ],
+  "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+ },
+ "conversion": "eval/convert.py: MaxText to_huggingface (model_name=gemma4-e4b, scan_layers=false, bf16) of the checkpoint's model_params; every converted tensor must exist in the base snapshot with the same shape and dtype and every model.language_model.* tensor of the snapshot must be converted except the k_proj/k_norm/v_proj of KV-shared layers (the last num_kv_shared_layers of config.json, 24-41 for gemma-4-E4B), which attend with an earlier layer's keys and values, have no MaxText counterpart and keep the snapshot's values (counted in conversion.json); the converted tensors replace the snapshot's, everything else (config, tokenizer, vision/audio towers) is the snapshot's. The base label converts the MaxText base checkpoint and reports the difference to the snapshot (a round-trip check)."
+}
