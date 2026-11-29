@@ -1,0 +1,15 @@
+[Unit]
+Description=Gemma 4 E4B 60K SFT packed trial (us-east5-a v5p; waits for the packing test)
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/controller/supervise_packed.py run
+Restart=on-failure
+RestartSec=120
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/packed-fp32w-sft60k-const-lr3e-5-ep1/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

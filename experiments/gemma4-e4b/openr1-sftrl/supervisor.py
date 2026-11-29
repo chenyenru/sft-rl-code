@@ -636,6 +636,14 @@ class Supervisor:
     if outs != ['STAGED'] * p['hosts']:
       raise RuntimeError(f'stage: {outs}')
 
+  def updates_per_epoch(self, rows):
+    """Optimizer updates per epoch; a packed-data launcher overrides this with its measured packed-row count."""
+    return rows // RECIPE['global_batch_size']
+
+  def extra_env(self):
+    """Extra worker environment for launchers that need it (e.g. SFT_PACKED_ROWS); none by default."""
+    return {}
+
   def layout(self, acc):
     return LAYOUTS[acc][min(self.state['layout_index'].get(acc, 0), len(LAYOUTS[acc]) - 1)]
 
@@ -644,7 +652,7 @@ class Supervisor:
     run, rows = self.state['runs'][name], self.train_rows()
     lr, epochs = run['lr'], run['epochs']
     lay = next(x for x in LAYOUTS[p['accelerator']] if x['name'] == run['pin']['layout']) if run.get('pin') else self.layout(p['accelerator'])
-    per_epoch = rows // RECIPE['global_batch_size']
+    per_epoch = self.updates_per_epoch(rows)
     updates = per_epoch * epochs
     save_steps = ','.join(str(per_epoch * k) for k in range(1, epochs + 1)) if run.get('epoch_checkpoints') else ''
     mpu = RECIPE['global_batch_size'] // int(lay['per_device_batch_size'] * lay['devices'])
@@ -671,6 +679,7 @@ class Supervisor:
                SFT_DATA=self.data_path(), SFT_RUN_DIR=rundir, SFT_LR=lr, SFT_EPOCHS=epochs, SFT_TRAIN_ROWS=rows,
                SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=run['checkpoint_every'], SFT_KEEP=run['keep'], SFT_SAVE_STEPS=save_steps,
                SFT_MAXTEXT_OVERRIDES=json.dumps(extra, sort_keys=True, separators=(',', ':')))
+    env.update(self.extra_env())
 
     def start(w):
       unit = f'{UNIT}-{name.replace(".", "")}-{attempt}-w{w}'
