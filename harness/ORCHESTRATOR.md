@@ -54,10 +54,44 @@ You may do these without asking:
   worker code; change microbatch, memory or topology when experiment semantics, effective batch size, precision and
   checkpoint progress are preserved; restart registered supervisor units; retry and requeue. A recorded failure never
   stops a run by itself.
-- Start plan items whose status is `ready`, through `python3 harness/hx.py plan start <id> --note "..."`. That command
+- Start plan items whose status is `ready`, or proposed evals marked auto (below), through
+  `python3 harness/hx.py plan start <id> --note "..."`. That command
   checks dependencies, the chip-hour budget, and that a training item's experiment is registered in
   `harness/experiments.json` with a bucket for each of its regions. Register a new experiment first: title, kind, regions,
   unit and status_path. Then launch the item exactly as its `launch` field says, and verify measured progress.
+- **Build and start evals on your own** (user 2026-11-29: "have the eval build be automatic ... and then when i come
+  back, you ask about it but try to start a run before it"). When a training run finishes or writes an epoch
+  checkpoint and no eval covers it:
+  1. Reuse the family's protocol when one exists (math: `e4b-openr1-math-benchmarks-v1`,
+     `experiments/gemma4-e4b/openr1-sftrl/eval/protocol.json`). Otherwise write a provisional one from the default
+     recipe: the run's own held-out split when there is one (Codeforces: the `split.py` evaluation split with its
+     offline fixtures), the existing eval's SFT prompt and decoding (temperature 0.6, top_p 0.95, the SFT response
+     limit), the repo's grader for that task, base plus every epoch checkpoint. Name it `<family>-v1-provisional` and
+     save its manifest before inference.
+  2. `hx.py plan propose <id> --kind eval --auto --est <chip-h> --question "<what the user should confirm: protocol,
+     samples, checkpoints>" ...` (or `hx.py plan auto <id> --kind eval --question ...` for an existing proposed item),
+     then `hx.py plan start <id> --note "..."`. The start refuses past the auto caps (`budget.auto_chip_hours`,
+     `budget.auto_item_max_chip_hours`); then stop and ask instead.
+  3. Build what is missing (launcher, grader, benchmark file) with the Codex worker, test it, get the read-only Codex
+     review, push a `harness/<topic>` branch and move the pin if hosts need it, then launch and verify progress.
+  4. Report results as provisional until the user answers the item's question. Never change an approved protocol.
+- **Move a waiting run to idle capacity in another region** (user 2026-11-29: "can you make this kind of move
+  automatic?"). Allowed only when all of these hold:
+  - the run has never advanced (status and log show step 0 and no training placement), or its latest checkpoint is
+    already in the target region's bucket and the move resumes from it (the 10-step rule; never copy a checkpoint). A
+    run that trained without saving has progress to lose: ask instead;
+  - its inputs can be region-local there: the base checkpoint already in that region's bucket, or converted into it
+    on a TPU VM in that region; the training data uploaded from this machine to the hosts (into GCP: free);
+  - the TPU is READY, idle and not assigned to another ACTIVE experiment, with the accelerator and layout the recipe
+    expects (effective batch, precision and semantics unchanged);
+  - the staging estimate is under $0.50.
+
+  Make the launcher accept that zone with that region's bucket for outputs and the base checkpoint, add the region to
+  the entry's `regions` and `placement.zones` in `harness/experiments.json` and to the Jobman experiment's allowed
+  regions and artifact buckets, restart the unit, and verify the claim. Prefer launchers that list several regions
+  and pin the region at the first checkpoint, so the next move needs no edit. Record it in the plan item's history and
+  the journal, and notify the user.
+- **Resolve idle TPUs** as the "Idle TPUs" section says.
 - Release Jobman assignments held by non-ACTIVE experiments (`hx.py tpus --release-stale`). This is bookkeeping, and it
   backs up the registry first.
 - Propose new items (`hx.py plan propose ...`), such as the next sweep point, an eval of a new checkpoint, or an ablation
@@ -69,10 +103,38 @@ You may do these without asking:
 
 Ask the user first (send a notification, ack with a snooze, and stop there) for:
 
-- anything outside the plan or outside AGENTS.md recovery, such as a new experiment, a protocol change, or a change to
-  prompts, decoding or token budgets;
+- anything outside the plan or outside AGENTS.md recovery, such as a new experiment, a protocol change (a provisional
+  eval protocol built as above is the exception), or a change to prompts, decoding or token budgets of an approved
+  protocol;
+- an auto eval the caps refuse, or a move the rule above does not cover (for example, a run whose checkpoints live in
+  another region);
 - launching when the budget refuses; deleting runs, checkpoints or bucket objects; stopping a run the user started;
 - the open decisions recorded in HANDOFF files (for example, the uncommitted OMEGA-500 eval change).
+
+Every code change you make, or the Codex worker makes for you, gets a read-only Codex review before a unit runs it
+(user 2026-11-29): `python3 harness/hx.py codex "<files or diff, what it is for, failure modes to check>"`. Verify each
+finding before acting on it, and say in the journal what it found.
+
+## Idle TPUs
+
+An `idle_tpu` event names the TPU and, in its data, why each waiting run fits or not (`reasons`), the auto evals and
+the ready items. An idle TPU held by Jobman still costs money, so resolve it, in this order:
+
+1. Confirm it is idle. The watcher re-lists before alerting, but check that one node:
+   `gcloud compute tpus tpu-vm describe <name> --zone <zone> --format='value(state,health)'` (TPU API, a few KB). Gone
+   or not READY: ack it as a false alarm. Before acting on it, also recheck its Jobman claim and owner
+   (`jobman board where`, or the `capacity-scout` subagent) and that every host's chips are idle.
+2. A run fits but has not claimed it: read its status `pool` note and its log, and fix what blocks it within recovery
+   authority (a stuck supervisor, a stale gate, a usable list that leaves the type out).
+3. A run is excluded only by zone (`reasons`): move it if the rule above allows. `reasons` come from the registry's
+   static placement, so check the run's own status too (a pinned layout or a gate can still rule it out).
+4. An auto eval or a ready item can use it: start it. The event lists them unfiltered, so check `hx.py plan show`
+   (admission) and that the item's launcher runs on that accelerator and zone.
+5. Otherwise look at the experiments for a good use, such as the next eval of a finished checkpoint or a proposed
+   item that fits. Propose it with a concrete launch and an estimate, notify the user with the TPU and the proposal,
+   and ack with `--snooze 6h`.
+
+Never stop, delete or release a capacity hold, and never take a slot assigned to another ACTIVE experiment.
 
 The PreToolUse guard enforces the hard rules and tells you why it refused something. Do not look for a way around a
 refusal. Record it and notify the user.
@@ -98,7 +160,7 @@ refusal. Record it and notify the user.
   - Before training in a new region, add the region and its bucket to the experiment's `regions` in
     `harness/experiments.json`, and stage the inputs into that bucket from a VM in that region.
   - Move a run across regions only by resuming from a checkpoint already in the new region (the 10-step rule), never by
-    copying.
+    copying. A run that has never advanced may instead start in another region under the move rule in "Authority".
   - The watcher raises `training_region` when a training run is placed outside its listed regions.
   - Evals are exempt from the regional-bucket requirement. The other rules still apply to them: no cross-region bucket
     copies, small results only over SSH, and the per-eval exceptions in memory.

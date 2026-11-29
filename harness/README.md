@@ -43,7 +43,10 @@ A Claude Code agent orchestrates the sft-rl experiments. Hooks and a Jobman watc
   session with a dollar cap and a time cap. Its memory is the journal, the plan, the experiment READMEs and the brief.
 - **Orchestrator** (`ORCHESTRATOR.md` is its system prompt). It diagnoses, repairs, records results, acks events,
   writes a journal entry and notifies you. Inside the chip-hour budget it starts plan items that you have marked
-  `ready`.
+  `ready`. Since 2026-11-29 it also:
+  - builds and starts evals for finished checkpoints inside the auto caps, then asks you about them;
+  - moves a waiting run that has never trained to idle capacity in another region (region-local inputs only);
+  - works through each idle-TPU alert: confirm, unblock a run that fits, move one, start an eval, or propose a use.
 - **Guard** (`POLICIES.md`). It enforces the TPU cluster-guide cost rules, `~/AGENTS.md` and the HANDOFF rules on every
   tool call.
 
@@ -71,6 +74,8 @@ A Claude Code agent orchestrates the sft-rl experiments. Hooks and a Jobman watc
 |---|---|
 | Approve work | In `plan.json`, set an item's `status` to `ready` and give it `est_chip_hours` and a concrete `launch`. |
 | Allow spending | Set `plan.json` `budget.chip_hours`. Until you do, nothing new launches. |
+| Let it build and start evals on its own | `budget.auto_chip_hours` (all auto-started evals together; 100 now) and `budget.auto_item_max_chip_hours` (one eval; 32 now). Set either to `null` to turn auto-start off. Auto evals also count toward `chip_hours`, and only items registered as `kind: eval` qualify. |
+| Answer its questions | The brief lists "Questions for the user"; answer in a session, which records it with `hx.py plan answer ID "..."`. |
 | See what happened | Run `python3 harness/hx.py status`, or open a Claude session in this repo, where the brief is injected. Read `JOURNAL.md`. |
 | Pause the agent | Set `"enabled": false` under `wake` in `config.json`. The watcher keeps recording events. |
 | Stop everything | `systemctl --user disable --now sftrl-harness-watch.timer` |

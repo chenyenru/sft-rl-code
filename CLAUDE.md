@@ -48,6 +48,9 @@ These apply in every session here, on top of `AGENTS.md`.
 
 ## Working with the harness (`harness/`)
 
+- **Questions first.** When the brief lists "Questions for the user" (often about evals the orchestrator built and
+  started on its own), raise them at the start of the session, then record the answer with
+  `python3 harness/hx.py plan answer ID "..."`.
 - **Status.** The session-start brief shows runs, pending events, the plan, the budget and the fleet. To check without
   a session, run `python3 harness/hx.py status`; for the TPU fleet, `python3 harness/hx.py tpus --fleet`.
 - **Events.**
@@ -55,7 +58,8 @@ These apply in every session here, on top of `AGENTS.md`.
   - Ack one after acting on it: `python3 harness/hx.py ack ID --note "..."`.
 - **Memory between sessions.** Use the journal and the plan, not the conversation.
   - End each task with a journal entry: `python3 harness/hx.py journal "..."`.
-  - `harness/plan.json` holds approved items and the chip-hour budget. Only the user marks items `ready`.
+  - `harness/plan.json` holds approved items and the chip-hour budget. Only the user marks items `ready`; the one
+    exception is evals the orchestrator may auto-start inside `budget.auto_chip_hours` (see `harness/ORCHESTRATOR.md`).
 - **New runs.** Register a new run in `harness/experiments.json`: unit, status path, launcher and placement.
 - **Policies.** `harness/POLICIES.md` maps each policy to the guard rule that enforces it. Don't loosen the guard
   without the user.

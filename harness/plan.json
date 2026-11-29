@@ -2,7 +2,10 @@
  "_doc": "Research plan. Statuses: proposed -> ready -> running -> done (or blocked, dropped). Setting an item to ready is your approval: the orchestrator may then start it with `hx.py plan start` once its dependencies are done and the budget allows. It cannot set ready itself or edit this file directly. Chip-hours are measured from live placements in supervisor status files, counted from when the watcher started.",
  "budget": {
   "chip_hours": 500,
-  "note": "User 2026-11-28: 500 chip-hours. Set a number (e.g. 3000) to let the orchestrator start ready items. v6e-32 = 32 chips, so 1 hour on it = 32 chip-hours; v5p-64 = 32 chips."
+  "note": "User 2026-11-28: 500 chip-hours. Set a number (e.g. 3000) to let the orchestrator start ready items. v6e-32 = 32 chips, so 1 hour on it = 32 chip-hours; v5p-64 = 32 chips.",
+  "auto_chip_hours": 100,
+  "auto_item_max_chip_hours": 32,
+  "auto_note": "User 2026-11-29: evals may be built and started automatically, then asked about. Auto-started items share this cap (and count toward chip_hours); one item at most auto_item_max_chip_hours."
  },
  "items": [
   {
@@ -36,22 +39,44 @@
   {
    "id": "eval-sft60k",
    "title": "Evaluate the 60K SFT epoch checkpoints on AIME 2026, MATH-500, GSM8K-Platinum (protocol e4b-openr1-math-benchmarks-v1)",
-   "status": "proposed",
+   "status": "dropped",
    "experiment": "e4b-sft60k",
    "est_chip_hours": null,
    "depends_on": [],
    "launch": "Not designed yet: supervise_60k.py runs with eval_labels = [], so nothing evaluates its checkpoints. Needs an eval path (e.g. eval labels for the 60K checkpoints in the sweep supervisor, or a separate eval supervisor) and your decision on OMEGA-500.",
-   "why": "The 60K run has no evaluation attached; the 26K results are in HANDOFF.md."
+   "why": "The 60K run has no evaluation attached; the 26K results are in HANDOFF.md.",
+   "history": [
+    {
+     "at": 1795971775.4215188,
+     "status": "proposed",
+     "note": "daily review 11-29: 60K SFT at 443/1404; epoch-1 checkpoint (step 468) not yet saved; sft60k supervisor runs no evals itself. When ep1 lands, build an auto eval under protocol e4b-openr1-math-benchmarks-v1 for ep1 (one label per item to fit the 32 chip-h auto cap).",
+     "by": "orchestrator:w20261129-090224"
+    },
+    {
+     "at": 1795983480.1559384,
+     "status": "dropped",
+     "note": "Superseded by eval-sft60k-ep1 (done) and eval-sft60k-ep2-ep3 (user 2026-11-29: 3-benchmark, ep2/ep3 in the same controller).",
+     "by": "user-session"
+    }
+   ]
   },
   {
    "id": "sweep-resume",
    "title": "Resume the stopped 26K sweep supervisor (full-fp32w-const-lr3e-5 at 637/1212, full-fp32w-lr6e-5 at 560/606, full-fp32w-lr3e-5 at 160/606)",
-   "status": "proposed",
+   "status": "ready",
    "experiment": "e4b-sweep",
    "est_chip_hours": null,
    "depends_on": [],
    "launch": "Decide the uncommitted OMEGA-500 eval change first (HANDOFF: commit it and move the pin, or set it aside), then systemctl --user start gemma4-e4b-openr1-sftrl.service.",
-   "why": "Stopped by the user on 2026-11-13 with runs unfinished."
+   "why": "Stopped by the user on 2026-11-13 with runs unfinished.",
+   "history": [
+    {
+     "at": 1795975603.9912407,
+     "status": "ready",
+     "note": "User 2026-11-29: \"resume the sweep on the idle v5p-64\". Scope: full-fp32w-const-lr3e-5 (637/1212) on a v5p-64 only; full-fp32w-lr3e-5 and the 20 pending evals are HELD in supervisor state (eval protocol mismatch: tree has OMEGA-500, hosts pin c2eeacf).",
+     "by": "user-session"
+    }
+   ]
   },
   {
    "id": "rl-arm",
@@ -184,7 +209,7 @@
   {
    "id": "codeforces-eval",
    "title": "Evaluate the Codeforces low-data SFT checkpoints (epochs 1-3, batch 128; later the batch-64 arm) and base E4B on a code benchmark",
-   "status": "proposed",
+   "status": "running",
    "experiment": "e4b-codeforces",
    "est_chip_hours": 24.0,
    "depends_on": [],
@@ -196,8 +221,124 @@
      "status": "proposed",
      "note": "Training finished at 279/279 with train loss 0.012 at the end (0.33 after epoch 1), which suggests memorization of 12K rows; only an eval says whether epochs 2-3 helped, and the batch-64 arm needs the same protocol to be compared.",
      "by": "orchestrator:w20261129-025141"
+    },
+    {
+     "at": 1795960488.7369335,
+     "status": "ready",
+     "note": "user 2026-11-29: \"commit the eval code and have the eval run on the updated github repo\"",
+     "by": "user-session"
+    },
+    {
+     "at": 1795960488.7812798,
+     "status": "running",
+     "note": "e4b-codeforces-eval unit started 13:53Z, pinned to 9e3af44 (branch codeforces-heldout-eval); protocol e4b-codeforces-holdout-v1-provisional 2d7ed07f1532: 100 held-out problems, n=4, pass@1/pass@4; base+ep1-ep3 on one us-east5 v6e-8, est ~23 chip-h; waiting for a v6e-8",
+     "by": "user-session"
+    },
+    {
+     "at": 1795960488.8242483,
+     "status": "running",
+     "note": "asked: The Codeforces eval runs on a provisional protocol I chose: the 100 held-out problems, n=4 samples each, math-eval decoding (temp 0.6, top_p 0.95, 16,384 tokens), pass@1 on all official tests. Keep it, or change problems/n/metric (results then go to a new prefix)? Add the batch-64 epochs (b64-ep1..3) when they are saved?",
+     "by": "user-session"
+    },
+    {
+     "at": 1795971030.855718,
+     "status": "running",
+     "note": "user answered 'The Codeforces eval runs on a provisional protocol I chose: the 100 held-out problems, n=4 samples each, math-eval decoding (temp 0.6, top_p 0.95, 16,384 tokens), pass@1 on all official tests. Keep it, or change problems/n/metric (results then go to a new prefix)? Add the batch-64 epochs (b64-ep1..3) when they are saved?': user 2026-11-29: \"add the b64 epochs to the eval\" (b64-ep1..3 added to ARMS; protocol itself not yet confirmed)",
+     "by": "user-session"
+    },
+    {
+     "at": 1795971030.8906844,
+     "status": "running",
+     "note": "asked: The Codeforces eval runs on a provisional protocol I chose: the 100 held-out problems, n=4 samples each, math-eval decoding (temp 0.6, top_p 0.95, 16,384 tokens), pass@1 on all official tests. Keep it, or change problems/n/metric (results then go to a new prefix)?",
+     "by": "user-session"
+    },
+    {
+     "at": 1795974563.2658248,
+     "status": "running",
+     "note": "user answered 'The Codeforces eval runs on a provisional protocol I chose: the 100 held-out problems, n=4 samples each, math-eval decoding (temp 0.6, top_p 0.95, 16,384 tokens), pass@1 on all official tests. Keep it, or change problems/n/metric (results then go to a new prefix)?': User 2026-11-29: keep the provisional protocol (100 held-out problems, n=4, temp 0.6, top_p 0.95, 16,384 tokens, pass@1 on all official tests). Add the batch-64 epochs (b64-ep1..3) as they are saved.",
+     "by": "user-session"
     }
-   ]
+   ],
+   "started_at": 1795960488.7812777,
+   "chip_hours_at_start": 32.70380217605167,
+   "ran": true
+  },
+  {
+   "id": "eval-sft60k-ep1",
+   "title": "Math eval of the 60K SFT epoch-1 checkpoint (sft60k-ep1, step 468) under e4b-openr1-math-benchmarks-v1 @ c2eeacf",
+   "status": "done",
+   "experiment": "e4b-sft60k-eval",
+   "est_chip_hours": 24.0,
+   "depends_on": [],
+   "launch": "Unit gemma4-e4b-sft60k-eval.service runs controller/eval_60k.py run: claims one unowned us-east5-a v5p-32/16 via Jobman (v5p-64 left to the resumed sweep, user 2026-11-29) (exp gemma4-e4b-sft60k-eval), hosts clone c2eeacf, stages run_eval_chips.sh (= c2eeacf run_eval.sh + per-chip engines + listing-failure abort) and eval_engine.sh, 4 vLLM engines per host, checkpoint gs://rebecca_east5/gemma4-e4b-openr1-sftrl/sft-full/full-fp32w-sft60k-const-lr3e-5/checkpoints/1872/model_params, outputs gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/062355133fcc/sft60k-ep1 (same prefix family as the 26K results). Est: v5p-32 16 chips x ~1.5 h incl. first setup = ~24 chip-h. ep2/ep3 queue in the same controller as later items.",
+   "why": "60K SFT saved its epoch-1 checkpoint (step 468); the ORCHESTRATOR auto-eval rule applies; compares directly with the 26K table (const 3e-5 ep1: AIME 0.0, MATH-500 25.1, GSM8K-P 59.0).",
+   "history": [
+    {
+     "at": 1795976197.7623801,
+     "status": "proposed",
+     "note": "60K SFT saved its epoch-1 checkpoint (step 468); the ORCHESTRATOR auto-eval rule applies; compares directly with the 26K table (const 3e-5 ep1: AIME 0.0, MATH-500 25.1, GSM8K-P 59.0).",
+     "by": "orchestrator:w20261129-093324"
+    },
+    {
+     "at": 1795976197.8049805,
+     "status": "running",
+     "note": "auto eval (wake w20261129-093324): controller eval_60k.py built by Codex + 3 Codex reviews; unit starting",
+     "by": "orchestrator:w20261129-093324",
+     "auto_started": true
+    },
+    {
+     "at": 1795983479.9741166,
+     "status": "running",
+     "note": "user answered 'I auto-started the 60K epoch-1 math eval on the approved 3-benchmark protocol as of c2eeacf (AIME 2026 n=16, MATH-500 n=4, GSM8K-Platinum n=1; no OMEGA-500, so it is comparable with the 26K table). Keep it 3-benchmark, or add OMEGA-500 (main has it since fc79a5b, never approved; it would be a new protocol prefix and the 26K checkpoints would need re-running)? Also OK to let ep2/ep3 run in the same controller as they land (~24 chip-h each)?': User 2026-11-29: \"Keep 3-benchmark, and run ep2/ep3 in the same controller\"",
+     "by": "user-session"
+    },
+    {
+     "at": 1795983480.0134807,
+     "status": "done",
+     "note": "sft60k-ep1 DONE 20:10Z on one v5p-32 (claimed 18:50Z, released 20:13Z, ~22 chip-h): AIME26 0.42% +/- 0.42 (trunc 0.82), MATH-500 30.4% +/- 1.65 (trunc 0.51), GSM8K-P 62.8% +/- 1.39 (trunc 0.18). Protocol 062355133fcc @ c2eeacf.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "started_at": 1795976197.8049788,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "eval-sft60k-ep2-ep3",
+   "title": "Math eval of the 60K SFT epoch-2 and epoch-3 checkpoints (sft60k-ep2 step 936, sft60k-ep3 step 1404) under e4b-openr1-math-benchmarks-v1 @ c2eeacf",
+   "status": "running",
+   "experiment": "e4b-sft60k-eval",
+   "est_chip_hours": 45.0,
+   "depends_on": [],
+   "launch": "Same unit gemma4-e4b-sft60k-eval.service (controller/eval_60k.py, LABELS already include ep2/ep3): it waits in WAITING_FOR_CHECKPOINTS and claims one unowned us-east5-a v5p-32/16 when the training state shows step >= save step + 2 (938, then 1404/DONE). 3-benchmark protocol, no OMEGA-500. Est ~22 chip-h each from ep1 (v5p-32, 83 min incl. setup).",
+   "why": "User 2026-11-29 approved ep2/ep3 in the same controller on the 3-benchmark protocol; compares with the 26K const 3e-5 epochs (MATH-500 31.1/39.4, GSM8K-P 64.6/74.8).",
+   "history": [
+    {
+     "at": 1795983480.0495453,
+     "status": "proposed",
+     "note": "User 2026-11-29 approved ep2/ep3 in the same controller on the 3-benchmark protocol; compares with the 26K const 3e-5 epochs (MATH-500 31.1/39.4, GSM8K-P 64.6/74.8).",
+     "by": "user-session"
+    },
+    {
+     "at": 1795983480.084905,
+     "status": "ready",
+     "note": "User 2026-11-29: \"Keep 3-benchmark, and run ep2/ep3 in the same controller\"",
+     "by": "user-session"
+    },
+    {
+     "at": 1795983480.121216,
+     "status": "running",
+     "note": "Controller already live and waiting for the ep2 checkpoint (training at 780/936).",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "started_at": 1795983480.1212144,
+   "chip_hours_at_start": 19.06662900076972,
+   "ran": true
   }
  ]
 }

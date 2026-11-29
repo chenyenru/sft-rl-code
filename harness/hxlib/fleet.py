@@ -41,13 +41,14 @@ def list_zone(zone, timeout=60):
                state=n.get('state'), health=n.get('health')) for n in json.loads(r.stdout or '[]')]
 
 
-def refresh(cfg, now=None, lister=list_zone, zones=None):
-  """Return the cached fleet listing, re-listing every fleet_poll_minutes. {at, tpus: [...], errors: {zone: msg}}."""
+def refresh(cfg, now=None, lister=list_zone, zones=None, force=False):
+  """Return the cached fleet listing, re-listing every fleet_poll_minutes (or now, with force: the watcher forces it
+  before an idle alert would rest on an old listing). {at, tpus: [...], errors: {zone: msg}}."""
   now = time.time() if now is None else now
   path = store.state_dir(cfg) / 'fleet.json'
   cached = store.load_json(path)
   every = float(cfg.get('fleet_poll_minutes', 30)) * 60
-  if cached and now - cached.get('at', 0) < every:
+  if cached and not force and now - cached.get('at', 0) < every:
     return cached
   zones = zones if zones is not None else (cfg.get('fleet_zones') or queue_zones())
   prefix = f'{cfg.get("user", "rebecca")}-'
@@ -106,10 +107,11 @@ def classify(listing, slots, now, idle_state, gap_s=1800):
               errors=listing.get('errors') or {})
 
 
-def could_use(tpu, reg, runs):
+def could_use(tpu, reg, runs, reasons=None):
   """Registered experiments waiting for capacity, split into those whose placement allows this TPU and those whose
   placement excludes it (by zone or accelerator). A TPU whose slot is assigned to an ACTIVE experiment fits only that
-  experiment's runs (supervisors leave other experiments' slots alone)."""
+  experiment's runs (supervisors leave other experiments' slots alone). `reasons`, when given, gets {key: why} for every
+  waiting entry, so the orchestrator can tell a relocatable run (zone only) from one that cannot use this TPU."""
   fits, excluded = [], []
   owner = tpu.get('owner')
   for key, e in reg.items():
@@ -124,4 +126,9 @@ def could_use(tpu, reg, runs):
     acc_ok = not pl.get('accelerators') or tpu['accelerator'] in pl['accelerators']
     owner_ok = not owner or e.get('jobman_experiment') == owner
     (fits if zone_ok and acc_ok and owner_ok else excluded).append(key)
+    if reasons is not None:
+      why = [w for ok, w in ((zone_ok, f'zone {tpu["zone"]} not in placement {pl.get("zones")}'),
+                             (acc_ok, f'accelerator {tpu["accelerator"]} not in {pl.get("accelerators")}'),
+                             (owner_ok, f'slot assigned to ACTIVE experiment {owner}')) if not ok]
+      reasons[key] = '; '.join(why) or 'fits'
   return fits, excluded

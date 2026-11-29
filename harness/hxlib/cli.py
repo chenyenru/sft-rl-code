@@ -101,10 +101,15 @@ def cmd_plan(a, cfg):
     ledger = store.load_json(store.state_dir(cfg) / 'ledger.json', {})
     print(f'budget: {ledger.get("total", 0):.1f} used, {planlib.committed(p, ledger):.1f} still expected from running '
           f'items, limit {(p.get("budget") or {}).get("chip_hours")} chip-hours')
+    b = p.get('budget') or {}
+    print(f'auto-start: {planlib.auto_used(p):.0f} of {b.get("auto_chip_hours")} chip-hours used, at most '
+          f'{b.get("auto_item_max_chip_hours")} per item (evals proposed with --auto)')
     for it in p.get('items', []):
-      why = planlib.check_start(p, it, ledger) if it.get('status') == 'ready' else None
-      print(f'- {it["id"]} [{it.get("status")}] est {it.get("est_chip_hours")} chip-h: {it.get("title")}'
-            + (f'\n    cannot start: {why}' if why else ''))
+      check = it.get('status') == 'ready' or (it.get('status') == 'proposed' and it.get('auto'))
+      why = planlib.check_start(p, it, ledger) if check else None
+      tags = (' auto' if it.get('auto') else '') + (' auto-started' if it.get('auto_started') else '')
+      print(f'- {it["id"]} [{it.get("status")}{tags}] est {it.get("est_chip_hours")} chip-h: {it.get("title")}'
+            + (f'\n    cannot start: {why}' if why else '') + (f'\n    question: {it["question"]}' if it.get('question') else ''))
   elif a.plan_cmd == 'start':
     it = planlib.start(a.id, a.note, cfg)
     print(f'{it["id"]} is running. Launch it now as its "launch" field says, then verify measured progress.')
@@ -112,8 +117,18 @@ def cmd_plan(a, cfg):
     planlib.set_status(a.id, a.status, a.note)
     print(f'{a.id} -> {a.status}')
   elif a.plan_cmd == 'propose':
-    planlib.propose(a.id, a.title, a.launch, a.est, a.depends, a.experiment, a.why)
-    print(f'proposed {a.id}; the user approves it by setting status "ready"')
+    planlib.propose(a.id, a.title, a.launch, a.est, a.depends, a.experiment, a.why, a.kind, a.auto, a.question)
+    print(f'proposed {a.id}; ' + ('it may auto-start inside the auto caps (`hx.py plan start`)' if a.auto else
+                                   'the user approves it by setting status "ready"'))
+  elif a.plan_cmd == 'auto':
+    planlib.make_auto(a.id, a.kind, a.question)
+    print(f'{a.id}: may auto-start inside the auto caps (`hx.py plan start {a.id} --note ...`)')
+  elif a.plan_cmd == 'ask':
+    planlib.ask(a.id, a.question)
+    print(f'{a.id}: question recorded; the brief shows it until the user answers')
+  elif a.plan_cmd == 'answer':
+    planlib.answer(a.id, a.text)
+    print(f'{a.id}: answer recorded, question cleared')
 
 
 def cmd_tpus(a, cfg):
@@ -225,7 +240,7 @@ def main(argv=None):
   s = sub.add_parser('plan', help='show or change the research plan')
   ps = s.add_subparsers(dest='plan_cmd')
   ps.add_parser('show')
-  x = ps.add_parser('start', help='mark a ready item running (checks dependencies and budget)')
+  x = ps.add_parser('start', help='mark a ready (or auto) item running (checks dependencies, budget and auto caps)')
   x.add_argument('id')
   x.add_argument('--note', required=True)
   x = ps.add_parser('set', help='set status: done, blocked, dropped, proposed (ready only by the user)')
@@ -240,6 +255,19 @@ def main(argv=None):
   x.add_argument('--experiment', help='harness/experiments.json key that will monitor it')
   x.add_argument('--depends', nargs='*', default=[])
   x.add_argument('--why', required=True)
+  x.add_argument('--kind', choices=('training', 'eval', 'analysis'), help='eval items may auto-start with --auto')
+  x.add_argument('--auto', action='store_true', help='may start without "ready", inside the auto caps (evals only)')
+  x.add_argument('--question', help='what to ask the user about it (required before an auto item starts)')
+  x = ps.add_parser('auto', help='let a proposed eval item auto-start inside the auto caps, with a question for the user')
+  x.add_argument('id')
+  x.add_argument('--kind', required=True, choices=planlib.AUTO_KINDS)
+  x.add_argument('--question', required=True)
+  x = ps.add_parser('ask', help='attach a question for the user to an item (shown in the brief)')
+  x.add_argument('id')
+  x.add_argument('question')
+  x = ps.add_parser('answer', help="record the user's answer and clear the question (user sessions only)")
+  x.add_argument('id')
+  x.add_argument('text')
   s.set_defaults(fn=cmd_plan)
   s = sub.add_parser('tpus', help='Jobman slot ownership; release assignments of non-ACTIVE experiments')
   s.add_argument('--region')

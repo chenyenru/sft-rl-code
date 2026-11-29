@@ -273,6 +273,73 @@
      "v5p-8"
     ]
    }
+  },
+  "e4b-codeforces-eval": {
+   "title": "Codeforces SFT held-out Codeforces eval (provisional protocol 2d7ed07f1532): base + ep1-ep3 + b64-ep1..3, one us-east5 v6e-8, 8 engines",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-codeforces-eval",
+   "unit": "gemma4-e4b-openr1-codeforces-eval.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-eval/supervisor-status.json",
+   "readme": "experiments/open-r1-codeforces-sftrl/eval_codeforces.py",
+   "code_paths": [
+    "experiments/open-r1-codeforces-sftrl/eval_codeforces.py",
+    "experiments/open-r1-codeforces-sftrl/eval/protocol.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/open-r1-codeforces-sftrl/eval",
+    "experiments/open-r1-codeforces-sftrl/reward.py",
+    "experiments/openthoughts3-test-coverage",
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/open-r1-codeforces-sftrl/eval_codeforces.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-sft60k-eval": {
+   "title": "60K SFT epoch math eval (protocol e4b-openr1-math-benchmarks-v1 @ c2eeacf, 062355133fcc; AIME 2026, MATH-500, GSM8K-Platinum): sft60k-ep1..3 on one us-east5-a v5p slice, 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-sft60k-eval",
+   "unit": "gemma4-e4b-sft60k-eval.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft60k-eval/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
   }
  }
 }
