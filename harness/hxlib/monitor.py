@@ -1,0 +1,315 @@
+"""Read-only snapshot of Jobman and the experiment supervisors, and the events that a change between two snapshots means.
+
+Nothing here touches the cloud: `jobman board status --json` reads Jobman's local database, supervisor status files are
+local, and units come from `systemctl --user`. Polling costs no egress and no Cloud Storage operations.
+"""
+import datetime
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import time
+
+from . import plan as planlib
+from . import store
+
+CLAIM_KEYS = ('claim_token', 'token')  # never copied into snapshots or events
+
+
+def chips(accelerator):
+  """Chips in a slice. v5e/v6e names count chips; v2/v3/v4/v5p names count TensorCores (two per chip)."""
+  if not accelerator or '-' not in accelerator:
+    return 0
+  gen, _, n = accelerator.partition('-')
+  try:
+    n = int(n)
+  except ValueError:
+    return 0
+  return n if gen in ('v5e', 'v5litepod', 'v6e') else max(1, n // 2)
+
+
+def unit_states(units):
+  units = sorted({u for u in units if u})
+  if not units:
+    return {}
+  try:
+    out = subprocess.run(['systemctl', '--user', 'is-active', *units], capture_output=True, text=True, timeout=20).stdout
+  except (OSError, subprocess.TimeoutExpired):
+    return {u: 'unknown' for u in units}
+  states = out.split()
+  return {u: (states[i] if i < len(states) else 'unknown') for i, u in enumerate(units)}
+
+
+def board(cfg, wanted):
+  """Compact view of Jobman's board for the wanted experiment ids plus any ACTIVE ones."""
+  jobman = os.path.expanduser(cfg.get('jobman_bin', 'jobman'))
+  try:
+    r = subprocess.run([jobman, 'board', 'status', '--json'], capture_output=True, text=True, timeout=90)
+    if r.returncode:
+      return None, (r.stderr or r.stdout).strip()[-300:]
+    import json  # pylint: disable=import-outside-toplevel
+    data = json.loads(r.stdout)
+  except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+    return None, f'{type(e).__name__}: {e}'[:300]
+  out = {}
+  for e in data.get('experiments', []):
+    eid = e.get('experiment_id')
+    if eid not in wanted and e.get('lifecycle') != 'ACTIVE':
+      continue
+    act = e.get('activity') or {}
+    out[eid] = dict(
+        title=e.get('title'), lifecycle=e.get('lifecycle'), state=act.get('state'), label=act.get('label'),
+        reason=act.get('reason'), jobman_status=e.get('jobman_status'),
+        assigned=[r if isinstance(r, str) else r.get('resource_id') for r in e.get('assigned_resources') or []])
+  return out, None
+
+
+def egress(cfg):
+  """Today's controller egress from the meter (controller/egress/egress_meter.py summary), or None if not installed."""
+  path = os.path.expanduser(cfg.get('egress_meter', '~/controller/egress/egress_meter.py'))
+  if not os.path.exists(path):
+    return None
+  try:
+    import importlib.util  # pylint: disable=import-outside-toplevel
+    spec = importlib.util.spec_from_file_location('egress_meter', path)
+    em = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(em)
+    s = em.summary()
+    return {k: s.get(k) for k in ('today_bytes', 'yesterday_bytes', 'target', 'cap', 'over_cap', 'over_target_two_days',
+                                  'top_source', 'top_bytes')} if isinstance(s, dict) else None
+  except Exception as e:  # pylint: disable=broad-except
+    return dict(error=f'{type(e).__name__}: {e}'[:200])
+
+
+def run_view(path, now):
+  s = store.load_json(path)
+  if s is None:
+    return dict(error=f'missing or unreadable: {path}')
+  runs = {}
+  for name, r in (s.get('runs') or {}).items():
+    runs[name] = {k: r.get(k) for k in ('status', 'step', 'updates', 'loss', 'progress_at', 'finished_at', 'save_steps')}
+  evals = {}
+  for label, e in (s.get('evals') or {}).items():
+    evals[label] = dict(status=e.get('status'), failures=e.get('failures', 0), checkpoint=e.get('checkpoint'))
+  live = [{k: p.get(k) for k in ('session', 'tpu_name', 'accelerator', 'phase', 'phase_at', 'run', 'eval', 'error')}
+          for p in s.get('placements') or [] if not p.get('closed')]
+  ctl = s.get('controller') or {}
+  return dict(
+      at=s.get('at'), age=now - s['at'] if s.get('at') else None, experiment=s.get('experiment'),
+      lifecycle=s.get('lifecycle'), phase=s.get('phase'), progress=s.get('progress'), commit=s.get('commit'),
+      code_sha_matches_disk=ctl.get('code_sha_matches_disk'), prepare=(s.get('prepare') or {}).get('status'),
+      pool=s.get('pool'), runs=runs, evals=evals, live=live)
+
+
+def take_snapshot(cfg=None, reg=None, now=None, with_board=True):
+  cfg = cfg or store.config()
+  reg = store.registry() if reg is None else reg
+  now = time.time() if now is None else now
+  snap = dict(at=now, disk_free_gb=round(shutil.disk_usage(Path.home()).free / 1e9, 2), errors={})
+  snap['units'] = unit_states([e.get('unit') for e in reg.values()] + cfg.get('protected_units', []))
+  if with_board:
+    b, err = board(cfg, {e.get('jobman_experiment') for e in reg.values()})
+    snap['board'] = b or {}
+    if err:
+      snap['errors']['board'] = err
+  snap['egress'] = egress(cfg)
+  snap['runs'] = {}
+  for key, e in reg.items():
+    if e.get('status_path'):
+      v = run_view(e['status_path'], now)
+      if 'error' in v:
+        snap['errors'][f'status:{key}'] = v['error']
+      snap['runs'][key] = v
+  return snap
+
+
+# ---------------------------------------------------------------- events from snapshots
+
+def _save_steps(r):
+  try:
+    return sorted(int(x) for x in str(r.get('save_steps') or '').split(',') if x.strip())
+  except ValueError:
+    return []
+
+
+def conditions(snap, cfg, reg, plan, ledger):
+  """Level-triggered problems: {key: (kind, sev, msg, data)}. An event fires when a key appears; it clears when it goes."""
+  th = cfg.get('thresholds', {})
+  out = {}
+  if snap['disk_free_gb'] < th.get('disk_free_gb', 5):
+    out['disk_low'] = ('disk_low', 'action', f'controller disk has {snap["disk_free_gb"]} GB free', {})
+  eg = snap.get('egress') or {}
+  if eg.get('over_cap') or eg.get('over_target_two_days'):
+    out['egress_high'] = ('egress_high', 'action',
+                          f'controller egress {eg.get("today_bytes", 0) / 1e6:.0f} MB today '
+                          f'({"over the daily cap" if eg.get("over_cap") else "over target two days running"}); top source '
+                          f'{eg.get("top_source")} ({(eg.get("top_bytes") or 0) / 1e6:.0f} MB)', {})
+  for src, err in snap.get('errors', {}).items():
+    out[f'watch_error:{src}'] = ('watch_error', 'action', f'watcher cannot read {src}: {err}', {})
+  for u in cfg.get('protected_units', []):
+    if snap['units'].get(u) not in ('active', None):
+      out[f'unit_down:{u}'] = ('unit_down', 'user', f'{u} is {snap["units"][u]} (Jobman recovery or board; the user decides)', {})
+  for key, e in reg.items():
+    unit, st = e.get('unit'), snap['units'].get(e.get('unit'))
+    if e.get('expect_running') and unit and st != 'active':
+      out[f'unit_down:{key}'] = ('unit_down', 'action', f'{key}: supervisor {unit} is {st}', dict(experiment=key))
+    v = snap['runs'].get(key) or {}
+    if st == 'active' and v.get('age') and v['age'] > th.get('status_stale_min', 30) * 60:
+      out[f'status_stale:{key}'] = ('status_stale', 'action',
+                                    f'{key}: {unit} is active but its status file is {store.ago(v["at"], snap["at"])}',
+                                    dict(experiment=key))
+    if v.get('code_sha_matches_disk') is False:
+      out[f'stale_code:{key}'] = ('stale_code', 'action', f'{key}: supervisor runs code older than the tree', dict(experiment=key))
+    live_runs = {p.get('run') for p in v.get('live') or [] if p.get('phase') == 'TRAIN'}
+    for name, r in (v.get('runs') or {}).items():
+      last = r.get('progress_at')
+      if r.get('status') == 'PLACED' and name in live_runs and last and snap['at'] - last > th.get('stall_min', 120) * 60:
+        out[f'stalled:{key}/{name}'] = ('stalled', 'action',
+                                        f'{key}/{name}: placed and training but no measured step since {store.ago(last, snap["at"])} '
+                                        f'(step {r.get("step")}/{r.get("updates")})', dict(experiment=key, run=name))
+    if v.get('prepare') == 'FAILED':
+      out[f'prepare_failed:{key}'] = ('prepare_failed', 'action', f'{key}: data/host preparation FAILED', dict(experiment=key))
+  for eid, b in (snap.get('board') or {}).items():
+    if 'mismatch' in (b.get('label') or '').lower():
+      out[f'board_mismatch:{eid}'] = ('board_mismatch', 'action', f'Jobman board: {eid}: {b["label"]}: {b.get("reason")}',
+                                      dict(jobman_experiment=eid))
+  budget = (plan.get('budget') or {}).get('chip_hours')
+  for item in planlib.launchable(plan):
+    out[f'plan_ready:{item["id"]}'] = ('plan_ready', 'action',
+                                       f'plan item {item["id"]} is ready to start: {item.get("title")} '
+                                       f'(est {item.get("est_chip_hours")} chip-h; spent {ledger.get("total", 0):.0f}/{budget} chip-h)',
+                                       dict(item=item['id']))
+  return out
+
+
+def transitions(prev, snap):
+  """Edge-triggered changes between two snapshots: list of (kind, sev, key, msg, data)."""
+  out = []
+  if not prev:
+    return out
+  for key, v in snap['runs'].items():
+    pv = prev.get('runs', {}).get(key) or {}
+    for name, r in (v.get('runs') or {}).items():
+      pr = (pv.get('runs') or {}).get(name)
+      if pr is None:
+        out.append(('run_added', 'info', f'{key}/{name}', f'{key}/{name} appeared ({r.get("status")})', {}))
+        continue
+      s0, s1 = pr.get('status'), r.get('status')
+      d = dict(experiment=key, run=name, step=r.get('step'), updates=r.get('updates'), loss=r.get('loss'))
+      if s0 != s1:
+        if s1 == 'DONE':
+          out.append(('run_done', 'action', f'{key}/{name}', f'{key}/{name} finished training ({r.get("step")}/{r.get("updates")})', d))
+        elif s1 == 'FAILED':
+          out.append(('run_failed', 'action', f'{key}/{name}', f'{key}/{name} FAILED at step {r.get("step")}', d))
+        elif s1 == 'PLACED':
+          out.append(('placed', 'info', f'{key}/{name}', f'{key}/{name} placed on a TPU', d))
+        elif s0 == 'PLACED':
+          out.append(('unplaced', 'info', f'{key}/{name}', f'{key}/{name} lost its TPU ({s0} -> {s1}) at step {r.get("step")}', d))
+      a, b = pr.get('step') or 0, r.get('step') or 0
+      if b > a:
+        if a == 0:
+          out.append(('first_step', 'info', f'{key}/{name}', f'{key}/{name} measured its first step ({b})', d))
+        for s in _save_steps(r):
+          if a < s <= b and s != r.get('updates'):
+            out.append(('checkpoint', 'action', f'{key}/{name}@{s}',
+                        f'{key}/{name} reached save step {s}/{r.get("updates")} (epoch checkpoint)', dict(d, save_step=s)))
+      elif b < a:
+        out.append(('step_regressed', 'action', f'{key}/{name}', f'{key}/{name} step went back from {a} to {b} (resumed from an older checkpoint?)', d))
+    for label, e in (v.get('evals') or {}).items():
+      pe = (pv.get('evals') or {}).get(label) or {}
+      if pe.get('status') != e.get('status'):
+        d = dict(experiment=key, eval=label)
+        if e.get('status') == 'DONE':
+          out.append(('eval_done', 'action', f'{key}:{label}', f'{key}: eval {label} finished', d))
+        elif e.get('status') == 'FAILED':
+          out.append(('eval_failed', 'action', f'{key}:{label}', f'{key}: eval {label} FAILED after {e.get("failures")} attempts', d))
+      elif (e.get('failures') or 0) > (pe.get('failures') or 0):
+        out.append(('eval_retry', 'info', f'{key}:{label}', f'{key}: eval {label} attempt failed ({e.get("failures")})', {}))
+  for eid, b in (snap.get('board') or {}).items():
+    pb = (prev.get('board') or {}).get(eid)
+    if pb and pb.get('lifecycle') != b.get('lifecycle'):
+      out.append(('lifecycle', 'action', eid, f'Jobman lifecycle of {eid}: {pb.get("lifecycle")} -> {b.get("lifecycle")}', {}))
+    elif pb and pb.get('label') != b.get('label'):
+      out.append(('board_activity', 'info', eid, f'Jobman board: {eid}: {pb.get("label")} -> {b.get("label")}', {}))
+  for u, st in snap['units'].items():
+    p = prev.get('units', {}).get(u)
+    if p and p != st:
+      out.append(('unit_state', 'info', u, f'{u}: {p} -> {st}', {}))
+  return out
+
+
+def accrue(ledger, prev, snap, reg, cfg):
+  """Add chip-hours for slices that were live in both snapshots. Gaps longer than 3 poll intervals are not billed."""
+  ledger.setdefault('total', 0.0)
+  ledger.setdefault('by_experiment', {})
+  ledger.setdefault('since', snap['at'])
+  if not prev:
+    return ledger
+  dt = snap['at'] - prev['at']
+  if dt <= 0 or dt > 3 * cfg.get('poll_minutes', 10) * 60:
+    return ledger
+  for key, v in snap['runs'].items():
+    before = {p.get('session') for p in (prev.get('runs', {}).get(key) or {}).get('live') or []}
+    h = sum(chips(p.get('accelerator')) * dt / 3600 for p in v.get('live') or [] if p.get('session') in before)
+    if h:
+      ledger['by_experiment'][key] = ledger['by_experiment'].get(key, 0.0) + h
+      ledger['total'] += h
+  return ledger
+
+
+def daily_review_due(cfg, last_review_date, now):
+  hour = (cfg.get('wake') or {}).get('daily_review_hour')
+  if hour is None:
+    return False
+  t = datetime.datetime.fromtimestamp(now)
+  return t.hour >= int(hour) and last_review_date != t.date().isoformat()
+
+
+def watch_once(cfg=None, now=None, snap=None):
+  """One poll: snapshot, diff, record events and the chip-hour ledger. Returns (snapshot, new events)."""
+  cfg = cfg or store.config()
+  reg = store.registry()
+  now = time.time() if now is None else now
+  sd = store.state_dir(cfg)
+  snap = snap or take_snapshot(cfg, reg, now)
+  prev = store.load_json(sd / 'snapshot.json')
+  plan = planlib.load()
+  ledger = accrue(store.load_json(sd / 'ledger.json', {}), prev, snap, reg, cfg)
+  events = []
+  if prev is None:
+    events.append(store.make_event('harness_started', 'info', 'harness', 'harness watcher took its first snapshot', at=now))
+  for kind, sev, key, msg, data in transitions(prev, snap):
+    events.append(store.make_event(kind, sev, key, msg, data, at=now))
+
+  cond_path = sd / 'conditions.json'
+  old = store.load_json(cond_path, {})
+  cur = conditions(snap, cfg, reg, plan, ledger)
+  new_cond = {}
+  for key, (kind, sev, msg, data) in cur.items():
+    if key in old:
+      new_cond[key] = old[key]
+      continue
+    e = store.make_event(kind, sev, key, msg, dict(data, condition=key), at=now)
+    events.append(e)
+    new_cond[key] = dict(since=now, event=e['id'])
+  cleared = [k for k in old if k not in cur]
+  for key in cleared:
+    events.append(store.make_event('cleared', 'info', key, f'cleared: {key}', dict(condition=key), at=now))
+
+  state = store.load_json(sd / 'watch-state.json', {})
+  if daily_review_due(cfg, state.get('last_review_date'), now):
+    state['last_review_date'] = datetime.datetime.fromtimestamp(now).date().isoformat()
+    events.append(store.make_event('daily_review', 'action', state['last_review_date'],
+                                   'daily review: check progress against the plan, update the journal and plan', at=now))
+
+  store.append_events(events, cfg)
+  if cleared:  # a condition that went away needs no more attention
+    ids = [old[k]['event'] for k in cleared if old[k].get('event')]
+    if ids:
+      store.ack(ids, 'auto: condition cleared', 'watcher', cfg=cfg)
+  store.save_json(cond_path, new_cond)
+  store.save_json(sd / 'ledger.json', ledger)
+  store.save_json(sd / 'snapshot.json', snap)
+  state['last_poll'] = now
+  store.save_json(sd / 'watch-state.json', state)
+  return snap, events

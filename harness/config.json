@@ -1,0 +1,23 @@
+{
+ "_doc": "Harness settings. See harness/README.md. The orchestrator cannot edit this file.",
+ "user": "rebecca",
+ "state_dir": "~/.local/state/sftrl-harness",
+ "jobman_bin": "~/.local/bin/jobman",
+ "poll_minutes": 10,
+ "buckets": {"rebecca_east5": "us-east5"},
+ "protected_units": ["jobman-all-ongoing-recovery.service", "jobman-board.service"],
+ "orchestrator_units": [],
+ "thresholds": {"disk_free_gb": 8, "status_stale_min": 30, "stall_min": 120},
+ "wake": {
+  "enabled": true,
+  "min_interval_min": 30,
+  "max_per_day": 12,
+  "daily_review_hour": 9,
+  "model": "claude-opus-5-5",
+  "max_budget_usd": 10,
+  "timeout_min": 90,
+  "cli": "auto",
+  "permission_mode": "bypassPermissions"
+ },
+ "events_keep": 3000
+}

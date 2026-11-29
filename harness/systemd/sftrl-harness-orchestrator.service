@@ -1,0 +1,12 @@
+[Unit]
+Description=sft-rl harness: one headless Claude Code orchestrator run for pending events
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/repo/sft-rl-code
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Optional: CLAUDE_CODE_OAUTH_TOKEN=... from `claude setup-token`. The orchestrator is not allowed to read this file.
+EnvironmentFile=-%h/.config/sftrl-harness/env
+ExecStart=/usr/bin/python3 %h/repo/sft-rl-code/harness/hx.py orchestrate
+TimeoutStartSec=2h
+KillMode=control-group

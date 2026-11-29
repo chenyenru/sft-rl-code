@@ -1,0 +1,25 @@
+{
+ "_doc": "Experiments the harness monitors. Paths are relative to the repo root. expect_running: a stopped unit is an event. code_paths: supervisor code (edits need a unit restart). host_paths: code TPU hosts clone from the pinned commit.",
+ "experiments": {
+  "e4b-sft60k": {
+   "title": "Gemma 4 E4B, OpenR1-Math 60K SFT, 3 epochs, constant LR 3e-5, fp32 weights",
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "unit": "gemma4-e4b-openr1-sft60k-named.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/full-fp32w-sft60k-const-lr3e-5/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/HANDOFF.md",
+   "code_paths": ["experiments/gemma4-e4b/openr1-sftrl/supervisor.py", "experiments/gemma4-e4b/openr1-sftrl/controller"],
+   "host_paths": ["experiments/gemma4-e4b/openr1-sftrl/sft/worker", "experiments/gemma4-e4b/openr1-sftrl/eval"]
+  },
+  "e4b-sweep": {
+   "title": "Gemma 4 E4B, OpenR1-Math 26K SFT sweep and full runs (supervisor stopped by the user 2026-11-13)",
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "unit": "gemma4-e4b-openr1-sftrl.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/HANDOFF.md",
+   "code_paths": ["experiments/gemma4-e4b/openr1-sftrl/supervisor.py", "experiments/gemma4-e4b/openr1-sftrl/controller"],
+   "host_paths": ["experiments/gemma4-e4b/openr1-sftrl/sft/worker", "experiments/gemma4-e4b/openr1-sftrl/eval"]
+  }
+ }
+}

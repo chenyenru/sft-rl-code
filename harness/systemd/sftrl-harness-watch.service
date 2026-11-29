@@ -1,0 +1,9 @@
+[Unit]
+Description=sft-rl harness: poll Jobman and supervisors, record events, wake the orchestrator
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/repo/sft-rl-code
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/repo/sft-rl-code/harness/hx.py watch
+TimeoutStartSec=5min
