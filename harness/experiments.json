@@ -172,28 +172,30 @@
    }
   },
   "e4b-codeforces-b64": {
-   "title": "Codeforces SFT batch-64 arm, 561 updates (europe-west4 v6e-8)",
+   "title": "Codeforces SFT batch-64 arm, 561 updates (us-east5 v6e-8; moved from europe-west4 2026-11-29 before its first step)",
    "kind": "training",
    "regions": {
-    "europe-west4": "rebecca_europe_west4"
+    "us-east5": "rebecca_east5"
    },
-   "jobman_experiment": "gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4",
-   "unit": "gemma4-e4b-openr1-codeforces-b64-euw4.service",
+   "jobman_experiment": "gemma4-e4b-openr1-codeforces-lowdata-sft-b64",
+   "unit": "gemma4-e4b-openr1-codeforces-b64-east5.service",
    "expect_running": true,
-   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4/supervisor-status.json",
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64/supervisor-status.json",
    "code_paths": [
     "experiments/open-r1-codeforces-sftrl/full_sft_b64.py",
     "experiments/open-r1-codeforces-sftrl/full_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
     "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
    ],
    "host_paths": [
-    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
-    "experiments/gemma4-e4b/openr1-sftrl/runtime/convert_base.sh"
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
    ],
    "launcher": "experiments/open-r1-codeforces-sftrl/full_sft_b64.py run",
    "placement": {
     "zones": [
-     "europe-west4-a"
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
     ],
     "accelerators": [
      "v6e-8"

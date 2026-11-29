@@ -61,7 +61,7 @@ def test_sample_rows_are_short(tmp_path):
 
 @pytest.mark.parametrize('recipe', ['sft/recipe.json', 'sft/recipe-60k-constant.json', 'sft/recipe-60k-packed.json',
                                     'runs/gemma4-e4b-openr1-codeforces-lowdata-sft/recipe.json',
-                                    'runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4/recipe.json'])
+                                    'runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64/recipe.json'])
 def test_recipe_packing_flag_matches_maxtext_args(recipe):
   p = EXP_DIR / recipe
   if not p.exists():
@@ -73,15 +73,26 @@ def test_recipe_packing_flag_matches_maxtext_args(recipe):
 
 def test_batch64_recipe_is_the_codeforces_recipe_with_only_the_intended_changes():
   base = EXP_DIR / 'runs/gemma4-e4b-openr1-codeforces-lowdata-sft/recipe.json'
-  b64 = EXP_DIR / 'runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4/recipe.json'
+  b64 = EXP_DIR / 'runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64/recipe.json'
   if not (base.exists() and b64.exists()):
     pytest.skip('codeforces recipes not on this machine')
   a, b = json.loads(base.read_text()), json.loads(b64.read_text())
   changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+  # us-east5 since 2026-11-29: same bucket, base checkpoint and output prefix as the batch-128 run; the run name keeps
+  # the two run folders under that prefix apart.
   assert changed == {'experiment', 'status', 'global_batch_size', 'optimizer_updates', 'updates_per_epoch',
-                     'epoch_checkpoint_updates', 'output_prefix', 'base_checkpoint', 'batch64_trial'}
+                     'epoch_checkpoint_updates', 'batch64_trial'}
   assert b['global_batch_size'] == 64 and b['optimizer_updates'] == (b['training_rows'] // 64) * b['epochs'] == 561
-  assert b['output_prefix'].startswith('gs://rebecca_europe_west4/') and b['base_checkpoint'].startswith('gs://rebecca_europe_west4/')
+  assert b['output_prefix'].startswith('gs://rebecca_east5/') and b['base_checkpoint'].startswith('gs://rebecca_east5/')
+  assert b['epoch_checkpoint_updates'] == [b['updates_per_epoch'] * e for e in range(1, b['epochs'] + 1)]
+
+
+def test_batch64_launcher_claims_only_us_east5_v6e8():
+  import full_sft_b64 as b64  # noqa: E402  pylint: disable=import-outside-toplevel
+  c = b64.Controller.__new__(b64.Controller)
+  for acc, zone in (('v6e-8', 'europe-west4-a'), ('v6e-32', 'us-east5-b'), ('v6e-8', 'us-central1-b')):
+    with pytest.raises(ValueError):
+      c.claim('rid', {'zone': zone, 'tpu_name': 't'}, 'node', acc, [])
 
 
 def test_packed_recipe_differs_from_the_60k_recipe_only_where_intended():
