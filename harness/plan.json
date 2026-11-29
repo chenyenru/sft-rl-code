@@ -60,7 +60,7 @@
   {
    "id": "packing-isolation-test",
    "title": "Check that MaxText Gemma 4 E4B keeps packed SFT examples isolated (analysis/packing_test.py)",
-   "status": "running",
+   "status": "done",
    "experiment": "e4b-packtest-east5a",
    "est_chip_hours": 8.0,
    "depends_on": [],
@@ -84,6 +84,12 @@
      "status": "running",
      "by": "user-session",
      "note": "queued: units gemma4-e4b-packing-test-{east5a,euw4}; first free v5p-8 / v6e-8 runs it"
+    },
+    {
+     "at": 1795942469.7570777,
+     "status": "done",
+     "note": "Ran 2026-11-29 08:37-08:53 UTC on us-east5-b v6e-8: FAILED. Packed vs unpacked max per-token |delta log p| 4.47 (tol 1e-3), median per-example max 3.11, incl. first-in-row examples; leak control first-in-row 4.10. Packed rows for the 60K data at 17,408: 18,401 (3.26 ex/row). Cause unknown: model not isolating packed rows, or the test's comparison.",
+     "by": "user-session"
     }
    ],
    "started_at": 1795935978.3135233,
@@ -92,7 +98,7 @@
   {
    "id": "packed-60k-trial",
    "title": "Packed variant of the 60K SFT recipe, 1 epoch: 32 packed rows per update (about 100-112 examples), us-east5-a v5p",
-   "status": "running",
+   "status": "blocked",
    "experiment": "e4b-packed",
    "est_chip_hours": 60.0,
    "depends_on": [
@@ -118,6 +124,12 @@
      "status": "running",
      "by": "user-session",
      "note": "queued: unit gemma4-e4b-sft60k-packed-trial; claims nothing until the packing test passes"
+    },
+    {
+     "at": 1795942469.8105865,
+     "status": "blocked",
+     "note": "Gate closed: packing isolation test failed (2026-11-29). Supervisor gemma4-e4b-sft60k-packed-trial claims nothing.",
+     "by": "user-session"
     }
    ],
    "started_at": 1795935978.3135233,

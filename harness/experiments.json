@@ -1,5 +1,5 @@
 {
- "_doc": "Experiments the harness monitors. Paths are relative to the repo root. expect_running: a stopped unit is an event. code_paths: supervisor code (edits need a unit restart). host_paths: code TPU hosts clone from the pinned commit. kind: training or eval. regions (training): region -> that region's bucket the run reads and writes; a training run may be placed only in these regions.",
+ "_doc": "Experiments the harness monitors. Paths are relative to the repo root. expect_running: a stopped unit is an event. code_paths: supervisor code (edits need a unit restart). host_paths: code TPU hosts clone from the pinned commit. kind: training or eval. regions (training): region -> that region's bucket the run reads and writes; a training run may be placed only in these regions. launcher: script and args the supervisor runs (finds the unit again after a relaunch under another name). placement: zones/accelerators the run may use (an idle TPU names which waiting runs could take it).",
  "experiments": {
   "e4b-sft60k": {
    "title": "Gemma 4 E4B, OpenR1-Math 60K SFT, 3 epochs, constant LR 3e-5, fp32 weights",
@@ -19,7 +19,18 @@
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
     "experiments/gemma4-e4b/openr1-sftrl/eval"
-   ]
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
   },
   "e4b-sweep": {
    "title": "Gemma 4 E4B, OpenR1-Math 26K SFT sweep and full runs (supervisor stopped by the user 2026-11-13)",
@@ -39,7 +50,15 @@
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
     "experiments/gemma4-e4b/openr1-sftrl/eval"
-   ]
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/supervisor.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ]
+   }
   },
   "e4b-codeforces": {
    "title": "Gemma 4 E4B, Open-R1 Codeforces low-data SFT (279 updates) on us-east5 v6e-8",
@@ -59,7 +78,18 @@
    ],
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
-   ]
+   ],
+   "launcher": "experiments/open-r1-codeforces-sftrl/full_sft.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
   },
   "e4b-packtest-east5a": {
    "title": "Packing isolation test, us-east5-a v5p-8 instance (one-shot)",
@@ -74,7 +104,16 @@
    ],
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
-   ]
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py run --zone us-east5-a",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-8"
+    ]
+   }
   },
   "e4b-packtest-euw4": {
    "title": "Packing isolation test, europe-west4-a v6e-8 instance (one-shot)",
@@ -89,7 +128,16 @@
    ],
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
-   ]
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py run --zone europe-west4-a",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
   },
   "e4b-packed": {
    "title": "60K SFT packed trial, 1 epoch, 32 packed rows/update (us-east5-a v5p; waits for the packing test)",
@@ -108,7 +156,20 @@
    ],
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
-   ]
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_packed.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-128",
+     "v5p-64",
+     "v5p-32",
+     "v5p-16",
+     "v5p-8"
+    ]
+   }
   },
   "e4b-codeforces-b64": {
    "title": "Codeforces SFT batch-64 arm, 561 updates (europe-west4 v6e-8)",
@@ -128,7 +189,16 @@
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
     "experiments/gemma4-e4b/openr1-sftrl/runtime/convert_base.sh"
-   ]
+   ],
+   "launcher": "experiments/open-r1-codeforces-sftrl/full_sft_b64.py run",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
   },
   "e4b-packtest-east5b": {
    "title": "Packing isolation test, us-east5-b v6e-8 instance (one-shot)",
@@ -143,7 +213,64 @@
    ],
    "host_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
-   ]
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py run --zone us-east5-b",
+   "placement": {
+    "zones": [
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-packdebug-east5b": {
+   "title": "Packing isolation DEBUG run, us-east5-b v6e-8 instance (one-shot; real base weights, flash vs dot_product, null and causality controls; result runs/packing-isolation-test/debug-result.json)",
+   "kind": "test",
+   "jobman_experiment": "gemma4-e4b-packing-isolation-test",
+   "unit": "gemma4-e4b-packing-debug-east5b.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packing-isolation-test/east5b-debug/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py run --zone us-east5-b --debug",
+   "placement": {
+    "zones": [
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-packdebug-east5a": {
+   "title": "Packing isolation DEBUG run, us-east5-a v5p-8 instance (one-shot; real base weights, flash vs dot_product, null and causality controls; result runs/packing-isolation-test/debug-result.json)",
+   "kind": "test",
+   "jobman_experiment": "gemma4-e4b-packing-isolation-test",
+   "unit": "gemma4-e4b-packing-debug-east5a.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packing-isolation-test/east5a-debug/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py run --zone us-east5-a --debug",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-8"
+    ]
+   }
   }
  }
 }
