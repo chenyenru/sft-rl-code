@@ -4,8 +4,8 @@ It reuses the E4B supervisor's claim, clone, host setup and release, then runs s
 worker 0 and records the verdict and MaxText's packed-row count for the 60K data in runs/packing-isolation-test/
 result.json. The packed 60K trial (controller/supervise_packed.py) waits for that file.
 
-One instance per zone, each claiming only its own single-host type: us-east5-a v5p-8 (4 devices) and europe-west4-a
-v6e-8 (8 devices). Whichever claims first runs the test; the other stays idle while that claim is open and exits once
+One instance per zone, each claiming only its own single-host type: us-east5-a v5p-8 (4 devices), us-east5-b v6e-8
+and europe-west4-a v6e-8 (8 devices). Whichever claims first runs the test; the other stays idle while that claim is open and exits once
 the result exists. Inputs are uploaded from this machine (into GCP: free); the test reads no bucket.
 
   python3 controller/packing_test_job.py run --zone us-east5-a
@@ -33,8 +33,9 @@ DATA = REPO_ROOT / 'data/openr1-math-sft-gemma-16384-seed0/sft/train.jsonl'
 TOOL = HERE / 'sft/tools/packing_test.py'
 RECIPE60 = json.loads((HERE / 'sft/recipe-60k-constant.json').read_text())
 PIN = 'c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774'   # same code the 60K run clones; the test script is uploaded on top
-ZONES = {'us-east5-a': dict(region='us-east5', accelerators=['v5p-8']),
-         'europe-west4-a': dict(region='europe-west4', accelerators=['v6e-8'])}
+ZONES = {'us-east5-a': dict(region='us-east5', accelerators=['v5p-8'], short='east5a'),
+         'us-east5-b': dict(region='us-east5', accelerators=['v6e-8'], short='east5b'),   # user 2026-11-29: use the idle v6e-8
+         'europe-west4-a': dict(region='europe-west4', accelerators=['v6e-8'], short='euw4')}
 TEST_RUN = 'packing-test'
 TEST_DEADLINE = 4 * 3600   # setup is separate; the count tokenizes 60K long examples on the host CPU
 MAX_ATTEMPTS = 3
@@ -207,7 +208,7 @@ class Job(sweep.Supervisor):
 
 def configure(zone):
   cfg = ZONES[zone]
-  short = 'east5a' if zone.startswith('us-') else 'euw4'
+  short = cfg['short']
   sweep.EXPERIMENT_ID = EXP
   sweep.POOL_RUN = 'E4B-PACKING-TEST'   # not a pool run: only unowned slots
   sweep.UNIT = f'e4bpack{short}'

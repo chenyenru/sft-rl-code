@@ -129,6 +129,21 @@
     "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
     "experiments/gemma4-e4b/openr1-sftrl/runtime/convert_base.sh"
    ]
+  },
+  "e4b-packtest-east5b": {
+   "title": "Packing isolation test, us-east5-b v6e-8 instance (one-shot)",
+   "kind": "test",
+   "jobman_experiment": "gemma4-e4b-packing-isolation-test",
+   "unit": "gemma4-e4b-packing-test-east5b.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packing-isolation-test/east5b/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/packing_test_job.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/tools"
+   ]
   }
  }
 }
