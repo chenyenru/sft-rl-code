@@ -18,12 +18,20 @@
   {
    "id": "codeforces-sft",
    "title": "Open-R1 Codeforces low-data SFT on Gemma 4 E4B (279 updates, v6e-8)",
-   "status": "running",
+   "status": "done",
    "experiment": "e4b-codeforces",
    "est_chip_hours": null,
    "depends_on": [],
    "launch": "Already running under gemma4-e4b-openr1-codeforces-lowdata-sft.service (experiments/open-r1-codeforces-sftrl/full_sft.py).",
-   "done_when": "step 279/279; the supervisor then marks the Jobman experiment COMPLETED."
+   "done_when": "step 279/279; the supervisor then marks the Jobman experiment COMPLETED.",
+   "history": [
+    {
+     "at": 1795949561.295221,
+     "status": "done",
+     "note": "279/279 finished 2026-11-29 01:53 PST, final train loss 0.0123 (step 93: 0.332, step 193: 0.0145); epoch checkpoints 93/186/279 under rebecca_east5 sft output; Jobman COMPLETED. No eval configured (full_sft.py sets eval_labels=[]); restart from final checkpoint not done so it is unverified.",
+     "by": "orchestrator:w20261129-025141"
+    }
+   ]
   },
   {
    "id": "eval-sft60k",
@@ -166,6 +174,24 @@
    ],
    "started_at": 1795935978.3135233,
    "chip_hours_at_start": 0.0
+  },
+  {
+   "id": "codeforces-eval",
+   "title": "Evaluate the Codeforces low-data SFT checkpoints (epochs 1-3, batch 128; later the batch-64 arm) and base E4B on a code benchmark",
+   "status": "proposed",
+   "experiment": "e4b-codeforces",
+   "est_chip_hours": 24.0,
+   "depends_on": [],
+   "launch": "User picks the protocol first (no Codeforces eval protocol exists in the repo: candidates are a held-out split of the Open-R1 Codeforces problems scored with experiments/open-r1-codeforces-sftrl/reward.py, or LiveCodeBench). Then write a versioned manifest, run generation on one us-east5 v6e-8 reading checkpoints from rebecca_east5 (sft output of gemma4-e4b-openr1-codeforces-lowdata-sft, steps 93/186/279), grade on the host, return one summary line per checkpoint.",
+   "why": "Training finished at 279/279 with train loss 0.012 at the end (0.33 after epoch 1), which suggests memorization of 12K rows; only an eval says whether epochs 2-3 helped, and the batch-64 arm needs the same protocol to be compared.",
+   "history": [
+    {
+     "at": 1795949561.3367832,
+     "status": "proposed",
+     "note": "Training finished at 279/279 with train loss 0.012 at the end (0.33 after epoch 1), which suggests memorization of 12K rows; only an eval says whether epochs 2-3 helped, and the batch-64 arm needs the same protocol to be compared.",
+     "by": "orchestrator:w20261129-025141"
+    }
+   ]
   }
  ]
 }
