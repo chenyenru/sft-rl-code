@@ -12,6 +12,7 @@ import time
 
 from . import plan as planlib
 from . import store
+from . import tpus
 
 CLAIM_KEYS = ('claim_token', 'token')  # never copied into snapshots or events
 
@@ -46,11 +47,11 @@ def board(cfg, wanted):
   try:
     r = subprocess.run([jobman, 'board', 'status', '--json'], capture_output=True, text=True, timeout=90)
     if r.returncode:
-      return None, (r.stderr or r.stdout).strip()[-300:]
+      return None, None, (r.stderr or r.stdout).strip()[-300:]
     import json  # pylint: disable=import-outside-toplevel
     data = json.loads(r.stdout)
   except (OSError, subprocess.TimeoutExpired, ValueError) as e:
-    return None, f'{type(e).__name__}: {e}'[:300]
+    return None, None, f'{type(e).__name__}: {e}'[:300]
   out = {}
   for e in data.get('experiments', []):
     eid = e.get('experiment_id')
@@ -61,7 +62,13 @@ def board(cfg, wanted):
         title=e.get('title'), lifecycle=e.get('lifecycle'), state=act.get('state'), label=act.get('label'),
         reason=act.get('reason'), jobman_status=e.get('jobman_status'),
         assigned=[r if isinstance(r, str) else r.get('resource_id') for r in e.get('assigned_resources') or []])
-  return out, None
+  own = tpus.ownership(data)
+  slots = dict(
+      summary={f'{reg}|{acc}': dict(c) for (reg, acc), c in tpus.summary(own).items()},
+      stale={rid: dict(owner=v['owner'], lifecycle=v['owner_lifecycle'], region=v['region'], accelerator=v['accelerator'])
+             for rid, v in tpus.stale(own).items()},
+      zones={v['tpu_name']: v['zone'] for v in own.values() if v.get('tpu_name') and v.get('zone')})
+  return out, slots, None
 
 
 def egress(cfg):
@@ -108,8 +115,9 @@ def take_snapshot(cfg=None, reg=None, now=None, with_board=True):
   snap = dict(at=now, disk_free_gb=round(shutil.disk_usage(Path.home()).free / 1e9, 2), errors={})
   snap['units'] = unit_states([e.get('unit') for e in reg.values()] + cfg.get('protected_units', []))
   if with_board:
-    b, err = board(cfg, {e.get('jobman_experiment') for e in reg.values()})
+    b, slots, err = board(cfg, {e.get('jobman_experiment') for e in reg.values()})
     snap['board'] = b or {}
+    snap['slots'] = slots or {}
     if err:
       snap['errors']['board'] = err
   snap['egress'] = egress(cfg)
@@ -124,6 +132,23 @@ def take_snapshot(cfg=None, reg=None, now=None, with_board=True):
 
 
 # ---------------------------------------------------------------- events from snapshots
+
+def region_of(zone):
+  return zone.rsplit('-', 1)[0] if zone and zone.count('-') >= 2 else None
+
+
+def training_region_problem(e, cfg):
+  """A training experiment must list the regions it may run in, each with that region's own bucket (user 2026-11-28)."""
+  allowed = e.get('regions') or {}
+  if not allowed:
+    return 'training experiment lists no "regions" (region -> bucket) in harness/experiments.json'
+  known = cfg.get('buckets', {})
+  bad = [f'{r} -> {b}' for r, b in allowed.items() if known.get(b) != r]
+  if bad:
+    return (f'regions {bad} do not pair each region with its own bucket (harness/config.json "buckets"); training in a region '
+            'must use that region\'s bucket')
+  return None
+
 
 def _save_steps(r):
   try:
@@ -169,6 +194,33 @@ def conditions(snap, cfg, reg, plan, ledger):
                                         f'(step {r.get("step")}/{r.get("updates")})', dict(experiment=key, run=name))
     if v.get('prepare') == 'FAILED':
       out[f'prepare_failed:{key}'] = ('prepare_failed', 'action', f'{key}: data/host preparation FAILED', dict(experiment=key))
+  stale_slots = (snap.get('slots') or {}).get('stale') or {}
+  if stale_slots:
+    owners = sorted({f'{v["owner"]} ({v["lifecycle"]})' for v in stale_slots.values()})
+    out['stale_assignments'] = ('stale_assignment', 'action',
+                                f'{len(stale_slots)} TPU slot(s) are assigned to experiments that are not ACTIVE: '
+                                f'{", ".join(owners[:4])}{" ..." if len(owners) > 4 else ""}. Those slots are free (user '
+                                '2026-11-28). Release with `python3 harness/hx.py tpus --release-stale`.', dict(count=len(stale_slots)))
+  zones = (snap.get('slots') or {}).get('zones') or {}
+  region_bucket = {r: b for b, r in cfg.get('buckets', {}).items()}
+  for key, e in reg.items():
+    if e.get('kind') != 'training':
+      continue
+    why = training_region_problem(e, cfg)
+    if why:
+      out[f'training_regions:{key}'] = ('registry_error', 'action', f'{key}: {why}', dict(experiment=key))
+    allowed = e.get('regions') or {}
+    for p in (snap['runs'].get(key) or {}).get('live') or []:
+      zone = zones.get(p.get('tpu_name'))
+      region = region_of(zone)
+      if region and region not in allowed:
+        out[f'training_region:{key}/{p.get("session")}'] = (
+            'training_region', 'action',
+            f'{key}: training is placed in {region} ({p.get("tpu_name")}) but its data and checkpoints are in '
+            f'{", ".join(f"{b} ({r})" for r, b in allowed.items()) or "no region"}. Training must read and write the bucket '
+            f'of the region it runs in ({region_bucket.get(region, "no bucket configured for " + region)}); resume across '
+            'regions only from a checkpoint already in that region (10-step rule), never by copying.',
+            dict(experiment=key, region=region, tpu_name=p.get('tpu_name')))
   for eid, b in (snap.get('board') or {}).items():
     if 'mismatch' in (b.get('label') or '').lower():
       out[f'board_mismatch:{eid}'] = ('board_mismatch', 'action', f'Jobman board: {eid}: {b["label"]}: {b.get("reason")}',

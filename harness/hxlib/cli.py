@@ -9,6 +9,7 @@ from . import hooks
 from . import monitor
 from . import plan as planlib
 from . import store
+from . import tpus
 from . import wake
 
 
@@ -104,6 +105,32 @@ def cmd_plan(a, cfg):
     print(f'proposed {a.id}; the user approves it by setting status "ready"')
 
 
+def cmd_tpus(a, cfg):
+  if a.release_stale or a.dry_run:
+    r = tpus.release_stale(cfg.get('jobman_python', '~/.venvs/jobman-v4/bin/python'), dry_run=a.dry_run)
+    n = sum(len(v['slots']) for v in r['released'].values())
+    m = sum(len(v) for v in r['routing_released'].values())
+    print(f'{"would release" if a.dry_run else "released"} {n} registry assignment(s) and {m} routing entr(ies) of non-ACTIVE '
+          f'experiments' + (f'; backup {r["backup"]}' if r.get('backup') else ''))
+    for eid, v in r['released'].items():
+      print(f'  {v["lifecycle"]} {eid}: {len(v["slots"])} slot(s)')
+    if r.get('applied'):
+      store.append_events([store.make_event('slots_released', 'info', 'jobman', f'released {n} stale assignment(s), {m} routing '
+                                            f'entr(ies); backup {r["backup"]}')], cfg)
+    return
+  snap = monitor.take_snapshot(cfg)
+  slots = snap.get('slots') or {}
+  print('Jobman slots by owner class (active = assigned to an ACTIVE experiment; stale = assigned to a finished, abandoned or '
+        'paused one, which is free). Ownership only: READY/idle needs a probe.')
+  for k, v in sorted((slots.get('summary') or {}).items()):
+    region, acc = k.split('|')
+    if a.region and region != a.region:
+      continue
+    print(f'  {region:16} {acc:9} ' + '  '.join(f'{c} {n}' for c, n in sorted(v.items())))
+  for rid, v in sorted((slots.get('stale') or {}).items()):
+    print(f'  stale: {rid} -> {v["owner"]} ({v["lifecycle"]})')
+
+
 def cmd_orchestrate(a, cfg):
   return wake.orchestrate(cfg, force=a.force)
 
@@ -162,6 +189,11 @@ def main(argv=None):
   x.add_argument('--depends', nargs='*', default=[])
   x.add_argument('--why', required=True)
   s.set_defaults(fn=cmd_plan)
+  s = sub.add_parser('tpus', help='Jobman slot ownership; release assignments of non-ACTIVE experiments')
+  s.add_argument('--region')
+  s.add_argument('--release-stale', action='store_true', help='back up and release assignments of non-ACTIVE experiments')
+  s.add_argument('--dry-run', action='store_true', help='show what --release-stale would release')
+  s.set_defaults(fn=cmd_tpus)
   s = sub.add_parser('orchestrate', help='run one headless orchestrator session now (the orchestrator unit runs this)')
   s.add_argument('--force', action='store_true', help='run even with no pending action events')
   s.set_defaults(fn=cmd_orchestrate)

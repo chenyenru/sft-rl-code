@@ -4,10 +4,23 @@
  "state_dir": "~/.local/state/sftrl-harness",
  "jobman_bin": "~/.local/bin/jobman",
  "poll_minutes": 10,
- "buckets": {"rebecca_east5": "us-east5"},
- "protected_units": ["jobman-all-ongoing-recovery.service", "jobman-board.service"],
+ "buckets": {
+  "rebecca_east5": "us-east5",
+  "rebecca_europe_west4": "europe-west4",
+  "rebecca_central1": "us-central1",
+  "rebecca_central2": "us-central2",
+  "rebecca_asia_northeast1": "asia-northeast1"
+ },
+ "protected_units": [
+  "jobman-all-ongoing-recovery.service",
+  "jobman-board.service"
+ ],
  "orchestrator_units": [],
- "thresholds": {"disk_free_gb": 8, "status_stale_min": 30, "stall_min": 120},
+ "thresholds": {
+  "disk_free_gb": 8,
+  "status_stale_min": 30,
+  "stall_min": 120
+ },
  "wake": {
   "enabled": true,
   "min_interval_min": 30,
@@ -19,5 +32,6 @@
   "cli": "auto",
   "permission_mode": "bypassPermissions"
  },
- "events_keep": 3000
+ "events_keep": 3000,
+ "jobman_python": "~/.venvs/jobman-v4/bin/python"
 }

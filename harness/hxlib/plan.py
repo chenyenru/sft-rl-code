@@ -72,6 +72,15 @@ def check_start(plan, it, ledger):
     return f'over budget: spent {used:.0f} + still expected from running items {held:.0f} + {est} > {budget} chip-hours'
   if not it.get('experiment'):
     return f'{it["id"]} names no experiment key from harness/experiments.json to monitor'
+  e = store.registry().get(it['experiment'])
+  if e is None:
+    return (f'register {it["experiment"]} in harness/experiments.json first (title, kind, regions for training, unit, '
+            'status_path) so the watcher can follow it')
+  if e.get('kind') == 'training':
+    from . import monitor  # pylint: disable=import-outside-toplevel
+    why = monitor.training_region_problem(e, store.config())
+    if why:
+      return why
   return None
 
 

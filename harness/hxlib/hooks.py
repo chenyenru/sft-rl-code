@@ -76,6 +76,17 @@ def brief(cfg=None, journal_entries=2):
            'Policies: harness/POLICIES.md. CLI: `python3 harness/hx.py --help`.', '', '## Experiments']
   for key, e in reg.items():
     lines.append(run_line(key, e, snap.get('runs', {}).get(key) or {}, snap.get('units', {}), snap.get('board') or {}))
+  slots = snap.get('slots') or {}
+  regions = {r for e in reg.values() for r in (e.get('regions') or {})} or {'us-east5'}
+  for region in sorted(regions):
+    parts = [f'{k.split("|")[1]} ' + '/'.join(f'{n} {c}' for c, n in sorted(v.items()))
+             for k, v in sorted((slots.get('summary') or {}).items()) if k.split('|')[0] == region]
+    if parts:
+      lines.append(f'- Jobman slots in {region} by owner (only ACTIVE experiments own slots; READY state needs a probe): '
+                   + '; '.join(parts))
+  if slots.get('stale'):
+    lines.append(f'- {len(slots["stale"])} slot(s) assigned to non-ACTIVE experiments: they are free; '
+                 '`python3 harness/hx.py tpus --release-stale`')
   lines.append(f'- controller disk: {snap.get("disk_free_gb")} GB free')
   eg = snap.get('egress') or {}
   if eg.get('today_bytes') is not None:

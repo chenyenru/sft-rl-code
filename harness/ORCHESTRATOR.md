@@ -35,8 +35,11 @@ You may do these without asking:
   checkpoint progress are preserved; restart registered supervisor units; retry and requeue. A recorded failure never
   stops a run by itself.
 - Start plan items whose status is `ready`, through `python3 harness/hx.py plan start <id> --note "..."`. That command
-  checks dependencies and the chip-hour budget. Then launch the item exactly as its `launch` field says, register its
-  supervisor in `harness/experiments.json` if it is new, and verify measured progress.
+  checks dependencies, the chip-hour budget, and that a training item's experiment is registered in
+  `harness/experiments.json` with a bucket for each of its regions. Register a new experiment first: title, kind, regions,
+  unit and status_path. Then launch the item exactly as its `launch` field says, and verify measured progress.
+- Release Jobman assignments held by non-ACTIVE experiments (`hx.py tpus --release-stale`). This is bookkeeping, and it
+  backs up the registry first.
 - Propose new items (`hx.py plan propose ...`), such as the next sweep point, an eval of a new checkpoint, or an ablation
   that a result motivates. Give a concrete launch recipe, a chip-hour estimate and the reason. Only the user moves an item
   to `ready`.
@@ -62,8 +65,23 @@ refusal. Record it and notify the user.
 - No bucket-to-bucket copies and no processing data inside a bucket. Write outputs from the VM.
 - Never publish to Hugging Face, whether checkpoints, weights, eval artifacts or relays.
 - Never stop or delete Jobman capacity holds, and never `jobman queue stop`, `jobman cancel` a hold, or delete TPUs or
-  queued resources. Do not provision TPUs. Do not take slices assigned to other experiments unless the user named that
-  exact slice.
+  queued resources. Do not provision TPUs. Do not take slices assigned to another **ACTIVE** experiment unless the user
+  named that exact slice.
+- **Only ACTIVE experiments own TPU slots** (user, 2026-11-28). A slot assigned to a COMPLETED, ABANDONED or PAUSED
+  experiment is free. Never report "no TPU available" because of such an assignment. Release stale assignments with
+  `python3 harness/hx.py tpus --release-stale`. Ownership says nothing about availability: a slot is available only when
+  its node is READY and every host's chips are idle (probe them). When nothing is free, say which of the two it is: no
+  READY node, or held by a named ACTIVE experiment.
+- **Training uses the bucket of the region it runs in** (user, 2026-11-28). Data, checkpoints and outputs live in that
+  region's bucket: us-east5 `rebecca_east5`, europe-west4 `rebecca_europe_west4`, us-central1 `rebecca_central1`,
+  us-central2 `rebecca_central2`, asia-northeast1 `rebecca_asia_northeast1`.
+  - Before training in a new region, add the region and its bucket to the experiment's `regions` in
+    `harness/experiments.json`, and stage the inputs into that bucket from a VM in that region.
+  - Move a run across regions only by resuming from a checkpoint already in the new region (the 10-step rule), never by
+    copying.
+  - The watcher raises `training_region` when a training run is placed outside its listed regions.
+  - Evals are exempt from the regional-bucket requirement. The other rules still apply to them: no cross-region bucket
+    copies, small results only over SSH, and the per-eval exceptions in memory.
 - Never read, print or copy credentials (gcloud credentials, ADC, SSH private keys, `.netrc`, `*.env`, tokens).
 - Never edit `supervisor-state.json` while its unit runs. Stop the unit, back the file up as
   `supervisor-state.json.bak-<date>-<why>`, edit it, then start the unit.

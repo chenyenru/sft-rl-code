@@ -136,3 +136,71 @@ def test_pre_tool_hook_output_shape(env):
   r = hooks.pre_tool({'tool_name': 'Bash', 'tool_input': {'command': 'printenv'}, 'cwd': str(store.REPO)}, store.config())
   assert r['hookSpecificOutput']['permissionDecision'] == 'deny'
   assert hooks.pre_tool({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}}, store.config()) is None
+
+
+BOARD = {
+    'experiments': [
+        dict(experiment_id='live', lifecycle='ACTIVE', assigned_resources=['q1:0']),
+        dict(experiment_id='old', lifecycle='COMPLETED', assigned_resources=['q1:1']),
+        dict(experiment_id='gone', lifecycle='ABANDONED', assigned_resources=[{'resource_id': 'q2:0'}]),
+        dict(experiment_id='nap', lifecycle='PAUSED', assigned_resources=['q2:1']),
+    ],
+    'resources': [dict(resource_id=r, region='us-east5', zone='us-east5-b', accelerator='v6e-32', tpu_name=f'tpu-{r}')
+                  for r in ('q1:0', 'q1:1', 'q2:0', 'q2:1', 'q3:0')],
+}
+
+
+def test_slot_ownership_only_active_owns():
+  from hxlib import tpus  # pylint: disable=import-outside-toplevel
+  own = tpus.ownership(BOARD)
+  assert set(tpus.stale(own)) == {'q1:1', 'q2:0', 'q2:1'}  # completed, abandoned and paused own nothing
+  assert dict(tpus.summary(own)[('us-east5', 'v6e-32')]) == {'active': 1, 'stale': 3, 'free': 1}
+
+
+def test_stale_assignment_event_fires_once(env):
+  t = 1_800_000_000.0
+  s = snap(t)
+  s['slots'] = dict(stale={'q1:1': dict(owner='old', lifecycle='COMPLETED', region='us-east5', accelerator='v6e-32')})
+  _, ev = monitor.watch_once(now=t, snap=s)
+  assert [e['kind'] for e in ev if e['sev'] == 'action'] == ['stale_assignment']
+  s2 = dict(s, at=t + 600)
+  _, ev = monitor.watch_once(now=t + 600, snap=s2)
+  assert not [e for e in ev if e['kind'] == 'stale_assignment']
+
+
+def test_training_must_run_in_its_buckets_region(env, monkeypatch):
+  tmp, status = env
+  cfg = store.load_json(tmp / 'config.json')
+  cfg['buckets'] = {'rebecca_east5': 'us-east5', 'rebecca_europe_west4': 'europe-west4'}
+  (tmp / 'config.json').write_text(json.dumps(cfg))
+  (tmp / 'experiments.json').write_text(json.dumps({'experiments': {'e': dict(
+      title='t', kind='training', regions={'us-east5': 'rebecca_east5'}, unit='e.service', expect_running=True,
+      status_path=str(status), jobman_experiment='exp1')}}))
+  t = 1_800_000_000.0
+  s = snap(t)
+  s['runs']['e']['live'][0]['tpu_name'] = 'rebecca-v6e-32-eu'
+  s['slots'] = dict(zones={'rebecca-v6e-32-eu': 'europe-west4-a'})
+  _, ev = monitor.watch_once(now=t, snap=s)
+  bad = [e for e in ev if e['kind'] == 'training_region']
+  assert len(bad) == 1 and 'rebecca_europe_west4' in bad[0]['msg']
+  s['slots'] = dict(zones={'rebecca-v6e-32-eu': 'us-east5-b'})
+  _, ev = monitor.watch_once(now=t + 600, snap=dict(s, at=t + 600))
+  assert any(e['kind'] == 'cleared' and e['key'].startswith('training_region') for e in ev)
+
+
+def test_training_region_registry_rules():
+  cfg = dict(buckets={'rebecca_east5': 'us-east5', 'rebecca_europe_west4': 'europe-west4'})
+  assert 'no "regions"' in monitor.training_region_problem(dict(kind='training'), cfg)
+  assert 'own bucket' in monitor.training_region_problem(dict(regions={'europe-west4': 'rebecca_east5'}), cfg)
+  assert monitor.training_region_problem(dict(regions={'europe-west4': 'rebecca_europe_west4'}), cfg) is None
+
+
+def test_plan_start_refuses_training_without_regional_bucket(env):
+  tmp, status = env
+  (tmp / 'experiments.json').write_text(json.dumps({'experiments': {'t': dict(title='t', kind='training', status_path=str(status))}}))
+  planlib.save({'budget': {'chip_hours': 100}, 'items': [dict(id='a', status='ready', est_chip_hours=5, experiment='t'),
+                                                          dict(id='b', status='ready', est_chip_hours=5, experiment='nope')]})
+  with pytest.raises(SystemExit, match='regions'):
+    planlib.start('a', 'go')
+  with pytest.raises(SystemExit, match='register'):
+    planlib.start('b', 'go')
