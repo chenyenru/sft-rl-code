@@ -4,6 +4,7 @@ import glob
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -13,6 +14,44 @@ import time
 from . import store
 
 UNIT = 'sftrl-harness-orchestrator.service'
+ENV_FILE = Path.home() / '.config/sftrl-harness/env'   # the unit's EnvironmentFile (CLAUDE_CODE_OAUTH_TOKEN)
+
+
+def env_file_vars(path=ENV_FILE):
+  """KEY=VALUE lines of the orchestrator's env file, the file its systemd unit loads, so a run started outside the unit
+  (`hx.py wake --force` with no pending events, or the detached fallback) authenticates the same way. The values go
+  only into the CLI's environment: never printed, logged or stored."""
+  out = {}
+  try:
+    text = Path(path).read_text()
+  except OSError:
+    return out
+  for line in text.splitlines():
+    line = line.strip()
+    if not line or line.startswith('#') or '=' not in line:
+      continue
+    k, v = (x.strip() for x in line.split('=', 1))   # like systemd: no `export`, so `export K=v` is skipped
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'':
+      v = v[1:-1]
+    if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', k):
+      out[k] = v
+  return out
+
+
+TOKEN_RE = re.compile(r'sk-ant-[A-Za-z0-9_\-]{8,}')
+
+
+def secrets(env, file_keys=()):
+  """Credential values in the environment handed to the CLI: the env file's keys plus the auth variables."""
+  keys = set(file_keys) | {'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'}
+  return sorted({env[k] for k in keys if env.get(k) and len(env[k]) >= 8}, key=len, reverse=True)
+
+
+def redact(text, secret_values):
+  """Text with every known credential value and anything shaped like an Anthropic token replaced by [redacted]."""
+  for s in secret_values:
+    text = text.replace(s, '[redacted]')
+  return TOKEN_RE.sub('[redacted]', text)
 
 
 def wcfg(cfg):
@@ -125,7 +164,10 @@ def orchestrate(cfg=None, force=False):
            '--permission-mode', w['permission_mode'], '--append-system-prompt', system]
     if w.get('max_budget_usd'):
       cmd += ['--max-budget-usd', str(w['max_budget_usd'])]
-    env = dict(os.environ, HARNESS_ORCHESTRATOR='1', HARNESS_WAKE_ID=wake_id)
+    # the unit already has the env file loaded; outside it, read it here (variables already set win)
+    file_vars = env_file_vars()
+    env = {**file_vars, **os.environ, 'HARNESS_ORCHESTRATOR': '1', 'HARNESS_WAKE_ID': wake_id}
+    hidden = secrets(env, file_vars)   # what the CLI gets; its logs, the wake record and events must never hold one of them
     out_path, err_path = sd / 'wakes' / f'{wake_id}.out', sd / 'wakes' / f'{wake_id}.err'
     # Output goes to files and the CLI gets its own process group: on timeout the whole group is killed, so children
     # holding pipes cannot leave this runner (and the wake record) hanging.
@@ -150,14 +192,19 @@ def orchestrate(cfg=None, force=False):
         result = json.loads(stdout.strip().splitlines()[-1]) if stdout.strip() else None
       except (json.JSONDecodeError, IndexError):
         result = None
-      if result is None:
-        summary = f'CLI exit {rc}: {(stderr or stdout)[-400:]}'
+      # parse the raw output, then redact the decoded text before slicing it (no credential fragment survives a cut)
+      if not isinstance(result, dict):
+        result = None
+        summary = f'CLI exit {rc}: {redact(stderr or stdout, hidden)[-400:]}'
       else:
         status = 'failed' if result.get('is_error') else 'done'
-        summary = str(result.get('result') or '')[-1500:]
+        summary = redact(str(result.get('result') or ''), hidden)[-1500:]
     for f in (out_path, err_path):
-      if f.stat().st_size > 1_000_000:
-        f.write_text(f.read_text(errors='replace')[-1_000_000:])
+      text = f.read_text(errors='replace')
+      clean = redact(text, hidden)[-1_000_000:]   # redact first, so truncation cannot leave part of a value
+      if clean != text:
+        f.write_text(clean)
+    summary = redact(summary, hidden)
   acked = store.acks(cfg)
   unacked = [i for i in rec['events'] if i not in acked]
   if status == 'done' and unacked:

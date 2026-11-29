@@ -393,3 +393,30 @@ def test_codex_roles_read_only_where_tools_have_no_edit():
   roles = {a['name']: agents.codex_role(a) for a in agents.claude_agents()}
   assert 'sandbox_mode = "read-only"' in roles['run-diagnoser'] and 'sandbox_mode' not in roles['eval-reporter']
   assert agents.toml_str('a "b"\nc') == '"a \\"b\\"\\nc"'
+
+
+def test_env_file_vars_parses_like_systemd(tmp_path):
+  from hxlib import wake
+  f = tmp_path / 'env'
+  f.write_text('# comment\nCLAUDE_CODE_OAUTH_TOKEN=sk-test-123\nQUOTED="a b"\nexport SKIPPED=1\nSINGLE=\'x\'\nbad line\n1BAD=x\n\n')
+  assert wake.env_file_vars(f) == {'CLAUDE_CODE_OAUTH_TOKEN': 'sk-test-123', 'QUOTED': 'a b', 'SINGLE': 'x'}
+  assert wake.env_file_vars(tmp_path / 'missing') == {}
+
+
+def test_redact_hides_known_values_and_token_shapes():
+  from hxlib import wake
+  text = 'auth failed for sk-ant-oat01-ABCDEFGHijkl_mn and secret-value-42 here'
+  assert wake.redact(text, ['secret-value-42']) == 'auth failed for [redacted] and [redacted] here'
+
+
+def test_forced_wake_with_pending_events_starts_the_unit(env, monkeypatch, capsys):  # noqa: F811
+  from hxlib import cli, wake, store as st
+  calls = []
+  monkeypatch.setattr(wake, 'should_wake', lambda cfg: (False, 'backoff'))
+  monkeypatch.setattr(wake, 'trigger', lambda cfg: calls.append('trigger') or 'started unit')
+  monkeypatch.setattr(wake, 'orchestrate', lambda cfg, force=False: calls.append('orchestrate') or 0)
+  monkeypatch.setattr(st, 'pending', lambda cfg, sevs=None: [dict(id='e1')])
+  cli.cmd_wake(type('A', (), dict(force=True))(), {})
+  monkeypatch.setattr(st, 'pending', lambda cfg, sevs=None: [])
+  cli.cmd_wake(type('A', (), dict(force=True))(), {})
+  assert calls == ['trigger', 'orchestrate']

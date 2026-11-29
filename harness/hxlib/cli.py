@@ -186,7 +186,12 @@ def cmd_wake(a, cfg):
   go, why = wake.should_wake(cfg)
   if not go and not a.force:
     raise SystemExit(f'not waking: {why} (use --force)')
-  print(wake.trigger(cfg) if go else 'forced: ' + str(wake.orchestrate(cfg, force=True)))
+  # Pending events: start the unit (it loads ~/.config/sftrl-harness/env and is not tied to this terminal). Forced with
+  # nothing pending: run here (orchestrate reads the env file itself).
+  if go or store.pending(cfg, sevs=('action',)):
+    print(wake.trigger(cfg))
+  else:
+    print('forced: ' + str(wake.orchestrate(cfg, force=True)))
 
 
 def main(argv=None):
