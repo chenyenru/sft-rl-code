@@ -28,6 +28,16 @@ A Claude Code agent orchestrates the sft-rl experiments. Hooks and a Jobman watc
   - *info* events are history.
 
   Problems that persist, such as a stall or low disk, fire once when they start and are auto-acked when they clear.
+- **Fleet, discovery and pace** (from the same poll):
+  - Every 30 minutes the watcher lists your TPUs once per zone that has a Jobman queue. This is TPU API only, a few
+    MB a day, with no Cloud Storage calls.
+  - A TPU that stays READY with no claim for 10 minutes raises `idle_tpu`. The event names the waiting runs it fits
+    and the ones whose `placement` excludes it.
+  - An ACTIVE Jobman experiment with no harness entry raises `unmonitored`.
+  - A supervisor relaunched under another unit name is found again by its `launcher`, and `experiments.json` is
+    updated (`unit_renamed`).
+  - A per-run progress log gives the brief each run's step rate while placed, its share of time placed, its
+    preemptions in the last 24 h, and an ETA. `hx.py tpus --fleet` prints the fleet.
 - **Wake policy.** The watcher wakes the agent when unacked action events exist, at most once per 30 minutes (sooner for
   new events), at most 12 times a day, and with exponential backoff after failed wakes. Each wake is a fresh headless
   session with a dollar cap and a time cap. Its memory is the journal, the plan, the experiment READMEs and the brief.

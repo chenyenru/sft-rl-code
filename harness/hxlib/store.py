@@ -26,6 +26,14 @@ def save_json(path, data):
   os.replace(tmp, path)
 
 
+def save_text(path, text):
+  path = Path(path)
+  path.parent.mkdir(parents=True, exist_ok=True)
+  tmp = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
+  tmp.write_text(text)
+  os.replace(tmp, path)
+
+
 def config():
   cfg = load_json(Path(os.environ.get('HARNESS_CONFIG', HARNESS / 'config.json')), {})
   cfg.setdefault('state_dir', '~/.local/state/sftrl-harness')

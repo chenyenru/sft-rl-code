@@ -10,7 +10,10 @@ import shutil
 import subprocess
 import time
 
+from . import discovery
+from . import fleet
 from . import plan as planlib
+from . import progress
 from . import store
 from . import tpus
 
@@ -46,8 +49,8 @@ def board(cfg, wanted):
   jobman = os.path.expanduser(cfg.get('jobman_bin', 'jobman'))
   try:
     r = subprocess.run([jobman, 'board', 'status', '--json'], capture_output=True, text=True, timeout=90)
-    if r.returncode:
-      return None, None, (r.stderr or r.stdout).strip()[-300:]
+    if r.returncode:   # never an empty error: an empty one would read as success with an empty board
+      return None, None, f'jobman board status exit {r.returncode}: ' + ((r.stderr or r.stdout).strip()[-250:] or 'no output')
     import json  # pylint: disable=import-outside-toplevel
     data = json.loads(r.stdout)
   except (OSError, subprocess.TimeoutExpired, ValueError) as e:
@@ -67,7 +70,10 @@ def board(cfg, wanted):
       summary={f'{reg}|{acc}': dict(c) for (reg, acc), c in tpus.summary(own).items()},
       stale={rid: dict(owner=v['owner'], lifecycle=v['owner_lifecycle'], region=v['region'], accelerator=v['accelerator'])
              for rid, v in tpus.stale(own).items()},
-      zones={v['tpu_name']: v['zone'] for v in own.values() if v.get('tpu_name') and v.get('zone')})
+      zones={v['tpu_name']: v['zone'] for v in own.values() if v.get('tpu_name') and v.get('zone')},
+      tpu_resource={v['tpu_name']: rid for rid, v in own.items() if v.get('tpu_name')},
+      owner=active_owners(data, own),
+      claimed=claimed_map(data))
   return out, slots, None
 
 
@@ -86,6 +92,33 @@ def egress(cfg):
                                   'top_source', 'top_bytes')} if isinstance(s, dict) else None
   except Exception as e:  # pylint: disable=broad-except
     return dict(error=f'{type(e).__name__}: {e}'[:200])
+
+
+def active_owners(data, own):
+  """{resource_id: ACTIVE experiment} holding the slot by board assignment or by reservation, as supervisors read it."""
+  life = {e['experiment_id']: e.get('lifecycle') for e in data.get('experiments', [])}
+  out = {rid: v['owner'] for rid, v in own.items() if v.get('owner') and v.get('owner_lifecycle') == 'ACTIVE'}
+  for r in data.get('resources', []):
+    x = (r.get('reservation') or {}).get('experiment_id')
+    if x and life.get(x) == 'ACTIVE':
+      out.setdefault(r['resource_id'], x)
+  return out
+
+
+def claimed_map(data):
+  """{resource_id: holder} for slots doing work: an open external claim (supervisors), or a native Jobman job or
+  workload reservation on the slot."""
+  out = {r['resource_id']: ((r.get('reservation') or {}).get('experiment_id') or r.get('job_id') or 'native job')
+         for r in data.get('resources', [])
+         if (r.get('reservation') or {}).get('kind') in ('WORKLOAD', 'EXTERNAL_RUN', 'UNKNOWN')
+         or (not (r.get('reservation') or {}).get('kind') and r.get('job_status') in ('RUNNING', 'LAUNCHING', 'PREPARING'))}
+  for r in data.get('resources', []):   # a hold Jobman has not verified is not known to be free
+    res = r.get('reservation') or {}
+    if res.get('kind') == 'CAPACITY_HOLD' and res.get('confirmed') is False:
+      out.setdefault(r['resource_id'], 'unverified capacity hold')
+  out.update({x.get('resource_id'): e.get('experiment_id') for e in data.get('experiments', [])
+              for x in e.get('external_runs') or [] if x.get('state') in ('LAUNCHING', 'RUNNING', 'UNKNOWN')})
+  return out
 
 
 def run_view(path, now):
@@ -208,6 +241,20 @@ def conditions(snap, cfg, reg, plan, ledger, prev=None):
                                         f'(step {r.get("step")}/{r.get("updates")})', dict(experiment=key, run=name))
     if v.get('prepare') == 'FAILED':
       out[f'prepare_failed:{key}'] = ('prepare_failed', 'action', f'{key}: data/host preparation FAILED', dict(experiment=key))
+  idle_min = th.get('idle_tpu_min', 10)
+  board_ok = 'board' not in (snap.get('errors') or {})   # a stale claim map must not mature an idle alert
+  for row in (snap.get('fleet') or {}).get('rows', []):
+    if board_ok and row.get('use') == 'idle' and snap['at'] - row.get('idle_since', snap['at']) >= idle_min * 60:
+      fits, excluded = fleet.could_use(row, reg, snap.get('runs') or {})
+      out[f'idle_tpu:{row["zone"]}/{row["name"]}'] = (
+          'idle_tpu', 'action',
+          f'TPU {row["name"]} ({row["accelerator"]}, {row["zone"]}) is READY with no claim for '
+          f'{(snap["at"] - row["idle_since"]) / 60:.0f} min. Waiting jobs it fits: {fits or "none"}; waiting jobs whose '
+          f'placement excludes it: {excluded or "none"}.', dict(tpu=row['name'], zone=row['zone'], accelerator=row['accelerator'],
+                                                                 resource_id=row.get('resource_id'), fits=fits, excluded=excluded))
+  for eid, title in discovery.unmonitored(snap, reg).items():
+    out[f'unmonitored:{eid}'] = ('unmonitored', 'user', f'ACTIVE Jobman experiment {eid} ({title}) has no harness entry; add it '
+                                 'to harness/experiments.json so the watcher follows it.', dict(jobman_experiment=eid))
   stale_slots = (snap.get('slots') or {}).get('stale') or {}
   if stale_slots:
     owners = sorted({f'{v["owner"]} ({v["lifecycle"]})' for v in stale_slots.values()})
@@ -355,7 +402,9 @@ def clear_after(key):
 def carried(key, snap):
   """Conditions whose source could not be read this poll keep their last state instead of clearing."""
   errs = snap.get('errors') or {}
-  if 'board' in errs and key.startswith(('stale_assignments', 'board_mismatch:', 'training_region:')):
+  if 'board' in errs and key.startswith(('stale_assignments', 'board_mismatch:', 'training_region:', 'unmonitored:', 'idle_tpu:')):
+    return True
+  if key.startswith('idle_tpu:') and key.split(':', 1)[1].split('/', 1)[0] in ((snap.get('fleet') or {}).get('errors') or {}):
     return True
   for src in errs:
     if src.startswith('status:'):
@@ -391,9 +440,35 @@ def _watch_once(cfg, now, snap):
         prev_eff['runs'][key] = last_good[key]
     if 'board' in (snap.get('errors') or {}):
       snap = dict(snap, board=prev.get('board') or {}, slots=prev.get('slots') or {})
+  if 'fleet' not in snap and cfg.get('fleet_enabled', True):
+    idle_state = store.load_json(sd / 'fleet-state.json', {})
+    board_ok = 'board' not in (snap.get('errors') or {})
+    try:
+      gap = 3 * float(cfg.get('fleet_poll_minutes', 30)) * 60
+      snap = dict(snap, fleet=fleet.classify(fleet.refresh(cfg, now), snap.get('slots') or {}, now,
+                                             idle_state if board_ok else dict(idle_state), gap_s=gap))
+      if board_ok:   # stale claim data must not start or stop idle timers
+        store.save_json(sd / 'fleet-state.json', idle_state)
+    except Exception as e:  # pylint: disable=broad-except
+      snap = dict(snap, errors=dict(snap.get('errors') or {}, fleet=f'{type(e).__name__}: {e}'[:200]))
+  renames = []
+  stale_s = cfg.get('thresholds', {}).get('status_stale_min', 30) * 60
+  keys = discovery.candidates(reg, snap, prev_eff, stale_s)
+  if keys:   # only then ask systemd: two bounded calls
+    renames = discovery.apply_renames(discovery.find_renames(reg, snap, discovery.running_units(), stale_s, keys=keys))
+    for key, old, new in renames:
+      reg[key]['unit'] = new
+      snap['units'][new] = 'active'
+  try:
+    progress.append(cfg, snap, reg, now, stale_s=stale_s)
+  except Exception as e:  # pylint: disable=broad-except   history is a nicety; never let it stop event processing
+    snap = dict(snap, errors=dict(snap.get('errors') or {}, progress=f'{type(e).__name__}: {e}'[:200]))
   plan = planlib.load()
   ledger = accrue(store.load_json(sd / 'ledger.json', {}), prev, snap, reg, cfg)
   events = []
+  for key, old, new in renames:
+    events.append(store.make_event('unit_renamed', 'info', key, f'{key}: supervisor unit {old} -> {new} (found by its launcher; '
+                                   'harness/experiments.json updated)', dict(experiment=key, old=old, new=new), at=now))
   if prev is None:
     events.append(store.make_event('harness_started', 'info', 'harness', 'harness watcher took its first snapshot', at=now))
   for kind, sev, key, msg, data in transitions(prev_eff, snap):

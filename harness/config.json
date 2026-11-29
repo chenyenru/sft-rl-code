@@ -19,7 +19,8 @@
  "thresholds": {
   "disk_free_gb": 8,
   "status_stale_min": 30,
-  "stall_min": 120
+  "stall_min": 120,
+  "idle_tpu_min": 10
  },
  "wake": {
   "enabled": true,
@@ -38,5 +39,7 @@
   "cli": "auto",
   "model": null,
   "bypass_hook_trust": true
- }
+ },
+ "fleet_poll_minutes": 30,
+ "fleet_enabled": true
 }

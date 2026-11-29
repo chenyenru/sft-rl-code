@@ -131,6 +131,18 @@ def cmd_tpus(a, cfg):
     return
   snap = monitor.take_snapshot(cfg)
   slots = snap.get('slots') or {}
+  if a.fleet:
+    from . import fleet  # pylint: disable=import-outside-toplevel
+    fl = fleet.classify(fleet.refresh(dict(cfg, fleet_poll_minutes=0) if a.refresh else cfg), slots, time.time(),
+                        dict(store.load_json(store.state_dir(cfg) / 'fleet-state.json', {})))
+    print(f'Your TPUs (listed {store.ago(fl["listed_at"])}): {fl["live"]} live, {fl["busy"]} busy, {fl["idle"]} idle, '
+          f'{fl["unmanaged"]} outside Jobman, {fl["not_ready"]} not READY')
+    for r in fl['rows']:
+      print(f'  {r.get("zone") or "?":16} {r.get("accelerator") or "?":9} {r.get("state") or "UNKNOWN":10} {r["use"]:10} {r["name"]}'
+            + (f'  slot {r["resource_id"]}' if r.get('resource_id') else '') + (f'  claimed by {r["claimed_by"]}' if r.get('claimed_by') else ''))
+    for z, err in fl['errors'].items():
+      print(f'  {z}: listing failed: {err}')
+    return
   print('Jobman slots by owner class (active = assigned to an ACTIVE experiment; stale = assigned to a finished, abandoned or '
         'paused one, which is free). Ownership only: READY/idle needs a probe.')
   for k, v in sorted((slots.get('summary') or {}).items()):
@@ -158,7 +170,11 @@ def cmd_agents(a, cfg):
 def cmd_codex(a, cfg):
   rec = codexw.run(a.task, write=a.write, timeout_min=a.timeout, model=a.model, cfg=cfg)
   print(json.dumps(dict(id=rec['id'], exit=rec['exit'], seconds=rec['seconds']), indent=None))
-  print(rec['answer'] or '(no final message; see ~/.local/state/sftrl-harness/codex/' + rec['id'] + '.log)')
+  last = store.state_dir(cfg) / 'codex' / f'{rec["id"]}.last.txt'
+  if rec.get('protected_changed'):
+    print(f'WARNING: the worker changed protected harness files {rec["protected_changed"]}; review with '
+          f'`git diff -- {" ".join(rec["protected_changed"])}`.\n')
+  print((last.read_text().strip() if last.exists() else '') or '(no final message; see ~/.local/state/sftrl-harness/codex/' + rec['id'] + '.log)')
   return 0 if rec['exit'] == 0 else 1
 
 
@@ -224,6 +240,8 @@ def main(argv=None):
   s.add_argument('--region')
   s.add_argument('--release-stale', action='store_true', help='back up and release assignments of non-ACTIVE experiments')
   s.add_argument('--dry-run', action='store_true', help='show what --release-stale would release')
+  s.add_argument('--fleet', action='store_true', help='your live TPUs and which are busy or idle (cached listing)')
+  s.add_argument('--refresh', action='store_true', help='with --fleet: list the zones now instead of using the cache')
   s.set_defaults(fn=cmd_tpus)
   s = sub.add_parser('agents', help='list subagents; --sync writes the Codex roles from .claude/agents')
   s.add_argument('--sync', action='store_true')

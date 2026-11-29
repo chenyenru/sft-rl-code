@@ -16,7 +16,7 @@ from hxlib import wake  # pylint: disable=wrong-import-position
 @pytest.fixture
 def env(tmp_path, monkeypatch):
   monkeypatch.setenv('HARNESS_STATE_DIR', str(tmp_path / 'state'))
-  cfg = dict(poll_minutes=10, thresholds=dict(disk_free_gb=0, status_stale_min=30, stall_min=120),
+  cfg = dict(poll_minutes=10, fleet_enabled=False, thresholds=dict(disk_free_gb=0, status_stale_min=30, stall_min=120, idle_tpu_min=10),
              wake=dict(enabled=True, min_interval_min=30, max_per_day=12, daily_review_hour=None), protected_units=[])
   (tmp_path / 'config.json').write_text(json.dumps(cfg))
   monkeypatch.setenv('HARNESS_CONFIG', str(tmp_path / 'config.json'))

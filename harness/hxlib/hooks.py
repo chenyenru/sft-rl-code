@@ -15,6 +15,7 @@ import traceback
 from . import guard
 from . import monitor
 from . import plan as planlib
+from . import progress
 from . import store
 
 MAX_STOP_BLOCKS = 3
@@ -45,12 +46,14 @@ def run_line(key, e, v, units, board):
     bits.append(v['error'])
   else:
     bits.append(f'phase {v.get("phase")}, status file {store.ago(v.get("at"))}')
+    samples = progress.read(store.config(), key)
     for name, r in (v.get('runs') or {}).items():
       if r.get('status') == 'DONE':
         continue
       loss = f', loss {r["loss"]:.3f}' if isinstance(r.get('loss'), (int, float)) else ''
+      pace = progress.describe(progress.stats(samples, name, time.time()), r.get('step') or 0, r.get('updates'))
       bits.append(f'run {name}: {r.get("status")} step {r.get("step")}/{r.get("updates")}{loss}, '
-                  f'last step {store.ago(r.get("progress_at"))}')
+                  f'last step {store.ago(r.get("progress_at"))}; {pace}')
     for p in v.get('live') or []:
       bits.append(f'on {p.get("tpu_name")} ({p.get("accelerator")}, {p.get("phase")})')
     ev = v.get('evals') or {}
@@ -76,6 +79,14 @@ def brief(cfg=None, journal_entries=2):
            'Policies: harness/POLICIES.md. CLI: `python3 harness/hx.py --help`.', '', '## Experiments']
   for key, e in reg.items():
     lines.append(run_line(key, e, snap.get('runs', {}).get(key) or {}, snap.get('units', {}), snap.get('board') or {}))
+  fl = snap.get('fleet') or {}
+  if fl.get('rows') is not None:
+    idle = [f'{r["name"]} ({r["accelerator"]}, {r["zone"]}, idle {(time.time() - r["idle_since"]) / 60:.0f} min)'
+            for r in fl['rows'] if r['use'] == 'idle']
+    lines.append(f'- your TPUs (listed {store.ago(fl.get("listed_at"))}): {fl["live"]} live, {fl["busy"]} busy, {fl["idle"]} idle'
+                 + (f', {fl["unmanaged"]} outside Jobman' if fl.get('unmanaged') else '')
+                 + (f' -- idle: {"; ".join(idle)}' if idle else '')
+                 + (f' (zone listing failed: {sorted(fl["errors"])})' if fl.get('errors') else ''))
   slots = snap.get('slots') or {}
   regions = {r for e in reg.values() for r in (e.get('regions') or {})} or {'us-east5'}
   for region in sorted(regions):

@@ -18,6 +18,7 @@ interactive session asks you to confirm, and a headless orchestrator run is refu
 | No bucket-to-bucket copies and no processing data inside a bucket | [CG] Cost 5 | guard: `cp`/`mv`/`rsync` where every path is `gs://` |
 | SSH output that returns to the controller is billed egress: at most 64 KB per read, and no `scp` from a TPU | MIGRATION-VIS-DELLA.md §5 | guard: `tpu-vm scp` from a TPU is refused; an `ssh --command` that ends in `cat FILE`, `tar c` to stdout, `tail -f`, `tail`/`head -n` over 200 lines, or `journalctl` without `-n` is ask (refused in headless runs) unless capped with `head -c` |
 | Controller egress stays under 300 MB/day, hard cap 1 GB/day | MIGRATION-VIS-DELLA.md §5 | watcher: an `egress_high` event from the egress meter |
+| The watcher's own cloud calls: one `gcloud compute tpus tpu-vm list` per queue zone every 30 min (TPU API, a few MB/day); never Cloud Storage | MIGRATION-VIS-DELLA.md §5 | `hxlib/fleet.py` (`fleet_poll_minutes`, `fleet_enabled` in config.json) |
 | Stage large inputs once per region, not per host and attempt; estimate repeated transfers before running them | 2026-10-06 and 2026-10-30 incidents | prompt (ORCHESTRATOR.md "Transfer cost") |
 | Single-region buckets only, soft delete disabled, named `{user}-{name}` | [CG] Cost 3, 4; Job Requirements | guard on `gcloud storage buckets create` (always refused in headless runs) |
 | TPU VMs are named `{user}-{accelerator}-{suffix}` | [CG] Job Requirements | guard on `tpu-vm create` / `queued-resources create` (ask) |
