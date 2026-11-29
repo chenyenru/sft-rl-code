@@ -7,6 +7,7 @@ against the recipe before training, progress written for the supervisor.
 One script serves the LR sweep and the full run; the launcher passes what differs:
   SFT_LR, SFT_EPOCHS, SFT_TRAIN_ROWS, SFT_LAYOUT (json: devices, processes, fsdp, tp, per_device_batch_size, extra_args),
   SFT_CHECKPOINT_EVERY (optimizer updates), SFT_KEEP (checkpoints kept), SFT_RUN_NAME, SFT_DATA, SFT_RUN_DIR, SFT_WORKER,
+  SFT_RECIPE_PATH (optional, an alternate recipe staged on the worker),
   SFT_SAVE_STEPS (optional, comma-separated optimizer updates that are also saved and never deleted: the epoch ends).
 """
 import dataclasses
@@ -21,7 +22,7 @@ from pathlib import Path
 import optax
 
 ROOT = Path(__file__).resolve().parent
-RECIPE_PATH = ROOT.parent / 'recipe.json'
+RECIPE_PATH = Path(os.environ.get('SFT_RECIPE_PATH', ROOT.parent / 'recipe.json'))
 RECIPE = json.loads(RECIPE_PATH.read_text())
 RECIPE_HASH = hashlib.sha256(RECIPE_PATH.read_bytes()).hexdigest()
 ARGS = dict(a.split('=', 1) for a in RECIPE['maxtext_args'])
@@ -64,9 +65,15 @@ def file_sha256(path):
 
 
 assert sum(1 for _ in open(DATA, 'rb')) == ROWS, 'training rows differ from SFT_TRAIN_ROWS'
+if RECIPE.get('train_jsonl_sha256'):
+  assert ROWS == RECIPE['training_rows'], 'training rows differ from the recipe'
+  assert file_sha256(DATA) == RECIPE['train_jsonl_sha256'], 'training data checksum differs from the recipe'
+if RECIPE.get('max_epochs') is not None:
+  assert 0 < EPOCHS <= RECIPE['max_epochs'], 'epoch count exceeds the recipe limit'
 assert UPDATES > 0
 
 from absl import app  # noqa: E402
+from batch_checks import check_sft_batch  # noqa: E402
 import jax  # noqa: E402
 from maxtext.trainers.post_train.hooks import BaseDataHooks, BaseTrainingHooks  # noqa: E402
 from maxtext.trainers.post_train.sft import train_sft  # noqa: E402
@@ -128,7 +135,15 @@ def resumed_load(self, ctx):
   if ctx.train_steps >= STOP_STEPS:
     print(f'SFT_DATA_END trainer_steps={ctx.train_steps}', flush=True)
     return None
-  return original_load(self, ctx)
+  batch = original_load(self, ctx)
+  # The first optimizer update's microbatches after every start or resume: the rows MaxText built must end in a trained
+  # <eos> with one leading <bos> (batch_checks.py). Fails the run before the first update instead of training on them.
+  done = getattr(self, '_sft_eos_checked', 0)
+  if batch is not None and done < MPU:
+    rows = check_sft_batch(batch)
+    self._sft_eos_checked = done + 1
+    print(f'SFT_EOS_CHECK ok microbatch={done + 1}/{MPU} rows={rows}', flush=True)
+  return batch
 
 
 BaseDataHooks.load_next_train_batch = resumed_load
@@ -139,6 +154,7 @@ EXPECTED = dict(
     learning_rate_schedule_steps=UPDATES, packing=False, sft_train_on_completion_only=True,
     per_device_batch_size=LAYOUT['per_device_batch_size'], ici_fsdp_parallelism=LAYOUT['ici_fsdp_parallelism'],
     ici_tensor_parallelism=LAYOUT['ici_tensor_parallelism'], learning_rate=LR,
+    lr_schedule_type=ARGS['lr_schedule_type'],
     warmup_steps_fraction=float(ARGS['warmup_steps_fraction']),
     learning_rate_final_fraction=FINAL_FRACTION,
     adam_b1=RECIPE['adam']['b1'], adam_b2=RECIPE['adam']['b2'], adam_eps=RECIPE['adam']['eps'],
