@@ -1,5 +1,5 @@
 [Unit]
-Description=Gemma 4 E4B Codeforces SFT batch-64 arm (europe-west4 v6e-8)
+Description=Gemma 4 E4B Codeforces SFT batch-64 arm (us-east5 v6e-8)
 After=jobman-board.service
 Wants=jobman-board.service
 
@@ -8,7 +8,7 @@ Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/
 ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/open-r1-codeforces-sftrl/full_sft_b64.py run
 Restart=on-failure
 RestartSec=120
-StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4/supervisor.log
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64/supervisor.log
 StandardError=inherit
 
 [Install]

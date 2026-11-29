@@ -145,7 +145,7 @@
   },
   {
    "id": "codeforces-batch64",
-   "title": "Codeforces SFT at global batch 64 (561 updates) vs the running batch-128 run (279 updates), europe-west4 v6e-8",
+   "title": "Codeforces SFT at global batch 64 (561 updates) vs the finished batch-128 run (279 updates), us-east5 v6e-8",
    "status": "running",
    "experiment": "e4b-codeforces-b64",
    "est_chip_hours": 40.0,
@@ -170,6 +170,12 @@
      "status": "running",
      "by": "user-session",
      "note": "queued: unit gemma4-e4b-openr1-codeforces-b64-euw4; europe-west4 v6e-8"
+    },
+    {
+     "at": 1795952880.0,
+     "status": "running",
+     "by": "user-session",
+     "note": "User 2026-11-29 \"Yes, move it\": moved to us-east5 before its first step (the euw4 arm never claimed a slice). Jobman gemma4-e4b-openr1-codeforces-lowdata-sft-b64 ACTIVE, gemma4-e4b-openr1-codeforces-lowdata-sft-b64-euw4 ABANDONED; unit gemma4-e4b-openr1-codeforces-b64-east5; v6e-8 in any us-east5 zone; outputs and base checkpoint in rebecca_east5."
     }
    ],
    "started_at": 1795935978.3135233,
