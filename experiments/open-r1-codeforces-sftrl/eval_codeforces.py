@@ -722,7 +722,8 @@ def register():
     db.set_experiment_lifecycle(EXP, 'ACTIVE', note=(
         f'Held-out Codeforces eval (protocol {PROTOCOL["schema"]} {PROTOCOL_SHA[:12]}, provisional) of the Codeforces SFT '
         f'checkpoints {eval_labels()} on one {ACC} in {REGION}; outputs in {BUCKET}. Local status: {sweep.STATUS_PATH}'))
-  print(f'Jobman: {EXP} registered; lifecycle {(db.experiment_states().get(EXP) or {}).get("lifecycle")}')
+  row = db.experiment_states().get(EXP)   # a sqlite3.Row (index by key; it has no .get)
+  print(f'Jobman: {EXP} registered; lifecycle {row["lifecycle"] if row is not None else None}')
 
 
 def main():
