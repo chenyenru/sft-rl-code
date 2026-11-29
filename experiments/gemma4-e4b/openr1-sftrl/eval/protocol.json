@@ -8,12 +8,18 @@
   "samples": "my choice (not asked): n = 16 for AIME 2026 (30 problems; avg@16 as in MathArena and the earlier E4B AIME 2026 runs), 4 for MATH-500, 1 for GSM8K-Platinum (1,209 problems)",
   "decoding": "unchanged from the held-out eval so results stay comparable: the SFT/RL prompt (answer in \\boxed{} inside <answer>), temperature 0.6, top_p 0.95, up to 16,384 new tokens (the SFT response limit), stop only at <eos>",
   "no_tools": "plain generation: no code execution, no tool calls, no retrieval; one completion per sample is graded as written",
-  "loss": "dropped (held-out loss belonged to the held-out set)"
+  "loss": "dropped (held-out loss belonged to the held-out set)",
+  "added_2026-11-24": {
+   "request": "user: \"add OMEGA-500 to the eval set\"",
+   "omega500": "appended last in benchmark_order, so the idx of the earlier 1,739 problems is unchanged; n = 4 as for MATH-500 (my choice, not asked); same prompt, sampling and scoring as the other benchmarks",
+   "effect": "protocol.json's sha changes, so results go to a new eval/<sha>/ prefix and every label is evaluated again on all four benchmarks (5,689 samples instead of 3,689)"
+  }
  },
  "benchmark_order": [
   "aime26",
   "math500",
-  "gsm8k_platinum"
+  "gsm8k_platinum",
+  "omega500"
  ],
  "benchmarks": {
   "aime26": {
@@ -42,10 +48,20 @@
    "problems": 1209,
    "n": 1,
    "answer": "text after #### with commas removed (all 1,209 rows: 1,100 consensus, 99 verified, 10 revised)"
+  },
+  "omega500": {
+   "repo": "saumyamalik/omega-500",
+   "revision": "d457281b52de23027077268e4f4cba0fa65ed0f6",
+   "file": "data/train-00000-of-00001.parquet",
+   "file_sha256": "9d6950f5d1d9fe9550bf9c6cd8baac1fe4e1d2f38e70de7d76fa44c3b5dcac9a",
+   "problems": 500,
+   "n": 4,
+   "answer": "ground_truth; the user message's trailing 'Present the answer in LaTex format: \\boxed{Your answer}' line is removed (as OLMES does)",
+   "why_this_copy": "the copy OLMES's omega_500 task loads (TailSFT reports OMEGA-500 through OLMES); allenai/omega-500 has the same 500 ids but 13 different problems"
   }
  },
  "dataset": "eval/benchmarks.jsonl (written by eval/build_benchmarks.py from the pinned revisions above; committed, so hosts read it from the repo clone and no bucket holds it)",
- "benchmarks_sha256": "8da40158ce23e7ff85c1b4645c8d53480562f0139019bf5001c8c6842d196acc",
+ "benchmarks_sha256": "03ca57eaa4527c8d6a7fa6f39ba6c0f95bffd28347dac2b0f29fc6274cffaf9a",
  "chunks": 20,
  "chunk_rule": "problem i (benchmarks.jsonl order) is in chunk i % 20; host w of a slice takes chunks c with c % hosts == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
  "prompt": "data/prompts/shared_format.prompt_ids: the SFT/RL prompt, <bos>{system}\\n\\nUser: {problem}\\n\\nAssistant: <think>\\n",

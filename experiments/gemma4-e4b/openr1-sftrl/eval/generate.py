@@ -1,7 +1,7 @@
 """Generate benchmark completions for some chunks with one vLLM engine on this host's chip 0 (eval venv; eval/protocol.json).
 
 Prompt = shared_format.prompt_ids (the SFT/RL prompt, one <bos>, ends with "Assistant: <think>\\n"); each problem's own n samples
-(benchmarks.jsonl `n`: 16 for AIME 2026, 4 for MATH-500, 1 for GSM8K-Platinum);
+(benchmarks.jsonl `n`: 16 for AIME 2026, 4 for MATH-500, 1 for GSM8K-Platinum, 4 for OMEGA-500);
 stop only at <eos> (generation_config="vllm"). The completion text keeps special tokens and ends with <eos> when the model
 stopped on it, which is the form shared_format.parse and the RL reward expect. Writes <out-dir>/chunk-NN.raw.jsonl per chunk.
 """

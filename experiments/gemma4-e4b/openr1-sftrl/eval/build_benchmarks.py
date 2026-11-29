@@ -1,4 +1,4 @@
-"""Write eval/benchmarks.jsonl: AIME 2026, MATH-500 and GSM8K-Platinum from pinned Hugging Face revisions (eval/protocol.json).
+"""Write eval/benchmarks.jsonl: AIME 2026, MATH-500, GSM8K-Platinum and OMEGA-500 from pinned Hugging Face revisions (eval/protocol.json).
 
 One row per problem: idx (0..N-1, the chunk key), problem_id (benchmark-prefixed), source (the benchmark), problem, answer
 (the gold string Math-Verify compares against), n (samples per problem for this benchmark). Problems keep each dataset's own
@@ -7,6 +7,9 @@ order; benchmarks are concatenated in protocol order, so idx % chunks spreads ev
   math500         HuggingFaceH4/MATH-500 (test.jsonl, 500); answer = the dataset's `answer` (LaTeX)
   gsm8k_platinum  madrylab/gsm8k-platinum (main/test, 1,209: consensus + verified + revised); answer = the text after
                   "####", commas removed
+  omega500        saumyamalik/omega-500 (train, 500): the OMEGA-500 sample OLMES evaluates (oe_eval omega_500), as in
+                  TailSFT; problem = the user message without its "Present the answer in LaTex format: \\boxed{Your answer}"
+                  line (removed as OLMES does; the shared prompt already asks for a boxed answer); answer = ground_truth
 Usage: python eval/build_benchmarks.py [--check]   (--check: rebuild in memory and compare with the committed file)
 """
 import hashlib, json, sys
@@ -46,6 +49,13 @@ def rows():
         gold = r['answer'].split('####')[-1].strip().replace(',', '')
         assert gold and '####' in r['answer'], (i, r['answer'][-60:])
         items.append((f'gsm8kp-{i:04d}', r['question'], gold))
+    elif name == 'omega500':
+      suffix = '\n\nPresent the answer in LaTex format: \\boxed{Your answer}'
+      items = []
+      for r in pq.read_table(f).to_pylist():
+        (m,) = r['messages']
+        assert m['role'] == 'user' and m['content'].endswith(suffix), r['id']
+        items.append((f'omega500-{r["id"]}', m['content'][:-len(suffix)], r['ground_truth']))
     else:
       raise ValueError(name)
     assert len(items) == b['problems'], (name, len(items))

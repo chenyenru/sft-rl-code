@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Benchmark eval (AIME 2026, MATH-500, GSM8K-Platinum; eval/protocol.json) of one checkpoint (LABEL) on host WORKER of a
+# Benchmark eval (AIME 2026, MATH-500, GSM8K-Platinum, OMEGA-500; eval/protocol.json) of one checkpoint (LABEL) on host WORKER of a
 # HOSTS-host slice. Resumable: chunks already in OUT_PREFIX are skipped, so a later placement of any size finishes what a lost
 # one started.
 #   setup (eval venv + base snapshot) -> data (eval/benchmarks.jsonl from the clone) -> convert (MaxText runtime)

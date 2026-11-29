@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 out, label, chunks = sys.argv[1], sys.argv[2], int(sys.argv[3])
-PREFIX = {'aime26': 'aime26', 'math500': 'math500', 'gsm8kp': 'gsm8k_platinum'}
+PREFIX = {'aime26': 'aime26', 'math500': 'math500', 'gsm8kp': 'gsm8k_platinum', 'omega500': 'omega500'}
 
 
 def cat(pattern):
