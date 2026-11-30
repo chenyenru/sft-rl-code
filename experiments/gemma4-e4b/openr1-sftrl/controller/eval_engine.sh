@@ -48,6 +48,14 @@ echo EVAL_PHASE=convert
   model=$attempt_dir/model
   if ! test -f "$model/.merged"; then
     free_gb=$(df -BG --output=avail "$attempt_dir" | tail -1 | tr -dc 0-9)
+    if (( free_gb < 40 )); then
+      # vLLM's torch.compile cache keys each entry by the model path, and every attempt converts to a new path
+      # (run-<id>.data/model), so entries of earlier attempts are never reused: about 1.3 GB per chip per attempt plus the
+      # shared AOT cache, until the disk fills (2026-11-29: 27 GB on a v5p-32 host). No engine runs on this slice while this
+      # attempt converts (the other chips wait on this lock), so the cache can go; this attempt's engines rebuild theirs.
+      rm -rf -- "${VLLM_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/vllm}/torch_compile_cache"
+      free_gb=$(df -BG --output=avail "$attempt_dir" | tail -1 | tr -dc 0-9)
+    fi
     (( free_gb >= 40 )) || { echo "EVAL_FAILED disk: ${free_gb} GB free < 40 GB (conversion output + merged model)"; exit 3; }
     export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false HF_HUB_DISABLE_TELEMETRY=1
     "$RUNTIME/venv/bin/python" -u "$here/convert.py" --checkpoint "$CKPT" \

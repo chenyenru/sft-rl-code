@@ -1,0 +1,74 @@
+{
+ "schema": "e4b-sft26k-lencap-v1",
+ "experiment": "gemma4-e4b-sft26k-lencap",
+ "title": "26K OpenR1-Math SFT, response-length cap vs a source-matched random control of the same size",
+ "parameters_note": "The four settings of the experiment live here and only here. Everything else (rows, updates per epoch, epoch checkpoints, eval labels, run names, data URIs, per-arm worker recipes) is derived from them and the local row index by `controller/lencap.py freeze`, which writes sft/lencap/; `lencap.py run` refuses to start when sft/lencap/ does not match this file. After editing a value: run freeze, run the tests, Codex review.",
+ "parameters": {
+  "response_token_cap": 10240,
+  "control_seed": 0,
+  "learning_rate": 6e-05,
+  "epochs": 2
+ },
+ "decided": {
+  "2026-11-29a": "user: \"8,192 + control\" (two arms: rows with response <= 8,192 tokens, and a random control of the same size stratified by source; 1 epoch at the sweep-fp32w-lr3e-5 recipe)",
+  "2026-11-29b": "user: \"10,240 at 6e-5, 2 ep\" (cap 10,240, peak learning rate 6e-5, 2 epochs, one cosine schedule over both epochs; keep both epoch checkpoints and evaluate each, epoch-2 evals first)"
+ },
+ "hypothesis": "Training on shorter reasoning traces teaches the model to stop, cutting the repetition loops that make 23-56% of MATH-500 samples hit the 16,384-token limit.",
+ "references": {
+  "sweep-fp32w-lr3e-5": "full 26K, 1 epoch cosine 3e-5, 202 updates, v6e-32 fsdp32-pdbs1: MATH-500 30.8, GSM8K-Platinum 67.7, AIME 2026 0.0 (runs/gemma4-e4b-openr1-sftrl-20261112/results/eval-sweep-fp32w-lr3e-5.json)",
+  "full-fp32w-lr6e-5": "full 26K, cosine 6e-5 over 3 epochs (606 updates), v6e-32 fsdp32-pdbs1: MATH-500 ep1 26.1 / ep3 50.7 (results/eval-full-fp32w-lr6e-5-ep*.json); its epoch-1/2 checkpoints sit at a different point of their schedule than this experiment's",
+  "state": "runs/gemma4-e4b-openr1-sftrl-20261112/supervisor-state.json (read-only)"
+ },
+ "data": {
+  "full_uri": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/data/1b22ce843fa4-t1-h500-rl0.5-s0/sft/train.jsonl",
+  "full_rows": 25909,
+  "full_sha256": "2ff054a65333a29cae98d1f70a5ad33d649bdb12acc5424fbe6f7b28e8a5e84d",
+  "index": "/home/chenyenru/e4b-sft-data/train-index.jsonl.gz",
+  "index_sha256": "b5f698b6fa831427dd51c33c399a2e12805e510b45650121945938b8a3aba1ee",
+  "index_note": "one JSON line per row of train.jsonl, in order (i, offset, size, problem_id, source, tokens = target + <eos> as build_data.py counts them); built by /home/chenyenru/e4b-sft-data/build_index.py",
+  "local_full_copy": "/home/chenyenru/e4b-sft-data/train.jsonl",
+  "local_full_copy_note": "read only by `freeze`, to compute each arm file's expected SHA-256 offline; the arm files themselves are built and uploaded on a us-east5 TPU host"
+ },
+ "recipe": {
+  "commit": "c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774",
+  "path": "experiments/gemma4-e4b/openr1-sftrl/sft/recipe.json",
+  "sha256": "92688ca3fa38f4bb953e953b5a919f0b2e845ded49e6b64ac299292fc6f75981",
+  "maxtext_overrides": {
+   "weight_dtype": "float32"
+  },
+  "note": "the baseline runs' recipe and per-run override (sweep.json fp32_weights). The baseline sweep-fp32w-lr3e-5 trained at 5dfdbc1, whose recipe.json still said weight_dtype=bfloat16; its override replaced it, so the MaxText arguments are the same as recipe.json at c2eeacf with this override."
+ },
+ "worker": {
+  "commit": "ea373641c33e5190a1f1aaecb068b2f43aa8fef0",
+  "files": {
+   "run_sft.py": "bd5cb2554403447cf4e5ccc76f46b8ca5ede6aa7af0fc46a57319941ef1e40e2",
+   "batch_checks.py": "8115d9581a2635928b3e2239515a722ae56065ebdc49e24586b30e35f7b39537"
+  },
+  "note": "the committed worker the 60K and Codeforces runs stage over the c2eeacf clone (SFT_RECIPE_PATH, <eos> batch check, recipe data checksum); taken from git at this commit, not from the working tree"
+ },
+ "training": {
+  "zone": "us-east5-a",
+  "accelerators": [
+   "v5p-32",
+   "v5p-16"
+  ],
+  "accelerators_note": "both arms train on one type and layout (supervisor.LAYOUTS, first layout: fsdp16-pdbs2 / fsdp8-pdbs2), fixed by the first claim; not v5p-64 (the 26K sweep's) and not v6e (the 60K SFT and the Codeforces runs wait for those)",
+  "checkpoint_every_updates": 20,
+  "keep_resume_checkpoints": 2,
+  "output": "sft-lencap",
+  "output_prefix": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl",
+  "base_checkpoint": "gs://rebecca_east5/afterpretraining/gemma4-e4b/base-maxtext-11b8250e",
+  "model_revision": "11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd",
+  "pinned_note": "output prefix, base checkpoint (MaxText loads <base_checkpoint>/0/items) and model revision are pinned here, not read from sweep.json (another session may edit it): both arms and the evals use these values"
+ },
+ "eval": {
+  "commit": "c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774",
+  "schema": "e4b-openr1-math-benchmarks-v1",
+  "protocol_sha256": "062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805",
+  "accelerators": [
+   "v5p-32",
+   "v5p-16"
+  ],
+  "note": "controller/eval_60k.py's launcher (one us-east5-a v5p slice, one vLLM engine per chip); AIME 2026 n=16, MATH-500 n=4, GSM8K-Platinum n=1, temperature 0.6, 16,384 new tokens"
+ }
+}

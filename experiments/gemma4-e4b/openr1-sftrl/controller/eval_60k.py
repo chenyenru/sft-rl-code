@@ -22,7 +22,7 @@ PIN = 'c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774'
 REL_EVAL = (sweep.HERE / 'eval').relative_to(sweep.REPO).as_posix()
 SCRIPT = Path(__file__).with_name('run_eval_chips.sh')
 SCRIPT_SHA = '6334438b408968a45650ed2b08188f9b47f41004c67c5f86e85031a328b11711'
-ENGINE_SHA = '16bb30f5c95e2d6615b0a426e299709d427599d7af54b9e58f40d93c350dd7bc'
+ENGINE_SHA = 'f20991a864fae0a3be95190cafdcd0d9f0910d59e59f017a99c10608e2050127'   # 2026-11-29: clears vLLM's compile cache when disk is short
 REGION, ZONE, BUCKET = 'us-east5', 'us-east5-a', 'rebecca_east5'
 # v5p-64 left out (user 2026-11-29: "Yes, keep it off"): the resumed 26K sweep run full-fp32w-const-lr3e-5 is pinned to v5p-64.
 ACCELERATORS = ('v5p-32', 'v5p-16')

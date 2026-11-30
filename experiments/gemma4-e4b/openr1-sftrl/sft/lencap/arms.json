@@ -1,0 +1,143 @@
+{
+ "schema": "e4b-sft26k-lencap-arms-v1",
+ "generated_by": "controller/lencap.py freeze",
+ "spec_sha256": "981c8a4bd6b6d8b01f9b1439b99ffe047c59b22874ff08b6dc2136f2e579884b",
+ "parameters": {
+  "response_token_cap": 10240,
+  "control_seed": 0,
+  "learning_rate": 6e-05,
+  "epochs": 2
+ },
+ "global_batch_size": 128,
+ "rows": 22209,
+ "updates_per_epoch": 173,
+ "epochs": 2,
+ "updates": 346,
+ "epoch_checkpoint_updates": [
+  173,
+  346
+ ],
+ "save_steps": "173,346",
+ "untrained_row_passes": 130,
+ "partial_batch_note": "run_sft.py: updates = (rows // 128) x epochs, and the trainer stops there, so 130 of the 44418 row-passes are never trained (the baseline 1-epoch run: 53 of 25,909). MaxText (archived source; the pinned version is unverified offline) repeats the file `epochs` times before host sharding and batching, so a pass's last partial batch carries into the next and the epoch-k checkpoint is the state after k x 173 updates, not the exact end of pass k. The same in both arms (same row count, same hardware and layout).",
+ "full": {
+  "uri": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/data/1b22ce843fa4-t1-h500-rl0.5-s0/sft/train.jsonl",
+  "sha256": "2ff054a65333a29cae98d1f70a5ad33d649bdb12acc5424fbe6f7b28e8a5e84d",
+  "rows": 25909,
+  "index_sha256": "b5f698b6fa831427dd51c33c399a2e12805e510b45650121945938b8a3aba1ee",
+  "row_table_sha256": "a1f9f78e669fa7385209a23667fa9e6d736e41f253db90f981dcc0ab913a77e3",
+  "mean_response_tokens": 5849.0
+ },
+ "arms": {
+  "cap": {
+   "role": "cap",
+   "id": "cap10240",
+   "run": "lencap-cap10240-lr6e-5-2ep",
+   "rows": 22209,
+   "rows_file": "rows-cap10240.txt",
+   "rows_sha256": "3adee744c9ec8ef6e5e0a1c9c7abdc98d9cc92c9843ed62269e17ef086ba2682",
+   "row_table_sha256": "fa1098b7d0d233a0adcb2ab95a96928dbf7ef038eb5e389172049306b1eb47aa",
+   "tokens_sha256": "ceece10555b04d1ec6bdb6ae762654258d10f706fdd2b4d002571ae14e819d20",
+   "mean_response_tokens": 4697.1,
+   "max_response_tokens": 10239,
+   "rows_over_cap": 0,
+   "by_source": {
+    "amc_aime": 295,
+    "aops_forum": 2193,
+    "cn_contest": 2722,
+    "inequalities": 220,
+    "number_theory": 53,
+    "olympiads": 16607,
+    "olympiads_ref": 119
+   },
+   "first_full_batches": {
+    "rows": 22144,
+    "mean_response_tokens": 4696.9,
+    "by_source": {
+     "amc_aime": 295,
+     "aops_forum": 2190,
+     "cn_contest": 2716,
+     "inequalities": 220,
+     "number_theory": 52,
+     "olympiads": 16552,
+     "olympiads_ref": 119
+    }
+   },
+   "data_uri": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/data/1b22ce843fa4-t1-h500-rl0.5-s0-cap10240/sft/train.jsonl",
+   "train_jsonl_bytes": 366536196,
+   "recipe_file": "recipe-lencap-cap10240-lr6e-5-2ep.json",
+   "train_jsonl_sha256": "9a806f3e1eaa92e3038a7c3fc4542852ddb3dd8faf56202ec039233c8adfd345",
+   "recipe_sha256": "66b127c190c1af662e1de5aa4d96310ad0a6283f6c76e9bb777b04edb1231117"
+  },
+  "control": {
+   "role": "control",
+   "id": "ctrl10240s0",
+   "run": "lencap-ctrl10240s0-lr6e-5-2ep",
+   "rows": 22209,
+   "rows_file": "rows-ctrl10240s0.txt",
+   "rows_sha256": "bee6cefff5bce718316e0a0bf8025ff07caf0c5dc92166841b67f4cd382b3dcc",
+   "row_table_sha256": "7214cf146450a66088ca15bd3c1e65841885b44fafce7e46621d464e329af6c0",
+   "tokens_sha256": "e3bae5414f00f0dbe0628a65056eff7bfdd8633b6eca0543166f1918959c0ab9",
+   "mean_response_tokens": 5828.2,
+   "max_response_tokens": 16381,
+   "rows_over_cap": 3162,
+   "by_source": {
+    "amc_aime": 295,
+    "aops_forum": 2193,
+    "cn_contest": 2722,
+    "inequalities": 220,
+    "number_theory": 53,
+    "olympiads": 16607,
+    "olympiads_ref": 119
+   },
+   "first_full_batches": {
+    "rows": 22144,
+    "mean_response_tokens": 5829.8,
+    "by_source": {
+     "amc_aime": 295,
+     "aops_forum": 2191,
+     "cn_contest": 2716,
+     "inequalities": 220,
+     "number_theory": 52,
+     "olympiads": 16551,
+     "olympiads_ref": 119
+    }
+   },
+   "data_uri": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/data/1b22ce843fa4-t1-h500-rl0.5-s0-ctrl22209-cap10240-seed0/sft/train.jsonl",
+   "train_jsonl_bytes": 441909433,
+   "recipe_file": "recipe-lencap-ctrl10240s0-lr6e-5-2ep.json",
+   "train_jsonl_sha256": "829ecc4fbc73577d781da787555ae3477265cef0e643596dd1db112ac7b45cae",
+   "recipe_sha256": "11308699875c7459749cdb3d6723074c6d38b2d8e7e63c02ca696dfb0350a58d"
+  }
+ },
+ "eval_labels": [
+  {
+   "label": "lencap-cap10240-lr6e-5-2ep-ep2",
+   "role": "cap",
+   "run": "lencap-cap10240-lr6e-5-2ep",
+   "epoch": 2,
+   "update": 346
+  },
+  {
+   "label": "lencap-ctrl10240s0-lr6e-5-2ep-ep2",
+   "role": "control",
+   "run": "lencap-ctrl10240s0-lr6e-5-2ep",
+   "epoch": 2,
+   "update": 346
+  },
+  {
+   "label": "lencap-cap10240-lr6e-5-2ep-ep1",
+   "role": "cap",
+   "run": "lencap-cap10240-lr6e-5-2ep",
+   "epoch": 1,
+   "update": 173
+  },
+  {
+   "label": "lencap-ctrl10240s0-lr6e-5-2ep-ep1",
+   "role": "control",
+   "run": "lencap-ctrl10240s0-lr6e-5-2ep",
+   "epoch": 1,
+   "update": 173
+  }
+ ]
+}

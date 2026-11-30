@@ -431,14 +431,17 @@ def engine_files(tmp_path):
       'if [[ -n $LIST_ERROR ]]; then printf "%s\\n" "$LIST_ERROR" >&2; exit 1; fi\n')
   fake_gcloud.chmod(0o755)
   fake_df = tmp_path / 'df'
-  fake_df.write_text('#!/bin/sh\nprintf "%sG\\n" "$FREE_GB"\n')
+  # free space rises to FREE_AFTER_GB once the vLLM compile cache is gone (FREE_GB while it exists)
+  fake_df.write_text('#!/bin/sh\nif test -d "$VLLM_CACHE_ROOT/torch_compile_cache"; then printf "%sG\\n" "$FREE_GB"; '
+                     'else printf "%sG\\n" "${FREE_AFTER_GB:-$FREE_GB}"; fi\n')
   fake_df.chmod(0o755)
   script.with_name('host_setup.sh').write_text('test -d "$HOST_BASE/models"\n')
   env = dict(os.environ, PATH=f'{tmp_path}:/usr/bin:/bin', HOST_BASE=str(tmp_path / 'shared'), CHUNKS='20',
              LABEL='sft60k-ep1', PROTOCOL_KEY=PROTOCOL_SHA[:12], RUNTIME=str(tmp_path), CKPT='fake-ckpt',
              MODEL_REVISION='test', REPO=str(tmp_path), OUT_PREFIX=out, EVAL_KEY='test', HOSTS='4', CHIP='0', WORKER='0',
              PROTOCOL_SHA=PROTOCOL_SHA, BENCHMARKS_SHA=hashlib.sha256(pinned_file('benchmarks.jsonl')).hexdigest(),
-             LIST_OUTPUT='', LIST_ERROR='', FREE_GB='0', CALLS=str(tmp_path / 'gcloud-calls'), COMPARE='')
+             LIST_OUTPUT='', LIST_ERROR='', FREE_GB='0', CALLS=str(tmp_path / 'gcloud-calls'), COMPARE='',
+             VLLM_CACHE_ROOT=str(tmp_path / 'vllm-cache'), FREE_AFTER_GB='')   # never the test runner's own cache
   (tmp_path / 'shared/models').mkdir(parents=True)
   return script, env
 
@@ -471,6 +474,41 @@ def test_chunk_listing_is_fail_closed(tmp_path, engine_files, runner, listing):
     assert proc.returncode != 0 and 'EVAL_FAILED disk:' in proc.stdout
     assert 'EVAL_FAILED listing:' not in proc.stdout
 
+
+
+@pytest.mark.parametrize('after', ['60', '35'])
+def test_low_disk_clears_only_the_vllm_compile_cache(tmp_path, engine_files, after):
+  script, env = engine_files
+  env.update(LIST_ERROR='ERROR: One or more URLs matched no objects.', FREE_GB='31', FREE_AFTER_GB=after)
+  cache = Path(env['VLLM_CACHE_ROOT'])
+  (cache / 'torch_compile_cache/aefbfaf086/rank_0_0').mkdir(parents=True)
+  (cache / 'torch_compile_cache/aefbfaf086/rank_0_0/entry').write_text('x')
+  (cache / 'modelinfos').mkdir()
+  rpy = tmp_path / 'venv/bin/python'
+  rpy.parent.mkdir(parents=True)
+  rpy.write_text('#!/bin/sh\necho CONVERT_CALLED\nexit 7\n')
+  rpy.chmod(0o755)
+  proc = subprocess.run(['bash', '-c', ev.ENGINE, 'eval-engine', str(script), str(tmp_path / 'attempt')],
+                        env=env, capture_output=True, text=True, timeout=10)
+  assert not (cache / 'torch_compile_cache').exists() and (cache / 'modelinfos').is_dir()
+  if after == '60':
+    assert 'CONVERT_CALLED' in proc.stdout and 'EVAL_FAILED disk' not in proc.stdout
+  else:
+    assert proc.returncode != 0 and 'EVAL_FAILED disk: 35 GB free' in proc.stdout and 'CONVERT_CALLED' not in proc.stdout
+
+
+def test_enough_disk_keeps_the_vllm_compile_cache(tmp_path, engine_files):
+  script, env = engine_files
+  env.update(LIST_ERROR='ERROR: One or more URLs matched no objects.', FREE_GB='80')
+  cache = Path(env['VLLM_CACHE_ROOT']) / 'torch_compile_cache'
+  cache.mkdir(parents=True)
+  rpy = tmp_path / 'venv/bin/python'
+  rpy.parent.mkdir(parents=True)
+  rpy.write_text('#!/bin/sh\necho CONVERT_CALLED\nexit 7\n')
+  rpy.chmod(0o755)
+  proc = subprocess.run(['bash', '-c', ev.ENGINE, 'eval-engine', str(script), str(tmp_path / 'attempt')],
+                        env=env, capture_output=True, text=True, timeout=10)
+  assert 'CONVERT_CALLED' in proc.stdout and cache.is_dir()
 
 @pytest.mark.parametrize('filename', ['protocol.json', 'benchmarks.jsonl'])
 def test_engine_rejects_changed_pinned_inputs_before_gcloud(tmp_path, engine_files, filename):
