@@ -132,7 +132,7 @@ def build():
                (legacy.olmicro_rl, legacy.OLMICRO / 'rl/layouts.py', 1024 + 32768),
                (legacy.deepscaler_rl, legacy.DEEPSCALER / 'runtime/layouts.py', 1024 + 8192)]
   for loader, path, max_target in rl_tables:
-    lays, model, recipe, _, _ = loader()
+    lays, model, recipe, _, top = loader()
     file_notes, per_acc = _comments(path)
     file = f'{model.name}-rl'
     out = {}
@@ -143,6 +143,7 @@ def build():
     docs[file] = dict(schema_version=store.SCHEMA_VERSION, model=model.name, kind='rl',
                       sized_for=dict(prompts_per_update=recipe.prompts_per_update, generations=recipe.generations,
                                      extra_prompts=recipe.extra_prompts, max_target_length=max_target),
+                      recipe_settings={k: top[k] for k in store.RECIPE_SETTINGS if k in top},
                       notes=file_notes, source=str(path.relative_to(REPO)) + ' (+ recipe.yml for recipe-level settings)',
                       layouts=out)
   return docs

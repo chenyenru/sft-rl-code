@@ -8,6 +8,12 @@
     "extra_prompts": 8,
     "max_target_length": 9216
   },
+  "recipe_settings": {
+    "hbm_utilization_vllm": 0.6,
+    "enable_dp_attention": true,
+    "allow_split_physical_axes": true,
+    "rollout_data_parallelism": 1
+  },
   "notes": "Hardware layouts for the Gemma 4 26B-A4B DeepScaleR DAPO recipe.\n\nThe recipe (16 prompts x 16 samples per rollout step, 8 prompts per optimizer\nupdate, 1,024 prompt + 8,192 response tokens) is identical on every layout;\nonly its mapping onto the TPU differs. Each host has 4 chips.\n\nvLLM's TPU KV page size: 16 tokens by default, raised to 32 at 256 sequences (\"Increase the page size from 16 to 32 to avoid SMEM OOM\"). vllm_num_gpu_blocks_override counts these pages, not 128-token blocks.",
   "source": "experiments/gemma4-26b-a4b/deepscaler-dapo/runtime/layouts.py (+ recipe.yml for recipe-level settings)",
   "layouts": {

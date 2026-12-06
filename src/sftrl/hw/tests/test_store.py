@@ -200,3 +200,41 @@ def test_sweep_table_returns_fresh_copies():
 def test_sweep_entry_refuses_rl():
   with pytest.raises(ValueError):
     store.sweep_entry(store.load('gemma4-e4b-rl')[0][0])
+
+
+@pytest.mark.parametrize('stem,recipe', [
+    ('gemma4-e4b-rl', 'experiments/gemma4-e4b/openr1-sftrl/rl/zero/recipe.yml'),
+    ('olmicro-2.7b-rl', 'experiments/olmicro/label-budget/rl/recipe.yml'),
+    ('gemma4-26b-a4b-rl', 'experiments/gemma4-26b-a4b/deepscaler-dapo/recipe.yml')])
+def test_recipe_settings_match_the_recipe(stem, recipe):
+  """SWITCH_PLAN.md step 2: recipe_settings records the hardware settings recipe.yml sets at top level."""
+  import yaml  # pylint: disable=import-outside-toplevel
+  top = {k: v for k, v in yaml.safe_load(open(legacy.REPO / recipe)).items() if not isinstance(v, dict)}
+  doc = json.load(open(store.DIR / f'{stem}.json'))
+  assert doc['recipe_settings'] == {k: top[k] for k in store.RECIPE_SETTINGS if k in top}
+
+
+def test_recipe_settings_only_in_rl_files():
+  doc = json.load(open(store.DIR / 'gemma4-e4b-sft.json'))
+  doc['recipe_settings'] = {'hbm_utilization_vllm': 0.4}
+  with pytest.raises(store.LayoutFileError, match='rl files only'):
+    store.parse(doc)
+  rl = _doc()
+  rl['recipe_settings'] = {'hbm_utilization_vllm': '0.4'}
+  with pytest.raises(store.LayoutFileError, match='wrong type'):
+    store.parse(rl)
+
+
+@pytest.mark.parametrize('script,stem,var', [
+    ('experiments/gemma4-e4b/openr1-sftrl/rl/zero/remote_rl.sh', 'gemma4-e4b-rl', 'zero'),
+    ('experiments/olmicro/tpu-parity/tools/remote.sh', 'olmicro-2.7b-rl', 'lb/rl'),
+])
+def test_staging_ships_the_file_in_hash_order(script, stem, var):
+  """SWITCH_PLAN.md step 2 phase A: the JSON follows layouts.py both in the files copied to each worker and in the
+  names the worker hashes, so the two hashes match."""
+  text = (legacy.REPO / script).read_text()
+  block = text.split('  rl)')[-1] if '  rl)' in text else text
+  files = re.search(r'files=\(([^)]*)\)', block).group(1).split()
+  names = re.search(r'names="([^"]*)"', block).group(1).split()
+  assert files[files.index(f'"${var}/layouts.py"') + 1] == f'"$repo/src/sftrl/hw/layouts/{stem}.json"'
+  assert names[names.index('layouts.py') + 1] == f'{stem}.json'
