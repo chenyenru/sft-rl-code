@@ -112,6 +112,11 @@ def brief(cfg=None, journal_entries=2):
   if len(pend) > 12:
     lines.append(f'- ... {len(pend) - 12} older: `hx.py events --pending`')
   plan = planlib.load()
+  qs = planlib.questions(plan)
+  if qs:
+    lines += ['', f'## Questions for the user ({len(qs)}; raise these first, then `hx.py plan answer ID "..."`)']
+    for it in qs:
+      lines.append(f'- {it["id"]} [{it.get("status")}{", auto-started" if it.get("auto_started") else ""}]: {it["question"]}')
   ledger = store.load_json(sd / 'ledger.json', {})
   budget = (plan.get('budget') or {}).get('chip_hours')
   lines += ['', f'## Plan (budget: {ledger.get("total", 0):.0f} of {budget} chip-hours used since '

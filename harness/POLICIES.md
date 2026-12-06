@@ -40,6 +40,7 @@ interactive session asks you to confirm, and a headless orchestrator run is refu
 | Keep the latest two verified checkpoints, and all unverified ones | [AG] Checkpoints | prompt |
 | Figures follow the lab figure guide | [HO] | prompt (`figure-guide` skill) |
 | Only you approve new work: a plan item becomes `ready` only by your edit; launches are capped by chip-hours | harness | `hx plan` refuses `ready` in headless runs; guard blocks direct edits to `plan.json`; `plan start` checks the budget |
+| Sessions decide covered questions without you: continue an approved run to the first of its authorized chip-hours or target, retry in the same region as the same run, start the next stage of a design you approved (recorded decision, gates passed) as an auto item, evaluate finished checkpoints. Anything no grant covers is recorded as waiting, kept unstartable, and notified once by the owning session; Hugging Face publishing and stopping capacity holds stay forbidden | user 2026-12-02 ("Yes, apply it"); `CLAUDE.md` "Decisions without the user" | prompt; `plan start` admits an auto item only if its estimate fits the auto caps (250 per item, 1,000 total) and the budget, but does not meter spend; `plan auto` and `propose --auto` refuse training in headless runs |
 
 ## Codex
 
