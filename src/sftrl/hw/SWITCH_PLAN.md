@@ -1,6 +1,6 @@
 # Plan: switch the launchers to `src/sftrl/hw/layouts/*.json`
 
-Status: steps 0 and 1 merged (PR #4, 2026-12-05). Step 2 built and tested on branch `sftrl-hw-step2`, not landed. Steps 3 and 4 not started.
+Status: steps 0 and 1 merged (PR #4, 2026-12-05). Step 2 phase A merged (PR #5) and in the main checkout since 2026-12-06T05:33:55Z; phase B lands next. Steps 3 and 4 not started.
 
 ## Goal
 
@@ -97,16 +97,26 @@ before landing is only a snapshot, so land in two commits instead:
    `convert_legacy` writes it; and the regenerated RL files. With the old `layouts.py` tables still in place, the extra
    staged file is ignored and both hashes include it, so this is safe at any moment.
 2. **Phase B, switch to the shims:** the two `layouts.py` shims, the driver host tables, `convert_legacy` no longer
-   writing the E4B/OLMicro RL files, and the step 2 tests. Land it once no staging call that started before phase A is
-   still running. Any call that starts after phase A already ships the JSON. To check, compare start times with the
-   phase A landing time:
+   writing the E4B/OLMicro RL files, and the step 2 tests. Fast-forward the main checkout only when no RL staging call
+   is running at all and neither RL driver holds an open claim (`"open": null` in its `state.json`), and do it right
+   after the check. A staging call that is running when phase B lands can hash the old `layouts.py` and then copy the
+   new one, and the worker rejects that with `STAGE_MISMATCH` (Codex c20261205-213522). A driver stages only after it
+   claims a slice and the slice is ready, so with no open claim nothing can start staging in the seconds between the
+   check and the fast-forward:
 
 ```bash
-ps -o lstart=,args= -p "$(pgrep -d, -f 'remote_rl.sh|remote.sh (stage|rl) ')" 2>/dev/null || echo "no RL staging in progress"
+pgrep -af '^bash [^ ]*remote(_rl)?\.sh (stage|rl) ' || echo "no RL staging in progress"
+grep -H '"open"' <each RL driver's OUT_DIR>/state.json        # both must show "open": null
 ```
+
+The pattern is anchored to the `bash .../remote.sh stage|rl ...` and `bash .../remote_rl.sh rl ...` commands the drivers
+start. An unanchored one also matched other processes whose arguments mention the script names (another session's
+Codex review did).
 
 Both running drivers keep their imported host tables, which are identical, and pick up the new files on their next
 attempt without a restart.
+
+Landed: phase A merged in PR #5 (89bbca07) and reached the main checkout at 2026-12-06T05:33:55Z. Phase B follows.
 
 Original plan text:
 

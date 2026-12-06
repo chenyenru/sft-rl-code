@@ -28,7 +28,7 @@ sys.path.insert(0, str(TOOLS))
 import probe_driver as pd  # noqa: E402  pylint: disable=wrong-import-position
 import rl_driver  # noqa: E402  pylint: disable=wrong-import-position
 
-LAYOUT_HOSTS = {'v5p-32': 4, 'v5p-64': 8, 'v6e-32': 8}
+LAYOUT_HOSTS = rl_driver._layout_hosts(HERE / 'layouts.py', '_e4b_rl_layouts')   # pylint: disable=protected-access
 rl_driver.BUCKETS = {'us-east5': 'rebecca_east5'}
 rl_driver.RL_ACCS = tuple(LAYOUT_HOSTS)
 rl_driver.HOSTS.update(LAYOUT_HOSTS)

@@ -21,8 +21,13 @@ Every hardware setting is written out, with no hidden defaults. Each layout carr
 the old comments) and `verified` (runs it trained in, with the evidence and any recipe difference). Unknown or missing
 keys are errors.
 
-Until the launchers read these files, the old tables stay the source of truth. Edit a table, then run
-`python3 -m sftrl.hw.convert_legacy`; `tests/test_store.py` fails if the two drift.
+Which file to edit (see `SWITCH_PLAN.md`):
+- `gemma4-e4b-rl.json`, `olmicro-2.7b-rl.json`: edit directly. Their `layouts.py` modules read them (step 2).
+- `gemma4-e4b-sft.json`: `supervisor.py` reads it, but until step 4 keep `sft/sweep.json` identical. Edit `sweep.json`,
+  then run `python3 -m sftrl.hw.convert_legacy`.
+- `gemma4-26b-a4b-rl.json`: a record. DeepScaleR's own `runtime/layouts.py` stays the source.
+
+`tests/test_store.py` fails if a generated file drifts from its table.
 
 Rules checked:
 - hosts and devices match the slice;
