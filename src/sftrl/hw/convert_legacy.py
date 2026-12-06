@@ -1,7 +1,9 @@
 """Write src/sftrl/hw/layouts/*.json from today's tables: PYTHONPATH=src python3 -m sftrl.hw.convert_legacy [--check]
 
-Transitional: while the supervisors and entries still read their own tables, this keeps the JSON files in step with
-them, and tests/test_store.py fails if the two drift. Comments above each accelerator in a layouts.py become that
+Transitional: it keeps the JSON files in step with the tables that are still edited by hand, and tests/test_store.py
+fails if the two drift. Since SWITCH_PLAN.md step 2 that is sft/sweep.json (for gemma4-e4b-sft) and DeepScaleR's
+runtime/layouts.py (gemma4-26b-a4b-rl, not switched). gemma4-e4b-rl.json and olmicro-2.7b-rl.json are now the source:
+their layouts.py modules read them, so edit those two JSON files directly; this script no longer writes them. Comments above each accelerator in a layouts.py become that
 layout's "notes"; the module docstring and the comments before the first key become the file's "notes". "verified"
 comes from the EVIDENCE table below (run records, READMEs, the journal), cited per entry. --check writes nothing and
 exits 1 if a file would change.
@@ -47,13 +49,9 @@ EVIDENCE = {
                      'tree when the write-up was committed')],
 }
 
-# Converter notes appended to a file's notes, for facts found after the comments were written.
-ADDENDA = {
-    'olmicro-2.7b-rl': '2026-12-05 sizing check (journal): the recipe sends (32 + 16 extra) x 8 = 384 sequences per '
-                       'generation call; these layouts admit 256 at once, so 128 queue. Notes that say "the 256 '
-                       'sequences of a step" predate dynamic_sampling_extra_prompts 16, and some per-layout notes '
-                       'still describe the earlier FSDP-only trainer shapes before the TP 4 change.',
-}
+# Converter notes appended to a file's notes, for facts found after the comments were written. (The OLMicro sizing
+# note moved into olmicro-2.7b-rl.json itself when that file became the source in step 2.)
+ADDENDA = {}
 
 SFT_NOTES = ('E4B SFT layouts from sft/sweep.json (the supervisor tries them in order; the next one after an OOM). '
              'OLMicro SFT reads the same table and keeps only whole-batch layouts.')
@@ -128,9 +126,8 @@ def build():
                                    weight_dtype=sft['precision']['weight_dtype']),
                     notes=SFT_NOTES, source='experiments/gemma4-e4b/openr1-sftrl/sft/sweep.json', layouts=out)
 
-  rl_tables = [(legacy.e4b_rl, legacy.E4B / 'rl/zero/layouts.py', 1024 + 16384),
-               (legacy.olmicro_rl, legacy.OLMICRO / 'rl/layouts.py', 1024 + 32768),
-               (legacy.deepscaler_rl, legacy.DEEPSCALER / 'runtime/layouts.py', 1024 + 8192)]
+  # E4B and OLMicro RL are no longer generated (step 2): their layouts.py modules read the JSON files.
+  rl_tables = [(legacy.deepscaler_rl, legacy.DEEPSCALER / 'runtime/layouts.py', 1024 + 8192)]
   for loader, path, max_target in rl_tables:
     lays, model, recipe, _, top = loader()
     file_notes, per_acc = _comments(path)

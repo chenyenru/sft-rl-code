@@ -1,0 +1,201 @@
+{
+ "note": "LAYOUTS and command_args() of the E4B and OLMicro RL layouts.py tables at commit 44671ee2, before SWITCH_PLAN.md step 2 replaced them with shims. Frozen: the step 2 tests compare the shims with it.",
+ "tables": {
+  "gemma4-e4b-rl": {
+   "v5p-32": {
+    "layout": {
+     "hosts": 4,
+     "devices": 16,
+     "micro": 2,
+     "fsdp": 16,
+     "tp": 1,
+     "rollout_dp": 1,
+     "rollout_tp": 2,
+     "rollout_ep": 8,
+     "max_num_seqs": 48,
+     "offload": false,
+     "dp_attention": true
+    },
+    "argv": [
+     "train_micro_batch_size=2",
+     "ici_fsdp_parallelism=16",
+     "ici_tensor_parallelism=1",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=2",
+     "rollout_expert_parallelism=8",
+     "max_num_seqs=48",
+     "rl_offload_to_cpu=false",
+     "enable_dp_attention=true"
+    ]
+   },
+   "v5p-64": {
+    "layout": {
+     "hosts": 8,
+     "devices": 32,
+     "micro": 4,
+     "fsdp": 32,
+     "tp": 1,
+     "rollout_dp": 1,
+     "rollout_tp": 2,
+     "rollout_ep": 16,
+     "max_num_seqs": 24,
+     "offload": false,
+     "dp_attention": true
+    },
+    "argv": [
+     "train_micro_batch_size=4",
+     "ici_fsdp_parallelism=32",
+     "ici_tensor_parallelism=1",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=2",
+     "rollout_expert_parallelism=16",
+     "max_num_seqs=24",
+     "rl_offload_to_cpu=false",
+     "enable_dp_attention=true"
+    ]
+   },
+   "v6e-32": {
+    "layout": {
+     "hosts": 8,
+     "devices": 32,
+     "micro": 2,
+     "fsdp": 16,
+     "tp": 2,
+     "rollout_dp": 1,
+     "rollout_tp": 8,
+     "rollout_ep": 4,
+     "max_num_seqs": 24,
+     "offload": false,
+     "dp_attention": true,
+     "split_axes": true,
+     "hbm": 0.5
+    },
+    "argv": [
+     "train_micro_batch_size=2",
+     "ici_fsdp_parallelism=16",
+     "ici_tensor_parallelism=2",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=8",
+     "rollout_expert_parallelism=4",
+     "max_num_seqs=24",
+     "rl_offload_to_cpu=false",
+     "enable_dp_attention=true",
+     "allow_split_physical_axes=true",
+     "hbm_utilization_vllm=0.5"
+    ]
+   }
+  },
+  "olmicro-2.7b-rl": {
+   "v6e-8": {
+    "layout": {
+     "hosts": 1,
+     "devices": 8,
+     "micro": 1,
+     "fsdp": 8,
+     "tp": 1,
+     "rollout_dp": 1,
+     "rollout_tp": 8,
+     "max_num_seqs": 256,
+     "offload": true,
+     "block_size": 256
+    },
+    "argv": [
+     "train_micro_batch_size=1",
+     "ici_fsdp_parallelism=8",
+     "ici_tensor_parallelism=1",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=8",
+     "max_num_seqs=256",
+     "rl_offload_to_cpu=true"
+    ]
+   },
+   "v5p-8": {
+    "layout": {
+     "hosts": 1,
+     "devices": 4,
+     "micro": 1,
+     "fsdp": 4,
+     "tp": 1,
+     "rollout_dp": 1,
+     "rollout_tp": 4,
+     "max_num_seqs": 256,
+     "offload": true,
+     "block_size": 256
+    },
+    "argv": [
+     "train_micro_batch_size=1",
+     "ici_fsdp_parallelism=4",
+     "ici_tensor_parallelism=1",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=4",
+     "max_num_seqs=256",
+     "rl_offload_to_cpu=true"
+    ]
+   },
+   "v6e-32": {
+    "layout": {
+     "hosts": 8,
+     "devices": 32,
+     "micro": 1,
+     "fsdp": 8,
+     "tp": 4,
+     "rollout_dp": 1,
+     "rollout_tp": 16,
+     "rollout_ep": 2,
+     "max_num_seqs": 64,
+     "offload": false,
+     "dp_attention": true,
+     "block_size": 256,
+     "hbm": 0.3,
+     "split_axes": true
+    },
+    "argv": [
+     "train_micro_batch_size=1",
+     "ici_fsdp_parallelism=8",
+     "ici_tensor_parallelism=4",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=16",
+     "max_num_seqs=64",
+     "rl_offload_to_cpu=false",
+     "enable_dp_attention=true",
+     "rollout_expert_parallelism=2",
+     "skip_jax_distributed_system=false",
+     "hbm_utilization_vllm=0.3",
+     "allow_split_physical_axes=true"
+    ]
+   },
+   "v6e-64": {
+    "layout": {
+     "hosts": 16,
+     "devices": 64,
+     "micro": 2,
+     "fsdp": 16,
+     "tp": 4,
+     "rollout_dp": 1,
+     "rollout_tp": 16,
+     "rollout_ep": 4,
+     "max_num_seqs": 32,
+     "offload": false,
+     "dp_attention": true,
+     "block_size": 256,
+     "hbm": 0.3,
+     "split_axes": true
+    },
+    "argv": [
+     "train_micro_batch_size=2",
+     "ici_fsdp_parallelism=16",
+     "ici_tensor_parallelism=4",
+     "rollout_data_parallelism=1",
+     "rollout_tensor_parallelism=16",
+     "max_num_seqs=32",
+     "rl_offload_to_cpu=false",
+     "enable_dp_attention=true",
+     "rollout_expert_parallelism=4",
+     "skip_jax_distributed_system=false",
+     "hbm_utilization_vllm=0.3",
+     "allow_split_physical_axes=true"
+    ]
+   }
+  }
+ }
+}

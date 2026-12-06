@@ -17,14 +17,27 @@ import os
 import pathlib
 import signal
 import subprocess
+import importlib.util
+import pathlib
 import sys
 import time
 
 import probe_driver as pd
 
+
+def _layout_hosts(path, name):
+  """{accelerator: TPU workers} from an RL layouts.py (which reads its src/sftrl/hw/layouts JSON file), loaded under
+  its own module name so two experiments' layouts.py can share a process (gemma4-e4b rl/zero/driver.py imports this)."""
+  spec = importlib.util.spec_from_file_location(name, path)
+  mod = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(mod)
+  return {acc: l['hosts'] for acc, l in mod.LAYOUTS.items()}
+
 BUCKETS = {'us-east5': 'rebecca_east5', 'europe-west4': 'rebecca_europe_west4'}
-RL_ACCS = ('v6e-8', 'v5p-8', 'v6e-32', 'v6e-64')
-HOSTS = {'v6e-8': 1, 'v5p-8': 1, 'v6e-32': 8, 'v6e-64': 16}   # TPU workers per slice (label-budget/rl/layouts.py 'hosts')
+# TPU workers per slice, from label-budget/rl/layouts.py 'hosts' (src/sftrl/hw/SWITCH_PLAN.md step 2)
+HOSTS = _layout_hosts(pathlib.Path(__file__).resolve().parents[2] / 'label-budget' / 'rl' / 'layouts.py',
+                      '_olmicro_rl_layouts')
+RL_ACCS = tuple(HOSTS)
 pd.CHIPS.update({'v6e-32': 32, 'v6e-64': 64}) # chips billed per slice (probe_driver knows the single-host ones)
 # seconds the reserve also needs: the TPU check before cleanup (120), the result reads' retry sleeps (3 x 30) and the
 # gone_or() TPU check (120) (Codex 2026-12-03)
