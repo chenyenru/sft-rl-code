@@ -1,0 +1,110 @@
+# MaxText RL config: OLMicro-2.7B base, RL-Zero (r=0) on the label-budget pool (plan item olmicro-27b-rlzero-b20k).
+# The OLMicro paper's RL-Zero settings (Table 23: GRPO / Olmo 3 recipe: per-token loss, no std normalization, no KL,
+# clip 0.2 / 0.272; 32 prompts x 8 rollouts; constant LR 1e-6, no warmup; T 1.0, top-p 1.0; 32K responses), with the
+# shared prompt and reward (user 2026-12-03). Std normalization off = tunix's "drgrpo" advantage estimator, set by
+# entry.py (train_rl does not expose it). Constant-reward groups are dropped online and replaced (dapo dynamic
+# sampling). Hardware mapping comes from layouts.py; ${...} paths are filled in by the launcher.
+
+base_config: "post_train/rl.yml"
+
+model_name: "olmicro-2.7b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${TOKENIZER}"
+scan_layers: false
+load_parameters_path: "${BASE_CKPT}"
+
+chat_template_path: "${PROMPTS}/chat_template.jinja"
+dataset_type: "hf"
+hf_train_files: "${DATA}"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${RLDIR}/process_data.py"
+reward_functions_path: "${RLDIR}/reward.py"
+reward_functions: "shared_format_math"
+
+batch_size: 32                 # prompts per rollout step
+rollout_micro_batch_size: 32   # one generation call per step (micro 1 would call DAPO once per prompt)
+num_batches: ${NUM_BATCHES}    # 400 for the run, 2 for a smoke test
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 8
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.272
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 32           # one optimizer update per rollout step
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true
+  dynamic_sampling_max_rounds: 4
+  dynamic_sampling_seed: 20261203
+  dynamic_sampling_extra_prompts: 16
+  overlong_buffer_length: 0     # no overlong shaping: a truncated sample scores by the reward alone
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+
+learning_rate: 1.0e-6
+learning_rate_schedule_steps: ${NUM_BATCHES}
+warmup_steps_fraction: 0.0
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.0
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: 1024
+max_target_length: ${MAX_TARGET}  # 1,024 prompt + 32,768 response for the run (33792); shorter for a smoke test
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+attention: "flash"
+remat_policy: "full"
+# num_vocab_tiling is rejected by the RL config validator; full-vocabulary logits at 33,792 tokens are the open memory
+# question (Codex 2026-12-03): a smoke test at a shorter cap checks the pipeline first.
+packing: false
+
+use_weight_converter: false
+async_scheduling: false
+hbm_utilization_vllm: 0.35       # vLLM stays resident during updates (offload is a no-op for this sampler); the GDN state is
+                                 # capped at one slot per request, so 0.35 still holds 256 sequences (smoke attempt 2 OOMed at 0.6)
+vllm_hf_overrides:
+  architectures: ["MaxTextForCausalLM"]
+  max_position_embeddings: 65536
+vllm_additional_config:
+  maxtext_config:
+    model_name: "olmicro-2.7b"
+    model_call_mode: "inference"
+    log_config: false
+    weight_dtype: "bfloat16"
+
+trainer_devices_fraction: 1.0
+sampler_devices_fraction: 1.0
+use_pathways: false
+skip_jax_distributed_system: true
+enable_single_controller: false
+hardware: "tpu"
+
+enable_dropout: false
+dropout_rate: 0.0
+enable_tunix_perf_metrics: false
+log_period: 1
+enable_wandb: true
+wandb_project_name: "olmicro-label-budget"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: 10              # full fp32 train state (~43 GB) every 10 steps; save_checkpoint_on_completion keeps the last
+max_num_checkpoints_to_keep: 2
+save_checkpoint_on_completion: true
+checkpoint_storage_use_ocdbt: false
+checkpoint_storage_use_zarr3: false
+base_output_directory: "${OUTPUT}"
+run_name: "${RUN_NAME}"
