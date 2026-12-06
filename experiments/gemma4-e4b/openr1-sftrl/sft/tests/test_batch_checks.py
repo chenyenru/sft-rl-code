@@ -121,3 +121,29 @@ def test_unpacked_check_rejects_a_packed_row():
   row = packed_row([EX1, EX2])
   with pytest.raises(ValueError):
     check_sft_batch({k: np.array([row[k]]) for k in ("inputs", "targets", "targets_segmentation")})
+
+
+def test_no_bos_model(monkeypatch):
+  """SFT_BOS_ID=none, SFT_EOS_ID=100257 (OLMicro): rows without a BOS pass; the <eos> rules still apply."""
+  import importlib
+  import numpy as np
+  monkeypatch.setenv('SFT_EOS_ID', '100257')
+  monkeypatch.setenv('SFT_BOS_ID', 'none')
+  import batch_checks
+  bc = importlib.reload(batch_checks)
+  try:
+    pad = 100277
+    inputs = np.array([[11, 12, 13, 14, 100257, pad, pad]])
+    targets = np.array([[pad, pad, 14, 100257, pad, pad, pad]])
+    weight = np.array([[0, 0, 1, 1, 0, 0, 0]])
+    assert bc.check_sft_batch(dict(inputs=inputs, targets=targets, targets_segmentation=weight)) == 1
+    bad = np.array([[pad, pad, 14, 15, pad, pad, pad]])
+    try:
+      bc.check_sft_batch(dict(inputs=inputs, targets=bad, targets_segmentation=weight))
+      raise AssertionError('missing <eos> was not caught')
+    except ValueError:
+      pass
+  finally:
+    monkeypatch.delenv('SFT_EOS_ID')
+    monkeypatch.delenv('SFT_BOS_ID')
+    importlib.reload(batch_checks)

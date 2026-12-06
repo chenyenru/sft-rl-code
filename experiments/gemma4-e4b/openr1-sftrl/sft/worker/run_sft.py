@@ -111,6 +111,55 @@ def keep_latest(options=None):
 
 
 tunix_checkpoint_options.resolve_checkpointing_defaults = keep_latest
+
+# tunix's restore target for the optimizer state recomputes every leaf's sharding from its logical-axis metadata
+# (nnx.get_named_sharding), only to give unsharded scalars a replicated sharding. On the OLMicro NNX decoder that maps
+# a kernel's two dimensions to the same mesh axis (fsdp_transpose) and resume fails with DuplicateSpecError (2026-12-04,
+# olmicro27b-sft-b20k lr 4e-5, 3 attempts). Fallback only on that error, so other models keep tunix's own targets: each
+# leaf keeps the NamedSharding it has in the live (training) optimizer state, and anything else is replicated.
+from tunix.sft import checkpoint_manager as tunix_checkpoint_manager  # noqa: E402
+original_fix_sharding = tunix_checkpoint_manager._fix_sharding  # pylint: disable=protected-access
+
+
+def live_sharding_targets(state):
+  leaves = jax.tree_util.tree_leaves(state)
+  mesh = next((x.sharding.mesh for x in leaves if isinstance(getattr(x, 'sharding', None), jax.sharding.NamedSharding)),
+              None)
+  if mesh is None:
+    return state
+  replicated = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec())
+
+  def target(path, x):
+    shd, shape = getattr(x, 'sharding', None), getattr(x, 'shape', ())
+    if not isinstance(shd, jax.sharding.NamedSharding):
+      if shape:   # only scalars may be replicated (Codex 2026-12-04): a full tensor would land unsharded
+        raise ValueError(f'optimizer-state leaf {jax.tree_util.keystr(path)} {shape} has no NamedSharding')
+      shd = replicated
+    return jax.ShapeDtypeStruct(shape, getattr(x, 'dtype', jax.numpy.asarray(x).dtype), sharding=shd)
+  return jax.tree_util.tree_map_with_path(target, state)
+
+
+def size_one_duplicates(e):
+  """True when every mesh axis the rejected spec repeats has size 1 (a no-op for placement)."""
+  pspec, mesh = getattr(e, 'pspec', None), getattr(e, 'mesh', None)
+  if pspec is None or mesh is None:
+    return False
+  axes = [a for d in pspec if d is not None for a in (d if isinstance(d, tuple) else (d,))]
+  dups = {a for a in axes if axes.count(a) > 1}
+  return bool(dups) and all(dict(mesh.shape).get(a) == 1 for a in dups)
+
+
+def fix_sharding(state):
+  try:
+    return original_fix_sharding(state)
+  except Exception as e:  # pylint: disable=broad-except
+    if type(e).__name__ != 'DuplicateSpecError' or not size_one_duplicates(e):
+      raise
+    print(f'SFT_RESTORE optimizer-state targets from live shardings (tunix metadata: {str(e)[:160]})', flush=True)
+    return live_sharding_targets(state)
+
+
+tunix_checkpoint_manager._fix_sharding = fix_sharding  # pylint: disable=protected-access
 original_get_optimizer = train_sft.optimizers.get_optimizer
 
 
@@ -180,7 +229,8 @@ def checked_setup(mt_config, *args, **kwargs):
     got = str(getattr(mt_config, key)).lower()
     assert want in got and not (want == 'float32' and 'bfloat16' in got), (key, getattr(mt_config, key), want)
   assert str(mt_config.lr_schedule_type).lower().endswith(ARGS['lr_schedule_type']), mt_config.lr_schedule_type
-  assert mt_config.model_name == 'gemma4-e4b', mt_config.model_name
+  # gemma4-e4b unless the launcher names another model (SFT_MODEL_NAME, e.g. olmicro-2.7b)
+  assert mt_config.model_name == os.environ.get('SFT_MODEL_NAME', 'gemma4-e4b'), mt_config.model_name
   # MaxText silently falls back to the tokenizer's own template when chat_template_path is missing.
   template = Path(str(mt_config.chat_template_path))
   assert template.is_file() and template.name == 'chat_template.jinja', template

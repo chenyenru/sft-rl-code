@@ -51,6 +51,7 @@ JOBMAN_PY = '/home/chenyenru/.venvs/jobman-v4/bin/python'
 BOARD = 'http://127.0.0.1:8787/api/snapshot'
 TPU_USER = 'rebecca'
 HOST_BASE = f'/home/{TPU_USER}/e4b-openr1'
+JAX_CACHE_DIR = None   # MaxText jax_cache_dir for SFT; None = f'{HOST_BASE}/jax-cache' on each host (a wrapper may set a bucket path)
 RUNTIME = f'{HOST_BASE}/runtime'
 UNIT = 'e4bsft'
 REMOTE = 'git@github.com:chenyenru/sft-rl-code.git'
@@ -108,7 +109,23 @@ EVAL_PROTOCOL_PATH = HERE / 'eval' / 'protocol.json'
 EVAL_PROTOCOL = json.loads(EVAL_PROTOCOL_PATH.read_text())
 EVAL_SHA = hashlib.sha256(EVAL_PROTOCOL_PATH.read_bytes()).hexdigest()
 EVAL_KEY = hashlib.sha256(json.dumps(EVAL_PROTOCOL['runtime'], sort_keys=True).encode()).hexdigest()[:16]
-EVAL_DEADLINE = 5 * 3600     # one attempt: setup, conversion, 1,739 problems (3,689 samples), grading for one label
+# Types an eval alone may claim (None = every type). Only main() sets it, from sweep.json "eval_accelerators": controllers that
+# import this module (eval_codeforces.py on v6e-8, supervise_60k.py, ...) keep every type.
+EVAL_ACCELERATORS = None
+
+
+def use_protocol_at(commit):
+  """Take the eval protocol from `commit`, the clone the hosts run, instead of the working tree (sweep.json decided
+  "eval_protocol"): run_eval.sh and aggregate.py read that clone's protocol.json, and the output prefix is named by its SHA-256."""
+  global EVAL_PROTOCOL, EVAL_SHA, EVAL_KEY
+  raw = subprocess.run(['git', 'show', f'{commit}:{EVAL_PROTOCOL_PATH.relative_to(REPO).as_posix()}'], cwd=REPO, check=True,
+                       capture_output=True, timeout=60).stdout
+  EVAL_PROTOCOL = json.loads(raw)
+  EVAL_SHA = hashlib.sha256(raw).hexdigest()
+  EVAL_KEY = hashlib.sha256(json.dumps(EVAL_PROTOCOL['runtime'], sort_keys=True).encode()).hexdigest()[:16]
+
+
+EVAL_DEADLINE = 5 * 3600    # one attempt: setup, conversion, 1,739 problems (3,689 samples), grading for one label
 MAX_EVAL_FAILURES = 4
 PRIORITY_EVALS = SWEEP.get('priority_evals', [])   # label substrings: first in the eval queue, and ahead of training on a ready slice
 
@@ -347,9 +364,11 @@ class Supervisor:
 
   def usable(self):
     pins = [self.state['runs'][n].get('pin') for n in self.unplaced()]
-    if not pins or any(x is None for x in pins) or self.eval_todo():
-      return [a for a in PREFERENCE if a in LAYOUTS]
-    return [a for a in PREFERENCE if a in {x['accelerator'] for x in pins}]
+    everything, evals = [a for a in PREFERENCE if a in LAYOUTS], self.eval_todo()
+    if any(x is None for x in pins) or not (pins or evals):
+      return everything
+    wanted = {x['accelerator'] for x in pins} | (set(LAYOUTS if EVAL_ACCELERATORS is None else EVAL_ACCELERATORS) if evals else set())
+    return [a for a in everything if a in wanted]
 
   def live(self):
     return [p for p in self.state['placements'].values() if not p.get('closed')]
@@ -644,6 +663,10 @@ class Supervisor:
     """Extra worker environment for launchers that need it (e.g. SFT_PACKED_ROWS); none by default."""
     return {}
 
+  def total_updates(self, per_epoch, epochs):
+    """Optimizer updates a launch trains to (MaxText steps / MPU); a branch that stops inside an epoch overrides this."""
+    return per_epoch * epochs
+
   def layout(self, acc):
     return LAYOUTS[acc][min(self.state['layout_index'].get(acc, 0), len(LAYOUTS[acc]) - 1)]
 
@@ -653,7 +676,7 @@ class Supervisor:
     lr, epochs = run['lr'], run['epochs']
     lay = next(x for x in LAYOUTS[p['accelerator']] if x['name'] == run['pin']['layout']) if run.get('pin') else self.layout(p['accelerator'])
     per_epoch = self.updates_per_epoch(rows)
-    updates = per_epoch * epochs
+    updates = self.total_updates(per_epoch, epochs)
     save_steps = ','.join(str(per_epoch * k) for k in range(1, epochs + 1)) if run.get('epoch_checkpoints') else ''
     mpu = RECIPE['global_batch_size'] // int(lay['per_device_batch_size'] * lay['devices'])
     src, rundir = self.src(), f'{HOST_BASE}/run/{name}'
@@ -665,7 +688,7 @@ class Supervisor:
                     tokenizer_path=f'{RUNTIME}/tokenizer-{SWEEP["model_revision"]}', tokenizer_type='huggingface',
                     chat_template_path=f'{src}/data/prompts/chat_template.jinja', hf_train_files=self.data_path(),
                     load_parameters_path=f'{SWEEP["base_checkpoint"]}/0/items', base_output_directory=f'{SWEEP["prefix"]}/{run["output"]}',
-                    run_name=name, async_checkpointing='false', grain_worker_count=0, jax_cache_dir=f'{HOST_BASE}/jax-cache',
+                    run_name=name, async_checkpointing='false', grain_worker_count=0, jax_cache_dir=JAX_CACHE_DIR or f'{HOST_BASE}/jax-cache',
                     enable_checkpointing='true')
     extra = run.get('maxtext_overrides') or {}   # e.g. weight_dtype, learning_rate_final_fraction (sweep.json); run_sft.py checks them
     override.update(extra)
@@ -1065,8 +1088,13 @@ class Supervisor:
 
 def main():
   cmd = sys.argv[1] if len(sys.argv) > 1 else 'status'
+  global EVAL_ACCELERATORS
   s = Supervisor()
+  if cmd in ('run', 'candidates'):
+    EVAL_ACCELERATORS = SWEEP.get('eval_accelerators')
+    use_protocol_at(s.commit())
   if cmd == 'run':
+    log(f'eval protocol {EVAL_SHA[:12]} from commit {s.commit()[:12]}, eval accelerators {EVAL_ACCELERATORS or "all"}')
     s.run()
   elif cmd == 'candidates':
     s.capacity(dry=True)

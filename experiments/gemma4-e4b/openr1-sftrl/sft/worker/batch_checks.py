@@ -10,9 +10,16 @@ What must hold for every non-padding row (build_data.py guarantees it for the fi
   - the last target the loss counts is <eos>, and <eos> is counted exactly once (the model is trained to stop);
   - the inputs start with the only <bos> and hold exactly one <eos> (no double <bos>, no stray or missing <eos>).
 """
+import os
+
 import numpy as np
 
-EOS_ID, BOS_ID = 1, 2   # gemma-4 tokenizer ids (runtime/host_setup.sh asserts them)
+# gemma-4 tokenizer ids by default (runtime/host_setup.sh asserts them). A launcher for another model sets SFT_EOS_ID
+# and SFT_BOS_ID; SFT_BOS_ID=none is a model without BOS (OLMicro: eos <|endoftext|> 100257), for which the rule is that
+# no input token is a BOS at all, so only the <eos> rules apply.
+EOS_ID = int(os.environ.get('SFT_EOS_ID', '1'))
+_BOS = os.environ.get('SFT_BOS_ID', '2')
+BOS_ID = None if _BOS.lower() == 'none' else int(_BOS)
 
 
 def host_rows(x):
@@ -44,7 +51,7 @@ def check_sft_batch(batch):
       why.append(f'last trained target {int(trained[-1])}, not <eos>')
     if (trained == EOS_ID).sum() != 1:
       why.append(f'<eos> trained {int((trained == EOS_ID).sum())} times')
-    if inputs[i][0] != BOS_ID or (inputs[i] == BOS_ID).sum() != 1:
+    if BOS_ID is not None and (inputs[i][0] != BOS_ID or (inputs[i] == BOS_ID).sum() != 1):
       why.append(f'inputs start with {int(inputs[i][0])} and hold {int((inputs[i] == BOS_ID).sum())} <bos>')
     if (inputs[i] == EOS_ID).sum() != 1:
       why.append(f'inputs hold {int((inputs[i] == EOS_ID).sum())} <eos>')
@@ -77,7 +84,7 @@ def check_sft_batch_packed(batch):
         why.append(f'last trained target {int(trained[-1])}, not <eos>')
       if (trained == EOS_ID).sum() != 1:
         why.append(f'<eos> trained {int((trained == EOS_ID).sum())} times')
-      if ins[0] != BOS_ID or (ins == BOS_ID).sum() != 1:
+      if BOS_ID is not None and (ins[0] != BOS_ID or (ins == BOS_ID).sum() != 1):
         why.append(f'segment starts with {int(ins[0])} and holds {int((ins == BOS_ID).sum())} <bos>')
       if (ins == EOS_ID).sum() != 1:
         why.append(f'segment holds {int((ins == EOS_ID).sum())} <eos>')
