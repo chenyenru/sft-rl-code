@@ -1,0 +1,16 @@
+[Unit]
+Description=Gemma 4 E4B-it short SFT on the 26K OpenR1-Math set (IT conversion, packed, LR 1e-5; us-east5-a v5p-32)
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/controller/itsft.py train run
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-it-sft26k/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

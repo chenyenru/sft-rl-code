@@ -1,0 +1,20 @@
+[Unit]
+Description=Gemma 4 E4B 26K SFT LR cooldown branch of full-fp32w-const-lr3e-5 (us-east5-a v5p-64) and its math eval
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+# gcloud is the vis-della egress meter (refuses Cloud Storage calls from this machine), as in the sweep supervisor's unit
+Environment=EGRESS_METER=1
+Environment=EGRESS_REAL_GCLOUD=/home/chenyenru/.local/bin/gcloud
+Environment=PATH=/home/chenyenru/jobman-controller/controller/egress/bin:/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/controller/cooldown.py run
+Restart=on-failure
+RestartSec=120
+# exit 2: Jobman lifecycle not ACTIVE, the run HELD (restore or worker FATAL), or the eval FAILED; needs a human
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft26k-cooldown/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
