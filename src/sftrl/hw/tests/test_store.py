@@ -174,3 +174,29 @@ def test_convert_check_mode(tmp_path, monkeypatch):
   assert not out.exists()                                                 # --check creates nothing
   assert convert_legacy.main([]) == 0
   assert convert_legacy.main(['--check']) == 0
+
+
+def test_sweep_table_is_the_old_table_exactly():
+  """Step 1 of SWITCH_PLAN.md: supervisor.py's LAYOUTS from the JSON equals sweep.json's, down to key order, types and
+  the SFT_LAYOUT string workers receive."""
+  old = json.load(open(legacy.E4B / 'sft/sweep.json'))['layouts']
+  new = store.sweep_table('gemma4-e4b-sft')
+  assert new == old
+  assert list(new) == list(old)                                           # accelerator order (PREFERENCE is separate)
+  for acc in old:
+    assert [json.dumps(x) for x in new[acc]] == [json.dumps(x) for x in old[acc]]
+    for a, b in zip(new[acc], old[acc]):
+      assert {k: type(v) for k, v in a.items()} == {k: type(v) for k, v in b.items()}
+
+
+def test_sweep_table_returns_fresh_copies():
+  a = store.sweep_table()
+  a['v6e-8'].pop()
+  a['v5p-8'][0]['extra_args'].append('x=1')
+  b = store.sweep_table()
+  assert len(b['v6e-8']) == 2 and b['v5p-8'][0]['extra_args'] == []
+
+
+def test_sweep_entry_refuses_rl():
+  with pytest.raises(ValueError):
+    store.sweep_entry(store.load('gemma4-e4b-rl')[0][0])
