@@ -64,6 +64,14 @@ VERIFIED_KEYS = {'run': lambda v: isinstance(v, str) and bool(v), 'evidence': la
                  'differs': lambda v: isinstance(v, str)}
 
 
+# Hardware settings a recipe.yml may set at top level, which every layout of the file inherits unless the layout sets
+# its own value; "recipe_settings" records them (rl files only), and the tests check them against the recipe. A host
+# shim uses them to rebuild the old layouts.py dicts, which left inherited values out.
+RECIPE_SETTINGS = {'hbm_utilization_vllm': _num, 'vllm_num_gpu_blocks_override': _int, 'enable_dp_attention': _bool,
+                   'allow_split_physical_axes': _bool, 'rollout_expert_parallelism': _int,
+                   'rollout_data_parallelism': _int}
+
+
 class LayoutFileError(ValueError):
   pass
 
@@ -92,7 +100,7 @@ def parse(doc, where='layout file'):
   """(layouts in file order, ModelFacts, recipe) from a decoded layout file."""
   if not isinstance(doc, dict):
     raise LayoutFileError(f'{where}: top level must be an object')
-  _check(where, doc, FILE_KEYS)
+  _check(where, doc, FILE_KEYS, {'recipe_settings': lambda v: isinstance(v, dict)})
   if doc['schema_version'] != SCHEMA_VERSION:
     raise LayoutFileError(f'{where}: schema_version {doc["schema_version"]!r}, expected {SCHEMA_VERSION}')
   kind = doc['kind']
@@ -101,6 +109,10 @@ def parse(doc, where='layout file'):
   if doc['model'] not in MODELS:
     raise LayoutFileError(f'{where}: unknown model {doc["model"]!r} (models.MODELS: {sorted(MODELS)})')
   _check(f'{where} sized_for', doc['sized_for'], SIZED_FOR[kind])
+  if 'recipe_settings' in doc:
+    if kind != 'rl':
+      raise LayoutFileError(f'{where}: recipe_settings is for rl files only')
+    _check(f'{where} recipe_settings', doc['recipe_settings'], {}, RECIPE_SETTINGS)
   out = []
   catalog = set(accelerators.names())
   for acc, entries in doc['layouts'].items():

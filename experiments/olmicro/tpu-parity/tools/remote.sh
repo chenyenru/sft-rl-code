@@ -255,7 +255,7 @@ case $op in
     case $layout in v6e-8|v5p-8) need=1;; v6e-32) need=8;; v6e-64) need=16;; *) echo "STAGE_FAIL no RL layout for $layout"; exit 1;; esac
     [ "$HOSTS" = "$need" ] || { echo "STAGE_FAIL $layout needs OLMICRO_HOSTS=$need, got $HOSTS"; exit 1; }
     lb=$repo/experiments/olmicro/label-budget
-    files=("$lb/rl/entry.py" "$lb/rl/layouts.py" "$lb/rl/recipe.yml" "$lb/rl/process_data.py" "$lb/rl/reward.py"
+    files=("$lb/rl/entry.py" "$lb/rl/layouts.py" "$repo/src/sftrl/hw/layouts/olmicro-2.7b-rl.json" "$lb/rl/recipe.yml" "$lb/rl/process_data.py" "$lb/rl/reward.py"
            "$lb/rl/rl_host.sh" "$lb/runtime/prepare_base.sh" "$lb/runtime/convert_base.py")
     prompts=("$repo/data/prompts/shared_format.py" "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt")
     h=$(cat "${files[@]}" "${prompts[@]}" "$data" | sha256sum | cut -c1-16)
@@ -264,7 +264,7 @@ case $op in
     gscp "${files[@]}" "$U@$TPU:$d/" || { echo STAGE_FAIL files; exit 1; }
     gscp "${prompts[@]}" "$U@$TPU:$d/prompts/" || { echo STAGE_FAIL prompts; exit 1; }
     gscp "$data" "$U@$TPU:$d/data/train.parquet" || { echo STAGE_FAIL data; exit 1; }
-    names="entry.py layouts.py recipe.yml process_data.py reward.py rl_host.sh prepare_base.sh convert_base.py"
+    names="entry.py layouts.py olmicro-2.7b-rl.json recipe.yml process_data.py reward.py rl_host.sh prepare_base.sh convert_base.py"
     cmd="cd $d || exit 1; got=\$(cat $names prompts/shared_format.py prompts/chat_template.jinja prompts/shared_system_prompt.txt \
       data/train.parquet | sha256sum | cut -c1-16); [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; cd $B || exit 1; \
       pgrep -f '^bash [^ ]*rl_host.sh' > /dev/null && { echo ALREADY_RUNNING; exit 1; }; \

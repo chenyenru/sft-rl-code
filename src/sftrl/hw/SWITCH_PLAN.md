@@ -1,6 +1,6 @@
 # Plan: switch the launchers to `src/sftrl/hw/layouts/*.json`
 
-Status: steps 0 and 1 done in the working tree 2026-12-05 (uncommitted); steps 2-4 not started.
+Status: steps 0 and 1 merged (PR #4, 2026-12-05). Step 2 built and tested on branch `sftrl-hw-step2`, not landed. Steps 3 and 4 not started.
 
 ## Goal
 
@@ -62,10 +62,57 @@ resume. The one exception is step 3, which changes the argv's literal form but n
 
 ### Step 2: RL hosts read the JSON, with identical argv
 
-- First, the RL adapter from step 0: `store.legacy_rl_dict(layout)` rebuilds each experiment's old `layouts.py` dict
-  key for key (including keys only some dicts set, like DeepScaleR's `zones` or OLMicro's `block_size`), and leaves
-  out what the old dict left to the recipe. Tests compare it with the old dicts.
-- tpu-parity `rl_driver.py`: `HOSTS[acc]` becomes `accelerators.get(acc).hosts`, keeping the same accelerator set.
+As built (branch `sftrl-hw-step2`):
+
+- Each RL file gains `recipe_settings`: the hardware settings its `recipe.yml` sets at top level, which its layouts
+  inherit (E4B: HBM share 0.4 and 108,000 KV blocks; OLMicro: 0.35). Tests check them against the recipes.
+- The E4B and OLMicro `layouts.py` become plain-`json` shims: no `sftrl` import, so `rl_host.sh`'s system `python3`
+  check still works. They rebuild the old dicts: the keys every old dict had, plus a key the old dict set only when it
+  differed from the recipe or MaxText's default. `command_args()` is kept verbatim. On a host they read the JSON staged
+  beside them; in the repo, the `src/` copy; otherwise they raise.
+- A per-layout setting the kept argument builder cannot pass is refused instead of silently dropped: `kv_blocks` (both
+  experiments) and `block_size` (E4B) that differ from the inherited value. Step 3's shared translator passes them.
+- `remote_rl.sh` (E4B) and tpu-parity `remote.sh rl` (OLMicro) stage the JSON right after `layouts.py`, both in the
+  copied files and in the names the host hashes.
+- tpu-parity `rl_driver.py` `HOSTS`/`RL_ACCS` and the E4B driver's `LAYOUT_HOSTS` come from the shims, each loaded under
+  its own module name.
+- `convert_legacy` no longer writes `gemma4-e4b-rl.json` or `olmicro-2.7b-rl.json`; those two files are the source now.
+  It still writes the SFT file and DeepScaleR's.
+- Checks:
+  - 135 hardware tests, including shim versus a frozen fixture of the old tables (dicts, order, value types, argv),
+    the staged copy, refusal of another model's file, the staging order, and E4B always keeping `rollout_ep` and
+    `dp_attention` (its argument builder reads both unconditionally).
+  - `test_zero.py` 12 of 12.
+  - A local dry run of both staging scripts: controller and host hashes match, and the staged shim reads its JSON
+    under the system `python3`.
+  - Codex c20261205-211527 confirmed equivalence for all seven accelerators. Its findings (KV override dropped,
+    parity test could skip, landing overlap) and c20261205-212028's (E4B builder keys; the `pgrep` check is only a
+    snapshot) are handled here.
+
+**Landing in two phases.** A staging call that overlaps a one-shot landing can copy the new `layouts.py` without its
+JSON. The hashes still match, and the attempt then fails on the host (`RL_FAIL no layout`). A `pgrep` check right
+before landing is only a snapshot, so land in two commits instead:
+
+1. **Phase A, ship the JSON:** both staging scripts add the JSON to their lists; `store.py` gains `recipe_settings`;
+   `convert_legacy` writes it; and the regenerated RL files. With the old `layouts.py` tables still in place, the extra
+   staged file is ignored and both hashes include it, so this is safe at any moment.
+2. **Phase B, switch to the shims:** the two `layouts.py` shims, the driver host tables, `convert_legacy` no longer
+   writing the E4B/OLMicro RL files, and the step 2 tests. Land it once no staging call that started before phase A is
+   still running. Any call that starts after phase A already ships the JSON. To check, compare start times with the
+   phase A landing time:
+
+```bash
+ps -o lstart=,args= -p "$(pgrep -d, -f 'remote_rl.sh|remote.sh (stage|rl) ')" 2>/dev/null || echo "no RL staging in progress"
+```
+
+Both running drivers keep their imported host tables, which are identical, and pick up the new files on their next
+attempt without a restart.
+
+Original plan text:
+
+- First, the RL adapter from step 0: rebuild each experiment's old `layouts.py` dict key for key, and leave out what
+  the old dict left to the recipe. Tests compare it with the old dicts.
+- tpu-parity `rl_driver.py`: `HOSTS[acc]` comes from the layouts, keeping the same accelerator set.
 
 - Ship the layout file flat beside `layouts.py`. Add `layouts.json` (the model's `*-rl.json`) to the staged file list
   and to the hash-checked `names` in `remote_rl.sh` (E4B) and `remote.sh rl` (OLMicro).
@@ -118,8 +165,8 @@ resume. The one exception is step 3, which changes the argv's literal form but n
 |---|---|---|
 | 0 | tests and Codex (done) | this session |
 | 1 | identical-table test, Codex (done) | user: commit and push |
-| 2 | identical dict and argv tests, local staging dry run, Codex; the RL runs are between attempts or their sessions agree | user, plus each RL run's session |
+| 2 | identical dict and argv tests, local staging dry run, Codex (done); land as phase A, then phase B | user, plus each RL run's session |
 | 3 | parity test, Codex; first real attempt passes the entry's config check | user, plus each RL run's session |
 | 4 | old-pin test for `cooldown.py`, Codex | user (it deletes tables) |
 
-Steps 0 and 1 are done in the working tree and wait for a commit. Steps 2 and 3 wait for the RL runs' sessions. Step 4 comes last.
+Steps 0 and 1 are merged. Step 2 waits for commits and PRs, landed as phase A, then phase B. Steps 2 and 3 wait for the RL runs' sessions. Step 4 comes last.

@@ -36,7 +36,7 @@ case $ZONE in us-east5-*) [ "$bucket" = rebecca_east5 ] || { echo "STAGE_FAIL bu
 [[ $run =~ ^[A-Za-z0-9._-]+$ && $nb =~ ^[0-9]+$ && $maxlen =~ ^[0-9]+$ ]] || { echo "STAGE_FAIL bad run/num_batches/max_target"; exit 1; }
 zero=$here; rl=$here/..
 snap=$HOME/.cache/huggingface/hub/models--google--gemma-4-E4B/snapshots/11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd
-files=("$zero/entry.py" "$zero/layouts.py" "$zero/recipe.yml" "$zero/rl_host.sh" "$rl/process_data.py" "$rl/reward.py")
+files=("$zero/entry.py" "$zero/layouts.py" "$repo/src/sftrl/hw/layouts/gemma4-e4b-rl.json" "$zero/recipe.yml" "$zero/rl_host.sh" "$rl/process_data.py" "$rl/reward.py")
 prompts=("$repo/data/prompts/shared_format.py" "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt")
 # scp copies the snapshot symlinks' targets; the worker checks the bytes against the hash below
 # config.json: the snapshot's plus allow_global_per_layer_attribute_access (top level and text_config), because
@@ -51,7 +51,7 @@ gscp "${prompts[@]}" "$U@$TPU:$d/prompts/" || { echo STAGE_FAIL prompts; exit 1;
 gscp "${toks[0]}" "${toks[1]}" "$U@$TPU:$d/tokenizer/" || { echo STAGE_FAIL tokenizer; exit 1; }
 gscp "${toks[2]}" "$U@$TPU:$d/tokenizer/config.json" || { echo STAGE_FAIL config; exit 1; }
 gscp "$data" "$U@$TPU:$d/data/train.parquet" || { echo STAGE_FAIL data; exit 1; }
-names="entry.py layouts.py recipe.yml rl_host.sh process_data.py reward.py prompts/shared_format.py prompts/chat_template.jinja \
+names="entry.py layouts.py gemma4-e4b-rl.json recipe.yml rl_host.sh process_data.py reward.py prompts/shared_format.py prompts/chat_template.jinja \
   prompts/shared_system_prompt.txt tokenizer/tokenizer.json tokenizer/tokenizer_config.json tokenizer/config.json data/train.parquet"
 cmd="cd $d || exit 1; got=\$(cat $names | sha256sum | cut -c1-16); [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; cd $B || exit 1; \
   pgrep -f '^bash [^ ]*rl_host.sh' > /dev/null && { echo ALREADY_RUNNING; exit 1; }; \
