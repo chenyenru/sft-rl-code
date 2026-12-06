@@ -498,13 +498,16 @@ def test_run_eval_refuses_bad_inputs_and_shares_a_failed_conversion(tmp_path):
 
 # ------------------------------------------------------------------------------------------------ launcher
 def test_labels_checkpoints_and_outputs():
-  assert ec.eval_labels() == ['base', 'ep1', 'ep2', 'ep3']
+  assert ec.eval_labels() == ['base', 'ep1', 'ep2', 'ep3', 'b64-ep1', 'b64-ep2', 'b64-ep3']
   sha12 = ec.PROTOCOL_SHA[:12]
   run = 'gs://rebecca_east5/gemma4-e4b-openr1-codeforces-lowdata/sft/full-fp32w-openr1-codeforces-lowdata-sft/checkpoints'
   assert ec.checkpoint('base') == ('gs://rebecca_east5/afterpretraining/gemma4-e4b/base-maxtext-11b8250e/0/items', True)
   assert [ec.checkpoint(f'ep{k}') for k in (1, 2, 3)] == [(f'{run}/{s}/model_params', False) for s in (1488, 2976, 4464)]
   assert ec.eval_out('ep2') == f'gs://rebecca_east5/gemma4-e4b-openr1-codeforces-lowdata/eval/{sha12}/ep2'
-  for bad in ('ep0', 'ep4', 'b64-ep1', 'epx', 'sweep'):
+  b64 = 'gs://rebecca_east5/gemma4-e4b-openr1-codeforces-lowdata/sft/full-fp32w-openr1-codeforces-lowdata-sft-b64/checkpoints'
+  assert ec.checkpoint('b64-ep1') == (f'{b64}/1496/model_params', False)   # saved at update 187 (mpu 8); ep2/ep3 still training
+  assert ec.eval_out('b64-ep1') == f'gs://rebecca_east5/gemma4-e4b-openr1-codeforces-lowdata/eval/{sha12}/b64-ep1'
+  for bad in ('ep0', 'ep4', 'b64-ep0', 'b64-ep4', 'b32-ep1', 'epx', 'sweep'):
     with pytest.raises(KeyError):
       ec.checkpoint(bad)
   assert ec.verify_local() == []
@@ -598,7 +601,7 @@ def test_eval_runs_eight_engines_on_host_zero_and_records_the_result(controller,
   c, p = controller
   fake = FakeSSH()
   monkeypatch.setattr(sweep, 'ssh', fake)
-  assert c.state['prepare']['status'] == 'READY' and set(c.state['evals']) == {'base', 'ep1', 'ep2', 'ep3'}
+  assert c.state['prepare']['status'] == 'READY' and set(c.state['evals']) == {'base', 'ep1', 'ep2', 'ep3', 'b64-ep1', 'b64-ep2', 'b64-ep3'}
   assert c.eval_todo()[:2] == ['base', 'ep1'] and not c.wants_slot()   # one slice at most, and it is held
   c.start_eval(p, 'ep1')
   worker, cmd = fake.calls[-1]
@@ -624,7 +627,7 @@ def test_eval_runs_eight_engines_on_host_zero_and_records_the_result(controller,
   assert c.state['evals']['ep1']['status'] == 'DONE' and p['phase'] == 'READY' and p['eval'] is None
   c.write_status('ACTIVE')
   st = json.loads(sweep.STATUS_PATH.read_text())
-  assert st['progress'] == dict(completed=1, total=4, unit='labels') and st['evals']['ep1']['status'] == 'DONE'
+  assert st['progress'] == dict(completed=1, total=7, unit='labels') and st['evals']['ep1']['status'] == 'DONE'
 
 
 def test_a_dead_engine_fails_the_attempt_and_stops_all_eight_with_one_call(controller, monkeypatch):

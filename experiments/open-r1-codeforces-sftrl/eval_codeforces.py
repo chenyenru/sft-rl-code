@@ -4,7 +4,7 @@ A controller on the E4B math supervisor's placement machinery, like full_sft.py,
 us-east5 v6e-8 through Jobman (never a slot an ACTIVE experiment owns; no named-slice path), clones the pinned commit on the
 host, builds the MaxText runtime (runtime/host_setup.sh), copies the holdout fixtures DB from this machine (into GCP, no
 bucket), then evaluates each label in turn with one vLLM engine per chip (eval/run_eval.sh, WORKER=CHIP=0..7 on host 0).
-Labels: base, then ep1..ep3 of full-fp32w-openr1-codeforces-lowdata-sft (ARMS adds more SFT runs). Outputs:
+Labels: base, then ep1..ep3 of full-fp32w-openr1-codeforces-lowdata-sft and b64-ep1..3 of its batch-64 arm (ARMS). Outputs:
 gs://rebecca_east5/gemma4-e4b-openr1-codeforces-lowdata/eval/<protocol sha12>/<label>; results:
 runs/gemma4-e4b-openr1-codeforces-eval/results/eval-<label>.json. Hosts run the code of --commit (a full SHA already pushed);
 `run` refuses without one, and refuses when that commit's protocol.json or problems.jsonl differs from this tree's.
@@ -65,12 +65,13 @@ HOST_FILES = SAME_AS_TREE + (
     'data/prompts/shared_format.py', 'data/prompts/shared_system_prompt.txt', 'data/prompts/chat_template.jinja')
 
 # Label prefix -> SFT run directory (its recipe.json and supervisor-state.json). Labels are base plus <prefix>ep<k> for each
-# epoch checkpoint; a label waits until its checkpoint is saved. Hook for the batch-64 arm: add
-#   'b64-': MATH / 'runs' / 'gemma4-e4b-openr1-codeforces-lowdata-sft-b64',
-# and restart the unit (re-ACTIVATE the Jobman experiment first if it was COMPLETED). Its labels join the queue; the protocol
-# is unchanged, so the results already in are kept.
+# epoch checkpoint; a label waits until its checkpoint is saved. Adding an arm: add its line and restart the unit (re-ACTIVATE
+# the Jobman experiment first if it was COMPLETED). Its labels join the queue; the protocol is unchanged, so the results already
+# in are kept.
 ARMS = {
     '': MATH / 'runs' / 'gemma4-e4b-openr1-codeforces-lowdata-sft',
+    # the batch-64 arm (user 2026-11-29: "add the b64 epochs to the eval"); trained in us-east5, checkpoints in rebecca_east5
+    'b64-': MATH / 'runs' / 'gemma4-e4b-openr1-codeforces-lowdata-sft-b64',
 }
 
 
