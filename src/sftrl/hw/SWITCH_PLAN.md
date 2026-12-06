@@ -1,6 +1,6 @@
 # Plan: switch the launchers to `src/sftrl/hw/layouts/*.json`
 
-Status: steps 0 and 1 merged (PR #4, 2026-12-05). Step 2 phase A merged (PR #5) and in the main checkout since 2026-12-06T05:33:55Z; phase B lands next. Steps 3 and 4 not started.
+Status: steps 0-2 merged and live (step 2 phase B in the main checkout since 2026-12-06T05:38:11Z, PR #6). Step 3 built and tested on branch `sftrl-hw-step3`, not landed. Step 4 not started.
 
 ## Goal
 
@@ -153,6 +153,51 @@ Original plan text:
   unchanged. The first real attempt confirms it; no separate smoke run is needed.
 - Timing and cost: as for step 2, between runs, and folded into a real attempt.
 
+As built (branch `sftrl-hw-step3`):
+
+- **`sftrl/hw/rl_view.py`** takes over what the step 2 shims did: `tables()` returns the `Layout` objects and the
+  old-format dicts. `layout.py` and `models.py` gain `from __future__ import annotations`, so the package imports under
+  a worker's system `python3`; it was checked under 3.8 and 3.10.
+- **The E4B and OLMicro `layouts.py`** add the `sftrl` package to the path (staged beside them on a worker, the repo's
+  `src/` otherwise; a missing package raises `ImportError`). `LAYOUTS` comes from `rl_view.tables()`, and
+  `command_args(acc)` is `maxtext.maxtext_args()`. OLMicro adds `skip_jax_distributed_system=false` on multi-host
+  slices. E4B refuses a per-layout `block_size` (its entry applies no engine overrides) and a per-layout `kv_blocks`
+  (its entry check requires the recipe's 108,000). On OLMicro, a per-layout `kv_blocks` now reaches the arguments.
+  `LAYOUTS` keeps the old dicts' key order too.
+- **No `M_*` overrides for layout keys:** MaxText rejects a key given both as an argument and as an `M_*` environment
+  variable, even when the values match. Since every layout key is now an explicit argument, a launcher must not export
+  `M_` variables for them. Neither does today; `rl_host.sh` sets only `M_JAX_CACHE_DIR`.
+- **Arguments:** no old argument is lost. The new ones only write out values that were already in force:
+  - E4B: `hbm_utilization_vllm` and `vllm_num_gpu_blocks_override` (the recipe's values), and
+    `allow_split_physical_axes=false` on v5p.
+  - OLMicro single-host: `enable_dp_attention=false`, `rollout_expert_parallelism=1`,
+    `allow_split_physical_axes=false` and the recipe's `hbm_utilization_vllm`.
+  - OLMicro multi-host: unchanged.
+- **Staging:** both scripts copy `sftrl/__init__.py` and eight `sftrl/hw` modules (`__init__`, `accelerators`,
+  `layout`, `maxtext`, `models`, `rl_view`, `store`, `validate`) into `sftrl/hw/` beside `layouts.py`. Both hashes
+  include them, after the files and before the prompts.
+- **Checks:**
+  - 149 hardware tests: `LAYOUTS` equal to the frozen old tables; arguments with the old effective config (CLI
+    argument, else recipe, else MaxText default) and no old argument lost; OLMicro's own `entry.check` passing on the
+    resolved recipe plus the new arguments; the staged copy using its own package and file; a missing package failing
+    loudly; a subprocess import under `/usr/bin/python3` and `/usr/local/bin/python3.8`; the staging order.
+  - `test_zero.py` 12 of 12, which runs E4B's `entry.check` on the new arguments.
+  - A local dry run of both staging scripts: controller and worker hashes match, and the staged copy runs under the
+    system `python3` in isolated mode, outside the repo.
+- **Landing:** one commit, behind phase B's gate: fast-forward the main checkout only with no RL staging running and
+  no open claim in either RL driver, right after the check. A staging call running at landing could copy the new
+  `layouts.py` without the package, or hash old files and copy new ones. Codex (c20261205-214537) asked whether a
+  claim made just after the check could race the landing. It can't: after a claim, the driver copies its code bundle
+  (`remote.sh stage`), runs setup and polls it, and only then copies the RL files (`remote.sh rl` / `remote_rl.sh`).
+  That is many minutes later, while the fast-forward takes about a second.
+- **Other sessions' uncommitted edits:** the main checkout may hold another session's uncommitted change to a file this
+  commit touches. On 2026-12-05 that was tpu-parity `remote.sh`'s `OLMICRO_EVAL_DATA` change for the science evals.
+  Don't land over it with `--autostash`. The stash dance briefly puts back the version without that edit, and
+  `remote.sh` is also run by every fresh claim and by the OLMicro eval drivers' status polls (Codex c20261205-215114),
+  so one of their calls could run the wrong script. Wait until that session has committed its edit (or set it aside),
+  then fast-forward plainly behind the gate above. A plain fast-forward rewrites each file in milliseconds; phase A
+  and phase B landed the same way.
+
 ### Step 4: delete the old tables
 
 - `cooldown.py` `pinned_sweep()`: read `src/sftrl/hw/layouts/gemma4-e4b-sft.json` at the pinned commit through
@@ -176,7 +221,7 @@ Original plan text:
 | 0 | tests and Codex (done) | this session |
 | 1 | identical-table test, Codex (done) | user: commit and push |
 | 2 | identical dict and argv tests, local staging dry run, Codex (done); land as phase A, then phase B | user, plus each RL run's session |
-| 3 | parity test, Codex; first real attempt passes the entry's config check | user, plus each RL run's session |
+| 3 | dict, effective-argument and entry-check tests, staging dry run, Codex; same landing gate as phase B | user, plus each RL run's session |
 | 4 | old-pin test for `cooldown.py`, Codex | user (it deletes tables) |
 
 Steps 0 and 1 are merged. Step 2 waits for commits and PRs, landed as phase A, then phase B. Steps 2 and 3 wait for the RL runs' sessions. Step 4 comes last.

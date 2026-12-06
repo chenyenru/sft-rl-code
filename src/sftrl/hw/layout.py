@@ -8,6 +8,8 @@ Fields fall into two groups:
 - Everything else (rollout parallelism, vLLM memory share, page size, offload) may change between attempts without
   changing the recipe. RL samples are not bit-reproducible across such a change.
 """
+from __future__ import annotations   # TPU workers import this under their system python3
+
 from dataclasses import dataclass, field, fields
 
 
