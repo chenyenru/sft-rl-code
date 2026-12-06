@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "model": "gemma4-26b-a4b",
+  "kind": "rl",
+  "sized_for": {
+    "prompts_per_update": 8,
+    "generations": 16,
+    "extra_prompts": 8,
+    "max_target_length": 9216
+  },
+  "notes": "Hardware layouts for the Gemma 4 26B-A4B DeepScaleR DAPO recipe.\n\nThe recipe (16 prompts x 16 samples per rollout step, 8 prompts per optimizer\nupdate, 1,024 prompt + 8,192 response tokens) is identical on every layout;\nonly its mapping onto the TPU differs. Each host has 4 chips.\n\nvLLM's TPU KV page size: 16 tokens by default, raised to 32 at 256 sequences (\"Increase the page size from 16 to 32 to avoid SMEM OOM\"). vllm_num_gpu_blocks_override counts these pages, not 128-token blocks.",
+  "source": "experiments/gemma4-26b-a4b/deepscaler-dapo/runtime/layouts.py (+ recipe.yml for recipe-level settings)",
+  "layouts": {
+    "v5p-32": [
+      {
+        "name": "fsdp8x2-micro1-rollout1x2x8",
+        "hosts": 4,
+        "devices": 16,
+        "fsdp": 8,
+        "tp": 2,
+        "micro": 1,
+        "rollout_dp": 1,
+        "rollout_tp": 2,
+        "rollout_ep": 8,
+        "max_num_seqs": 256,
+        "offload": true,
+        "dp_attention": true,
+        "split_axes": true,
+        "hbm_vllm": 0.6,
+        "kv_blocks": 18944,
+        "zones": [
+          "us-east5-a"
+        ],
+        "verified": [
+          {
+            "run": "6e467b5e (verification run)",
+            "evidence": "experiments/gemma4-26b-a4b/deepscaler-dapo/README.md 'Verification on v5p-32 (2026-10-09)': 2 rollout steps, 4 optimizer updates, checkpointing off",
+            "differs": "that run's resolved config is not recorded; git shows this layout and recipe already in the tree when the write-up was committed"
+          }
+        ],
+        "notes": "4 hosts x 4 chips, 95.7 GiB HBM per chip. New for this recipe (2026-10-09). Resident vLLM (offload=False). Attempt 132385e6: 9,472 x 16-token pages = 151,552 KV tokens, i.e. 16 full-length sequences for 128 requested, so vLLM preempted and recomputed constantly (~500 tok/s); 41.6 GiB/chip in use at rollout. Attempt 88bff6ed: (8 + 8) x 16 = 256 sequences per call over 18,944 x 32-token pages = 606,208 KV tokens (64 full-length sequences), about the cache vLLM sizes itself at hbm_utilization 0.6. Attempt 99b68b0a: the first training micro-batch (16 sequences x 9,216 tokens) needs 55.98 GB of scratch ('jit_accumulate'); with resident vLLM only 50.13 GB were free. So vLLM is offloaded during training (as in every GSM8K production run); gemma_serial_residency resumes it between mini-batches of a rollout step."
+      }
+    ]
+  }
+}
