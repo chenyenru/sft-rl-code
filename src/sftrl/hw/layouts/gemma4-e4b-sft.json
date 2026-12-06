@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "model": "gemma4-e4b",
+  "kind": "sft",
+  "sized_for": {
+    "global_batch": 128,
+    "max_length": 17408,
+    "weight_dtype": "float32"
+  },
+  "notes": "E4B SFT layouts from sft/sweep.json (the supervisor tries them in order; the next one after an OOM). OLMicro SFT reads the same table and keeps only whole-batch layouts.",
+  "source": "experiments/gemma4-e4b/openr1-sftrl/sft/sweep.json",
+  "layouts": {
+    "v5p-8": [
+      {
+        "name": "fsdp4-pdbs2",
+        "hosts": 1,
+        "devices": 4,
+        "fsdp": 4,
+        "tp": 1,
+        "per_device_batch": 2.0
+      },
+      {
+        "name": "fsdp4-pdbs1",
+        "hosts": 1,
+        "devices": 4,
+        "fsdp": 4,
+        "tp": 1,
+        "per_device_batch": 1.0
+      }
+    ],
+    "v5p-16": [
+      {
+        "name": "fsdp8-pdbs2",
+        "hosts": 2,
+        "devices": 8,
+        "fsdp": 8,
+        "tp": 1,
+        "per_device_batch": 2.0
+      },
+      {
+        "name": "fsdp8-pdbs1",
+        "hosts": 2,
+        "devices": 8,
+        "fsdp": 8,
+        "tp": 1,
+        "per_device_batch": 1.0
+      }
+    ],
+    "v5p-32": [
+      {
+        "name": "fsdp16-pdbs2",
+        "hosts": 4,
+        "devices": 16,
+        "fsdp": 16,
+        "tp": 1,
+        "per_device_batch": 2.0,
+        "verified": [
+          {
+            "run": "full-lr6e-5",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/supervisor-state.json (DONE, 606 updates)",
+            "differs": "weight_dtype bfloat16 (before 2026-11-18), so less memory than sized_for"
+          },
+          {
+            "run": "lencap-cap10240-lr6e-5-2ep",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft26k-lencap/supervisor-state.json (346 updates)",
+            "differs": "training responses filtered at 10,240 tokens; same 17,408-token padded length"
+          }
+        ]
+      },
+      {
+        "name": "fsdp16-pdbs1",
+        "hosts": 4,
+        "devices": 16,
+        "fsdp": 16,
+        "tp": 1,
+        "per_device_batch": 1.0
+      }
+    ],
+    "v5p-64": [
+      {
+        "name": "fsdp32-pdbs2",
+        "hosts": 8,
+        "devices": 32,
+        "fsdp": 32,
+        "tp": 1,
+        "per_device_batch": 2.0,
+        "verified": [
+          {
+            "run": "full-fp32w-const-lr3e-5",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/supervisor-state.json (DONE, 1,212 updates)",
+            "differs": ""
+          },
+          {
+            "run": "full-fp32w-const-lr3e-5-cooldown202-f10",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft26k-cooldown/supervisor-state.json (to update 1,414)",
+            "differs": ""
+          }
+        ]
+      },
+      {
+        "name": "fsdp32-pdbs1",
+        "hosts": 8,
+        "devices": 32,
+        "fsdp": 32,
+        "tp": 1,
+        "per_device_batch": 1.0
+      }
+    ],
+    "v5p-128": [
+      {
+        "name": "fsdp64-pdbs2",
+        "hosts": 16,
+        "devices": 64,
+        "fsdp": 64,
+        "tp": 1,
+        "per_device_batch": 2.0
+      },
+      {
+        "name": "fsdp64-pdbs1",
+        "hosts": 16,
+        "devices": 64,
+        "fsdp": 64,
+        "tp": 1,
+        "per_device_batch": 1.0
+      }
+    ],
+    "v6e-8": [
+      {
+        "name": "fsdp8-pdbs1",
+        "hosts": 1,
+        "devices": 8,
+        "fsdp": 8,
+        "tp": 1,
+        "per_device_batch": 1.0,
+        "verified": [
+          {
+            "run": "full-fp32w-openr1-codeforces-lowdata-sft",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft/supervisor-state.json (279 updates)",
+            "differs": "Codeforces SFT data (its runs/.../recipe.json: length 17,408, batch 128, fp32 weights, unpacked)"
+          }
+        ]
+      },
+      {
+        "name": "fsdp8-pdbs0.5",
+        "hosts": 1,
+        "devices": 8,
+        "fsdp": 8,
+        "tp": 1,
+        "per_device_batch": 0.5
+      }
+    ],
+    "v6e-32": [
+      {
+        "name": "fsdp32-pdbs1",
+        "hosts": 8,
+        "devices": 32,
+        "fsdp": 32,
+        "tp": 1,
+        "per_device_batch": 1.0,
+        "verified": [
+          {
+            "run": "full-fp32w-lr6e-5",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/supervisor-state.json (DONE, 606 updates)",
+            "differs": ""
+          },
+          {
+            "run": "full-fp32w-sft60k-const-lr3e-5",
+            "evidence": "experiments/gemma4-e4b/openr1-sftrl/runs/full-fp32w-sft60k-const-lr3e-5/supervisor-state.json (1,404 updates)",
+            "differs": "60K-row data set; same length, batch and precision"
+          }
+        ]
+      },
+      {
+        "name": "fsdp32-pdbs0.5",
+        "hosts": 8,
+        "devices": 32,
+        "fsdp": 32,
+        "tp": 1,
+        "per_device_batch": 0.5
+      }
+    ],
+    "v6e-64": [
+      {
+        "name": "fsdp64-pdbs1",
+        "hosts": 16,
+        "devices": 64,
+        "fsdp": 64,
+        "tp": 1,
+        "per_device_batch": 1.0
+      },
+      {
+        "name": "fsdp64-pdbs0.5",
+        "hosts": 16,
+        "devices": 64,
+        "fsdp": 64,
+        "tp": 1,
+        "per_device_batch": 0.5
+      }
+    ]
+  }
+}
