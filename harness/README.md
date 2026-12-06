@@ -39,11 +39,16 @@ A Claude Code agent orchestrates the sft-rl experiments. Hooks and a Jobman watc
   - A per-run progress log gives the brief each run's step rate while placed, its share of time placed, its
     preemptions in the last 24 h, and an ETA. `hx.py tpus --fleet` prints the fleet.
 - **Wake policy.** The watcher wakes the agent when unacked action events exist, at most once per 30 minutes (sooner for
-  new events), at most 12 times a day, and with exponential backoff after failed wakes. Each wake is a fresh headless
-  session with a dollar cap and a time cap. Its memory is the journal, the plan, the experiment READMEs and the brief.
+  new events), with exponential backoff after failed wakes, and with no daily cap since 2026-11-30 (`max_per_day` 144
+  matches the 10-minute watcher). Each wake is a fresh headless session with a dollar cap and a time cap. Its memory is the journal, the plan, the experiment READMEs and the brief.
 - **Orchestrator** (`ORCHESTRATOR.md` is its system prompt). It diagnoses, repairs, records results, acks events,
   writes a journal entry and notifies you. Inside the chip-hour budget it starts plan items that you have marked
-  `ready`.
+  `ready`. Since 2026-11-29 it also:
+  - builds and starts evals for finished checkpoints inside the auto caps, then asks you about them;
+  - starts training items that a session marked auto, inside the same caps and without your ready mark (since
+    2026-11-30);
+  - moves a waiting run that has never trained to idle capacity in another region (region-local inputs only);
+  - works through each idle-TPU alert: confirm, unblock a run that fits, move one, start an eval, or propose a use.
 - **Guard** (`POLICIES.md`). It enforces the TPU cluster-guide cost rules, `~/AGENTS.md` and the HANDOFF rules on every
   tool call.
 
@@ -71,6 +76,8 @@ A Claude Code agent orchestrates the sft-rl experiments. Hooks and a Jobman watc
 |---|---|
 | Approve work | In `plan.json`, set an item's `status` to `ready` and give it `est_chip_hours` and a concrete `launch`. |
 | Allow spending | Set `plan.json` `budget.chip_hours`. Until you do, nothing new launches. |
+| Let it start work on its own | `budget.auto_chip_hours` (all auto-started items together; 1,000 now) and `budget.auto_item_max_chip_hours` (one item; 250 now). Set either to `null` to turn auto-start off. Auto items also count toward `chip_hours`, and the item's kind must match its registry entry. Evals qualify when the orchestrator builds them or a session marks them; training items only when a session marks them (`hx.py plan auto ID --kind training --question "..."`). |
+| Answer its questions | The brief lists "Questions for the user"; answer in a session, which records it with `hx.py plan answer ID "..."`. |
 | See what happened | Run `python3 harness/hx.py status`, or open a Claude session in this repo, where the brief is injected. Read `JOURNAL.md`. |
 | Pause the agent | Set `"enabled": false` under `wake` in `config.json`. The watcher keeps recording events. |
 | Stop everything | `systemctl --user disable --now sftrl-harness-watch.timer` |

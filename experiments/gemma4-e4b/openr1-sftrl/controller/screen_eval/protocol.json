@@ -1,0 +1,71 @@
+{
+ "schema": "e4b-math500-screen200-v1",
+ "decided": {
+  "date": "2026-11-29",
+  "request": "user: \"Apply all three\" (goal: debug experiments as quickly as possible): a fast screening eval of math SFT checkpoints; full evals still run separately under e4b-openr1-math-benchmarks-v1",
+  "derived_from": "e4b-openr1-math-benchmarks-v1 @ c2eeacf (protocol.json sha256 062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805)",
+  "changes": "benchmarks: MATH-500 only, 200 of 500 problems; samples per problem: n = 2 (400 per checkpoint); chunks: 8 (25 problems, 50 sequences each, under engine.max_num_seqs, so one generation round per engine on a v5p-16). Prompt, sampling, stop rule, engine, runtime, conversion and grading unchanged",
+  "selection": "the 200 math500 rows (of 500) of the pinned benchmarks.jsonl with the smallest sha256(problem_id as UTF-8, hex digest), kept in file order",
+  "selection_sha256": "22a85661566a28c535b22617cae7b6ba3915e105686774e9b9d8cdb206896926",
+  "placement": "us-east5-a v5p-16 (preferred) or v5p-32, one engine per chip (4 per host; controller/eval_60k.py launcher), not the one engine per host that engine.placement describes"
+ },
+ "benchmark_order": [
+  "math500"
+ ],
+ "benchmarks": {
+  "math500": {
+   "repo": "HuggingFaceH4/MATH-500",
+   "revision": "6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be",
+   "file": "test.jsonl",
+   "file_sha256": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132",
+   "problems": 200,
+   "n": 2,
+   "answer": "the dataset answer field (LaTeX)",
+   "subset": "the 200 math500 rows (of 500) of the pinned benchmarks.jsonl with the smallest sha256(problem_id as UTF-8, hex digest), kept in file order",
+   "subset_sha256": "22a85661566a28c535b22617cae7b6ba3915e105686774e9b9d8cdb206896926"
+  }
+ },
+ "dataset": "eval/benchmarks.jsonl built on the host from the pinned file (sha256 8da40158ce23e7ff85c1b4645c8d53480562f0139019bf5001c8c6842d196acc) by controller/screen_eval.py TRANSFORM: the 200 math500 rows (of 500) of the pinned benchmarks.jsonl with the smallest sha256(problem_id as UTF-8, hex digest), kept in file order, idx renumbered 0..199, n=2 (ids in controller/screen_eval/selection.json)",
+ "benchmarks_sha256": "8980fdcf2781084f0ef5710c7d9765c08421afbb2ccbdfa8fd22672e24d15b88",
+ "chunks": 8,
+ "chunk_rule": "problem i (benchmarks.jsonl order) is in chunk i % 8; engine w = 4 * host + chip of a slice with E engines (4 per host) takes chunks c with c % E == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
+ "prompt": "data/prompts/shared_format.prompt_ids: the SFT/RL prompt, <bos>{system}\\n\\nUser: {problem}\\n\\nAssistant: <think>\\n",
+ "sampling": {
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "seed": 0,
+  "stop_token_ids": [
+   1
+  ]
+ },
+ "scoring": "shared_format.grade_math on prompt-free completion text ending in <eos> when the model stopped: correct = Math-Verify on the extracted box (inside <answer> when the format is valid, else the last box after </think>), valid = the full shared format; reward = 0.8 correct + 0.2 valid; reported per benchmark: accuracy = mean over samples (AIME 2026: avg@16), standard error over problems, pass@n, format-valid and truncation rates",
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "placement": "one engine per TPU host on chip 0 (split-host environment, as gemma4-e4b-math500-minerva4-20261026)",
+  "max_model_len": 18560,
+  "max_num_seqs": 64,
+  "max_num_batched_tokens": 8192,
+  "hbm_utilization": 0.85,
+  "prefix_caching": false,
+  "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
+  "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)"
+ },
+ "runtime": {
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0",
+  "packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "torch_backend": "cpu",
+  "host_prereqs": [
+   "loginctl enable-linger rebecca",
+   "mkdir -p /dev/shm/torch_tpu_cache/default"
+  ],
+  "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+ },
+ "conversion": "eval/convert.py: MaxText to_huggingface (model_name=gemma4-e4b, scan_layers=false, bf16) of the checkpoint's model_params; every converted tensor must exist in the base snapshot with the same shape and dtype and every model.language_model.* tensor of the snapshot must be converted except the k_proj/k_norm/v_proj of KV-shared layers (the last num_kv_shared_layers of config.json, 24-41 for gemma-4-E4B), which attend with an earlier layer's keys and values, have no MaxText counterpart and keep the snapshot's values (counted in conversion.json); the converted tensors replace the snapshot's, everything else (config, tokenizer, vision/audio towers) is the snapshot's. The base label converts the MaxText base checkpoint and reports the difference to the snapshot (a round-trip check)."
+}

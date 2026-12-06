@@ -1,0 +1,16 @@
+[Unit]
+Description=Gemma 4 E4B 26K SFT length cap vs source-matched control, then math eval (us-east5-a v5p-32/v5p-16)
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/controller/lencap.py run
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft26k-lencap/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

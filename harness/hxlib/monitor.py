@@ -3,12 +3,14 @@
 Nothing here touches the cloud: `jobman board status --json` reads Jobman's local database, supervisor status files are
 local, and units come from `systemctl --user`. Polling costs no egress and no Cloud Storage operations.
 """
+import copy
 import datetime
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import time
+import sys
 
 from . import discovery
 from . import fleet
@@ -243,15 +245,24 @@ def conditions(snap, cfg, reg, plan, ledger, prev=None):
       out[f'prepare_failed:{key}'] = ('prepare_failed', 'action', f'{key}: data/host preparation FAILED', dict(experiment=key))
   idle_min = th.get('idle_tpu_min', 10)
   board_ok = 'board' not in (snap.get('errors') or {})   # a stale claim map must not mature an idle alert
+  fl_at = (snap.get('fleet') or {}).get('listed_at')
   for row in (snap.get('fleet') or {}).get('rows', []):
     if board_ok and row.get('use') == 'idle' and snap['at'] - row.get('idle_since', snap['at']) >= idle_min * 60:
-      fits, excluded = fleet.could_use(row, reg, snap.get('runs') or {})
+      reasons = {}
+      fits, excluded = fleet.could_use(row, reg, snap.get('runs') or {}, reasons)
+      items = (plan or {}).get('items', [])
+      auto_evals = [i['id'] for i in items if i.get('status') == 'proposed' and i.get('auto')]
+      ready = [i['id'] for i in items if i.get('status') == 'ready']
       out[f'idle_tpu:{row["zone"]}/{row["name"]}'] = (
           'idle_tpu', 'action',
           f'TPU {row["name"]} ({row["accelerator"]}, {row["zone"]}) is READY with no claim for '
-          f'{(snap["at"] - row["idle_since"]) / 60:.0f} min. Waiting jobs it fits: {fits or "none"}; waiting jobs whose '
-          f'placement excludes it: {excluded or "none"}.', dict(tpu=row['name'], zone=row['zone'], accelerator=row['accelerator'],
-                                                                 resource_id=row.get('resource_id'), fits=fits, excluded=excluded))
+          f'{(snap["at"] - row["idle_since"]) / 60:.0f} min (listed {store.ago(fl_at, snap["at"]) if fl_at else "?"}). '
+          f'Waiting jobs it fits: {fits or "none"}; waiting jobs whose placement excludes it: {excluded or "none"}'
+          + (f'; auto evals that could start: {auto_evals}' if auto_evals else '') + (f'; ready items: {ready}' if ready else '')
+          + '. Resolve it as harness/ORCHESTRATOR.md "Idle TPUs" says.',
+          dict(tpu=row['name'], zone=row['zone'], accelerator=row['accelerator'], resource_id=row.get('resource_id'),
+               owner=row.get('owner'), fits=fits, excluded=excluded, reasons=reasons, auto_evals=auto_evals,
+               ready_items=ready, listed_at=fl_at))
   for eid, title in discovery.unmonitored(snap, reg).items():
     out[f'unmonitored:{eid}'] = ('unmonitored', 'user', f'ACTIVE Jobman experiment {eid} ({title}) has no harness entry; add it '
                                  'to harness/experiments.json so the watcher follows it.', dict(jobman_experiment=eid))
@@ -287,9 +298,17 @@ def conditions(snap, cfg, reg, plan, ledger, prev=None):
       out[f'board_mismatch:{eid}'] = ('board_mismatch', 'action', f'Jobman board: {eid}: {b["label"]}: {b.get("reason")}',
                                       dict(jobman_experiment=eid))
   budget = (plan.get('budget') or {}).get('chip_hours')
-  for item in planlib.launchable(plan):
-    out[f'plan_ready:{item["id"]}'] = ('plan_ready', 'action',
-                                       f'plan item {item["id"]} is ready to start: {item.get("title")} '
+  try:
+    startable = planlib.launchable(plan) + planlib.auto_launchable(plan, ledger)
+  except Exception as exc:  # pylint: disable=broad-except  # a bad plan.json must not stop the poll
+    print(f'monitor: no plan_ready events this poll: {type(exc).__name__}: {exc}', file=sys.stderr)
+    startable = []
+  for item in startable:
+    ready = item.get('status') == 'ready'
+    how = 'is ready to start' if ready else 'may auto-start (proposed auto, inside the caps)'
+    # Separate keys, so an auto item the user later marks ready raises a fresh event instead of reusing an acked one.
+    out[f'plan_{"ready" if ready else "auto"}:{item["id"]}'] = ('plan_ready', 'action',
+                                       f'plan item {item["id"]} {how}: {item.get("title")} '
                                        f'(est {item.get("est_chip_hours")} chip-h; spent {ledger.get("total", 0):.0f}/{budget} chip-h)',
                                        dict(item=item['id']))
   return out
@@ -445,8 +464,20 @@ def _watch_once(cfg, now, snap):
     board_ok = 'board' not in (snap.get('errors') or {})
     try:
       gap = 3 * float(cfg.get('fleet_poll_minutes', 30)) * 60
-      snap = dict(snap, fleet=fleet.classify(fleet.refresh(cfg, now), snap.get('slots') or {}, now,
-                                             idle_state if board_ok else dict(idle_state), gap_s=gap))
+      state = idle_state if board_ok else copy.deepcopy(idle_state)
+      listing = fleet.refresh(cfg, now)
+      fl = fleet.classify(listing, snap.get('slots') or {}, now, state, gap_s=gap)
+      idle_s = cfg.get('thresholds', {}).get('idle_tpu_min', 10) * 60
+      # A NEW idle alert about to fire on a listing older than the idle threshold: list again first, so a TPU that was
+      # reclaimed or went into maintenance since the cached listing is not reported (2026-11-29: two such alerts).
+      # Only with a healthy board and only for TPUs not already alerted, so it cannot re-list every tick.
+      active = store.load_json(sd / 'conditions.json', {})
+      if (board_ok and now - listing.get('at', now) >= idle_s
+          and any(r.get('use') == 'idle' and now - r.get('idle_since', now) >= idle_s
+                  and f'idle_tpu:{r["zone"]}/{r["name"]}' not in active for r in fl['rows'])):
+        listing = fleet.refresh(cfg, now, force=True)
+        fl = fleet.classify(listing, snap.get('slots') or {}, now, state, gap_s=gap)
+      snap = dict(snap, fleet=fl)
       if board_ok:   # stale claim data must not start or stop idle timers
         store.save_json(sd / 'fleet-state.json', idle_state)
     except Exception as e:  # pylint: disable=broad-except

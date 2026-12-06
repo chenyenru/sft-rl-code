@@ -1,0 +1,101 @@
+{
+ "schema": "e4b-hardmath-dev-v1",
+ "decided": {
+  "date": "2026-11-29",
+  "request": "user: \"Yes, design it\" (a hard-math dev set for choosing AIME-oriented recipes), then \"OK to do the HF downloads, build it\"",
+  "design": "eval/DEV-SET-DESIGN.md",
+  "derived_from": "e4b-openr1-math-benchmarks-v1 @ c2eeacf (protocol.json sha256 062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805)",
+  "changes": "benchmarks: the dev panels below in place of AIME 2026 / MATH-500 / GSM8K-Platinum (keys reused so the pinned aggregate.py accepts the ids); n = 4 for both; chunks: 16. Prompt, sampling, stop rule, engine, runtime, conversion and grading unchanged (their texts are inherited verbatim, so the mentions of AIME 2026 avg@16 in scoring and of one engine per host in engine.placement do not apply here: every problem has n = 4, and placement is below)",
+  "selection": "panel A 400 / panel B 155: largest-remainder quotas over subjects (A) and AIME problem numbers (B) of the surviving candidates; within a stratum the smallest sha256(\"e4b-hardmath-dev-v1:<panel>:<id>\")",
+  "selection_sha256": "daa0d8a81ef73678af511ff5597bfcb98323a788ef57833f3a62b7b0756c900b",
+  "placement": "us-east5-a v5p-16 or v5p-32, one engine per chip (4 per host; controller/eval_60k.py launcher)"
+ },
+ "benchmark_order": [
+  "math500",
+  "aime26"
+ ],
+ "benchmarks": {
+  "math500": {
+   "name": "MATH-L5-dev (panel A); not MATH-500",
+   "repo": "EleutherAI/hendrycks_math",
+   "revision": "21a5633873b6a120296cce3e2df9d5550074f4a3",
+   "files": {
+    "algebra/test-00000-of-00001.parquet": "0e04a850dac9cfc758eac0c80afd2d0cc65e29ea72f916c8ac1045b12af937f5",
+    "counting_and_probability/test-00000-of-00001.parquet": "c324818949c75a6227c0328a8499d58023cbbf6757cfc1736f5ab24cc8d87966",
+    "geometry/test-00000-of-00001.parquet": "98720f3a8134ad9784fd8951195245264495df03ffc5c9485a9a54ff5ae2431a",
+    "intermediate_algebra/test-00000-of-00001.parquet": "e859f72486c951c2017da880541ca729940eaa986b0364eb23e238983df9bfeb",
+    "number_theory/test-00000-of-00001.parquet": "ba156c9c9fa2040836ba12135fd964e6e67d6bccd8c469ec4a3ad941f8f6fbe9",
+    "prealgebra/test-00000-of-00001.parquet": "301e5d8ade5c7b5038032532e498bdc9dca799e7f1061a63f2e7d980803240cc",
+    "precalculus/test-00000-of-00001.parquet": "da37474ba3761ae5727af3844a7ba963a735bd6a14c65e6137593669a4fe3b9c"
+   },
+   "problems": 400,
+   "n": 4,
+   "answer": "the last \\boxed{} of the reference solution",
+   "pool": "MATH test Level 5 minus MATH-500, minus text answers, after decontamination"
+  },
+  "aime26": {
+   "name": "AIME-hist-dev (panel B); not AIME 2026",
+   "sources": [
+    {
+     "repo": "di-zhang-fdu/AIME_1983_2024",
+     "revision": "3e2cc86390666c5c756622afc0eeb9e6194496bc",
+     "file": "AIME_Dataset_1983_2024.csv",
+     "file_sha256": "959358884aa93b30b8d85ecb80fd8b577014498c08f7569faf88f675cc3fb9f4"
+    },
+    {
+     "repo": "MathArena/aime_2025",
+     "revision": "c94da77eb22bbd6439e62a323bec18493a421302",
+     "file": "data/train-00000-of-00001.parquet",
+     "file_sha256": "9f9066ff48ad2e31f9bf1b1ac6d5e80693195f987985f2859f89dd25ffa51c2d"
+    }
+   ],
+   "problems": 155,
+   "n": 4,
+   "answer": "integer 0-999 as a string",
+   "pool": "AIME 1983-2025 after decontamination"
+  }
+ },
+ "dataset": "eval/devset/benchmarks.jsonl (written by eval/devset/build_devset.py; staged to hosts by the dev runner, sha256 checked there)",
+ "benchmarks_sha256": "11d44121b1c2d44e48a00c003019e8b97a36aadc3f387ea734de3ab7ec4b79b5",
+ "chunks": 16,
+ "chunk_rule": "problem i (benchmarks.jsonl order) is in chunk i % 16; engine w = 4 * host + chip of a slice with E engines (4 per host) takes chunks c with c % E == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
+ "prompt": "data/prompts/shared_format.prompt_ids: the SFT/RL prompt, <bos>{system}\\n\\nUser: {problem}\\n\\nAssistant: <think>\\n",
+ "sampling": {
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "seed": 0,
+  "stop_token_ids": [
+   1
+  ]
+ },
+ "scoring": "shared_format.grade_math on prompt-free completion text ending in <eos> when the model stopped: correct = Math-Verify on the extracted box (inside <answer> when the format is valid, else the last box after </think>), valid = the full shared format; reward = 0.8 correct + 0.2 valid; reported per benchmark: accuracy = mean over samples (AIME 2026: avg@16), standard error over problems, pass@n, format-valid and truncation rates",
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "placement": "one engine per TPU host on chip 0 (split-host environment, as gemma4-e4b-math500-minerva4-20261026)",
+  "max_model_len": 18560,
+  "max_num_seqs": 64,
+  "max_num_batched_tokens": 8192,
+  "hbm_utilization": 0.85,
+  "prefix_caching": false,
+  "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
+  "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)"
+ },
+ "runtime": {
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0",
+  "packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "torch_backend": "cpu",
+  "host_prereqs": [
+   "loginctl enable-linger rebecca",
+   "mkdir -p /dev/shm/torch_tpu_cache/default"
+  ],
+  "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+ },
+ "conversion": "eval/convert.py: MaxText to_huggingface (model_name=gemma4-e4b, scan_layers=false, bf16) of the checkpoint's model_params; every converted tensor must exist in the base snapshot with the same shape and dtype and every model.language_model.* tensor of the snapshot must be converted except the k_proj/k_norm/v_proj of KV-shared layers (the last num_kv_shared_layers of config.json, 24-41 for gemma-4-E4B), which attend with an earlier layer's keys and values, have no MaxText counterpart and keep the snapshot's values (counted in conversion.json); the converted tensors replace the snapshot's, everything else (config, tokenizer, vision/audio towers) is the snapshot's. The base label converts the MaxText base checkpoint and reports the difference to the snapshot (a round-trip check)."
+}

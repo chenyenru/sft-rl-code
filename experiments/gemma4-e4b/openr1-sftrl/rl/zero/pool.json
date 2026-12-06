@@ -1,0 +1,22 @@
+{
+ "design": "rl/zero/DESIGN-RL-ZERO.md",
+ "rule": "census eligibility (rl/census/build_census.py) + SFT prompt <= 1024 Gemma tokens; order sha256(\"rlzero:0:<problem_id>\")",
+ "census_eligible": 14312,
+ "dropped_prompt_over_prefill": 39,
+ "rows": 14273,
+ "by_stratum": {
+  "Q1": 3576,
+  "Q2": 3582,
+  "Q3": 3562,
+  "Q4": 3553
+ },
+ "prompt_tokens": {
+  "min": 631,
+  "median": 700,
+  "max": 1022
+ },
+ "census_problems_in_pool": 511,
+ "pool_parquet_sha256": "c7db32d3e8de28aa12cce872186b89fadf2d9244a8c4306c68704823b8762c68",
+ "problem_ids_sha256": "2b6bb8776cc4a828a9ad2ff02d9017b77cdf26f7bf9ee30e602261bfce6a0581",
+ "census_benchmarks_sha256": "d949a60d49c962ec2dcd758a720a81eabd8faa21124994fa38894cb8c9a6d42f"
+}

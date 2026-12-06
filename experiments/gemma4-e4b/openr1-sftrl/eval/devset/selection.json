@@ -1,0 +1,4072 @@
+{
+ "schema": "e4b-hardmath-dev-v1",
+ "design": "eval/DEV-SET-DESIGN.md",
+ "stats": {
+  "math_test": 5000,
+  "math500_found_in_math_test": 500,
+  "answer_agreement_on_math500": 500,
+  "math_level5": 1324,
+  "panel_a_pool": 1163,
+  "panel_a_dropped": {
+   "in MATH-500": 134,
+   "several different boxed answers": 7,
+   "no box or a text answer": 14,
+   "refers to a figure that is not in the text": 6
+  },
+  "aime": 963,
+  "panel_b_pool": 940,
+  "panel_b_bad_answer": 1,
+  "panel_b_figure_not_in_text": 22,
+  "identical_text_duplicates": 0,
+  "openr1_default_roles": {
+   "unused": 41415,
+   "sft26k": 25909,
+   "rl": 25909,
+   "heldout": 500
+  },
+  "rl_ids": 25909,
+  "heldout_ids": 500,
+  "references": {
+   "sft26k": 25909,
+   "sft60k": 60000,
+   "tests": 2239,
+   "openr1-default": 93733
+  },
+  "control": {
+   "planted": 2103,
+   "missed": []
+  },
+  "survivors": {
+   "A": 761,
+   "B": 161
+  },
+  "dropped": {
+   "A: duplicate of another candidate": 59,
+   "A: matches openr1-heldout": 2,
+   "A: matches openr1-heldout/openr1-rl/openr1-sft26k/sft26k/sft60k": 9,
+   "A: matches openr1-heldout/openr1-rl/openr1-sft26k/sft26k/sft60k/tests": 15,
+   "A: matches openr1-heldout/openr1-sft26k/sft26k/sft60k/tests": 1,
+   "A: matches openr1-rl": 52,
+   "A: matches openr1-rl/openr1-sft26k/sft26k": 2,
+   "A: matches openr1-rl/openr1-sft26k/sft26k/sft60k": 93,
+   "A: matches openr1-rl/openr1-sft26k/sft26k/sft60k/tests": 28,
+   "A: matches openr1-rl/openr1-sft26k/sft26k/tests": 1,
+   "A: matches openr1-rl/sft60k": 5,
+   "A: matches openr1-rl/sft60k/tests": 2,
+   "A: matches openr1-rl/tests": 7,
+   "A: matches openr1-sft26k/sft26k": 1,
+   "A: matches openr1-sft26k/sft26k/sft60k": 51,
+   "A: matches openr1-sft26k/sft26k/sft60k/tests": 6,
+   "A: matches sft60k": 20,
+   "A: matches sft60k/tests": 1,
+   "A: matches tests": 36,
+   "A: unreliable gold answer (manual)": 11,
+   "B: duplicate of another candidate": 14,
+   "B: matches openr1-heldout": 2,
+   "B: matches openr1-heldout/openr1-rl": 2,
+   "B: matches openr1-heldout/openr1-rl/openr1-sft26k/sft26k/sft60k": 6,
+   "B: matches openr1-heldout/openr1-rl/openr1-sft26k/sft26k/sft60k/tests": 1,
+   "B: matches openr1-heldout/openr1-sft26k/sft26k/sft60k": 2,
+   "B: matches openr1-rl": 221,
+   "B: matches openr1-rl/openr1-sft26k/sft26k": 10,
+   "B: matches openr1-rl/openr1-sft26k/sft26k/sft60k": 212,
+   "B: matches openr1-rl/openr1-sft26k/sft26k/sft60k/tests": 50,
+   "B: matches openr1-rl/sft60k": 6,
+   "B: matches openr1-rl/tests": 2,
+   "B: matches openr1-sft26k/sft26k": 9,
+   "B: matches openr1-sft26k/sft26k/sft60k": 225,
+   "B: matches openr1-sft26k/sft26k/sft60k/tests": 5,
+   "B: matches sft60k": 5,
+   "B: matches tests": 4,
+   "B: unreliable gold answer (manual)": 3
+  },
+  "panel_A_quotas": {
+   "Algebra": 92,
+   "Counting & Probability": 39,
+   "Geometry": 48,
+   "Intermediate Algebra": 62,
+   "Number Theory": 48,
+   "Prealgebra": 66,
+   "Precalculus": 45
+  },
+  "panel_B_quotas": {
+   "problem 01": 6,
+   "problem 02": 9,
+   "problem 03": 4,
+   "problem 04": 6,
+   "problem 05": 8,
+   "problem 06": 8,
+   "problem 07": 9,
+   "problem 08": 6,
+   "problem 09": 10,
+   "problem 10": 12,
+   "problem 11": 11,
+   "problem 12": 14,
+   "problem 13": 9,
+   "problem 14": 23,
+   "problem 15": 20
+  }
+ },
+ "rule": "panel A 400 / panel B 155: largest-remainder quotas over subjects (A) and AIME problem numbers (B) of the surviving candidates; within a stratum the smallest sha256(\"e4b-hardmath-dev-v1:<panel>:<id>\")",
+ "problems": 555,
+ "problem_ids_sha256": "daa0d8a81ef73678af511ff5597bfcb98323a788ef57833f3a62b7b0756c900b",
+ "benchmarks_sha256": "11d44121b1c2d44e48a00c003019e8b97a36aadc3f387ea734de3ab7ec4b79b5",
+ "openr1_exclusions": 38,
+ "chosen": [
+  {
+   "problem_id": "math500-dva-00c7c5a2ae2f",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/309",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-00ce622e5b8e",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/287",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-01eca535eaff",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/671",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-024eed23986b",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/218",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0274c46339f6",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/170",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-027b589333fe",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/728",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0302b5092129",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/360",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-034098ca6f0c",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/464",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-04ad26da50d0",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/450",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-05fc63734dff",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/828",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-066a7a69d1ea",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/354",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-083f3c10b8e6",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/494",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-089588bae55f",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/466",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0983414174e0",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/121",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0aebe78fbeed",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/341",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0b58a46a38b6",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/51",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0bf88d54a6b8",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/33",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0d0e92cc4059",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/550",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0d5c92fe97eb",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/146",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0d8f80ceb4bc",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/650",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0e757a8ef6b6",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/76",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0e91e5810fb1",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/20",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0e9e95b45648",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/334",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0f4c2324f601",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/353",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-0f8e85a33b5b",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/429",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-10c42e82641b",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/139",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-11c6191f3aab",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/310",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1473aa951bb3",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/470",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-170de78dce5a",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/72",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-17973eeeae50",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/233",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-18ae7d29cf8f",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/20",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1a3020be7224",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/485",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1a4eb536dcea",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/643",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1a9df73abefb",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/227",
+   "openr1_unused_matches": [
+    "cebedb23781ccfe5"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-1b44a4a821f2",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/87",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1c4c01e49a51",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/448",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1c7853603c0e",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/300",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1cb96452af30",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/214",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1cf05e56a394",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/564",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1cf41eee76c2",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/499",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1de257f96173",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/450",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1e50f5d72767",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/707",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1e841e1077dc",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/600",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1f5085852061",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/248",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-1f93f0ad802a",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/380",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-20423f30657a",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/867",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-204f1838e036",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/180",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-20c1437989fc",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/46",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2107320bc3b6",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/473",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-213bb2b4937d",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/399",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-21434cb3609d",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/131",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-21fc57291067",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/251",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-226bf540033e",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/852",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-22cc4293db44",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-245d41cce699",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/56",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-24cfdf011f84",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/35",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2583e29af1b8",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/763",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2649cb7acd50",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/542",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2760fa798077",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/769",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2892076449fc",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/624",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-294085a21c64",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/465",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2a27db6cf751",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/443",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2a912a6c178a",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/58",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2b47c3c5ea5d",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/524",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2d37d27ec022",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/635",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2e60c0d8a9d8",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/771",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-2ef4e16aa000",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/345",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-300d6a6ecdb6",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/764",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3297ed0077b3",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/266",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3329276db66d",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3352b778f565",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/19",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-33931e93596a",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/217",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-34bee18aafe4",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/561",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-35c29f94fd20",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/427",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3673bbfca779",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/551",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-36f029377a3b",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/415",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-375f618afa4a",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/319",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-37b3579afd0b",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/112",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-387d6ee71e85",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/183",
+   "openr1_unused_matches": [
+    "fa13f6d255c7da63"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-38adc777cbdf",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/118",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-39b68068e280",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/391",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3a1e77bcfbce",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/697",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3ae151523dc5",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/277",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3c080b3c8478",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/348",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3c1bf08bdf39",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/424",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3c5331610699",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/293",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3c92c7855e25",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/61",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3cf247b6586e",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/545",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3d5df39b21a9",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/417",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3e0302b4765c",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/107",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3e4e6f9ed668",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/224",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3e50ee1bc641",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/371",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3ecf9dd29332",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/122",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3f61caf7c75b",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/412",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-3ff924444201",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/568",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4021263c974e",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/699",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4021c93e14b0",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/861",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-403606dd893e",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/955",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-413ebdb73389",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/685",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-41d97e0cb5ac",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/655",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4294139e9f88",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/65",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-434d040d54f3",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/176",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-439eb48d97b0",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/266",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-44f33a717673",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/793",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-454bb4f1acaf",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/526",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-455f054949ac",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/887",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-465bc4b2c422",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/458",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-46ba2174c52f",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/685",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4811ecc70654",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/129",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-48519a562880",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/346",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-490935b65b37",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/360",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-49f3f36133ab",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/512",
+   "openr1_unused_matches": [
+    "8c51f64028378a80"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-4b1e07c0de8f",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/62",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4b53caa3568c",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/653",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4b5e1ee07d35",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/740",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4b6425308cc0",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/138",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4c7c6f1b9b11",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/891",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4c8a67303b2f",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/855",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4ce3d6d4f5ff",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/626",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4d69e0ab3cfb",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/626",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4e60d1981ec6",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/617",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-4ff9028759c2",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/446",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-520ff125784e",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/517",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-534241d64c58",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/346",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-536366a2166e",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/640",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-53d73698ae1c",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/849",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-55348afbdd45",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/442",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-558209bbb43e",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/16",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-56f75c44d8ac",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/305",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-574b3feabacb",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/209",
+   "openr1_unused_matches": [
+    "fc5e1dd4f6931cc5"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-57714024c85d",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/774",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-57916c1ed927",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-57aa03ddf597",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/719",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-580b63ce368f",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/670",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-585d01507e7e",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/508",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-586709c0e570",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/73",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-58f250889279",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/407",
+   "openr1_unused_matches": [
+    "02dd33b22118dce9",
+    "07f92c862f0a7b75",
+    "748aad25f8079904"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-590237203dba",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/545",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-59e0b0e7f672",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/111",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5a4ae1f74df2",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/413",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5a78012f90b1",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/642",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5b419c704fb5",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/250",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5bbeacf4dd7f",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/338",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5cc032993d46",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/210",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5d57902713c2",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/378",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5d5b2e8b852c",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/116",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5e685d82abb4",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/467",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5e78eae54d44",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/628",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5ee3637ae090",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/596",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-5f1a36224f90",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/803",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-601b0f738f83",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/103",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-608add272c55",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/68",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-60de25111ecf",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/379",
+   "openr1_unused_matches": [
+    "280ce6e55af13588"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-610e639faf79",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1007",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6136897b00b3",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/784",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-624c52f7b151",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/98",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-62b39d8a040d",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/475",
+   "openr1_unused_matches": [
+    "fdccb8220352c1ef"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-63171066f3af",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/407",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6350d6021496",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/370",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6418c6f12467",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/315",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-64fa66124e24",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/209",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-64fcd3b3ff6e",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/125",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-66b6362b47ed",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/232",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-66beaf91b713",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/545",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-66e74cf9fe0f",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/285",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-69ec5e4d4ba0",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/261",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6c1b9e3ffa4e",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/556",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6db64d562102",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/148",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6e8f72815a87",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/73",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6ee3dd7ad558",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/244",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6f26281dcd62",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/297",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-6f77806ebd07",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/376",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-70261f22f5d2",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1104",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-703e059db405",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/35",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7200f37041bc",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/279",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7281e95850d7",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/686",
+   "openr1_unused_matches": [
+    "78b5ec83d5dba33b",
+    "d5d48717898debcf"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-72b9d48e1c39",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/456",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-72c32b791fd2",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/572",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-72dd380af01a",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/452",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-743c00769d36",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/303",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-743d5d93479a",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/369",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-749d8561df1a",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/381",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-74abab96003a",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/139",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-750a2aa046a3",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/234",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7546a9b873d3",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1094",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-75bd1301a8cf",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/222",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-75ea388fe27f",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/830",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-76162f270ef3",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/392",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-76c754dcab17",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/230",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-772e8b811645",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/212",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-798dc8f7a1b9",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/148",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7c310d8fd7c2",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/107",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7d49c20019ec",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/390",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7d86297d310b",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/161",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7df26b510aee",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/116",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-7f77ecb197ac",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/217",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-801a50a56be1",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/140",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-812f9eae2994",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/385",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8146e44d1ee7",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/550",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-817153857e0c",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/304",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-819db63c0828",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/63",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-81e3a3bbe912",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/199",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-82001ba991d2",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/466",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8265504a5b96",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/487",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-835bb587f0d6",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/61",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-84925817df40",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/534",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-84bcae9a517f",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/459",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-84c80c61062e",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/454",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-859f9bea4161",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/196",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-85b3d4a502e0",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/190",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-86aa1649229c",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/196",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8719494eacb7",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/20",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-87696246d673",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/115",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-884efd560f52",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/248",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-88ed34bb2930",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/77",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-89d363c66acc",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/133",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8b35bd423e0d",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/359",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8bef951aa032",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/283",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8c3657bb7e98",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/758",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8d99cb00fde4",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/225",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8dd2e261f527",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/57",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-8f42c3369690",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/169",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-900ef1c763ac",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/553",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-90c1615ebd8a",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1066",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-94223656327c",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/756",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-94ba0c4281cc",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/66",
+   "openr1_unused_matches": [
+    "c35777819a00c66d"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-95525198d8fa",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/581",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-9612f9dde7a5",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/141",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-96ad4c6bd737",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/863",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-96b49a8d0741",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/18",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-96f170213f0d",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/340",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-97caa2d2e654",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/196",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-98a3480f5581",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/268",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-98aeaf1940d3",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/193",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-98c6cdc88fdb",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/491",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-9b787a8a5957",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/90",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-9e8f13667916",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/765",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a035b546e5ab",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/170",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a0cccf7d1015",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/54",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a0e3983cefb7",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/850",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a2e34ae19efd",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/69",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a3ba5455f951",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1106",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a3f7c85df046",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/312",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a4d6a80872d5",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/203",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a533e613f053",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/202",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a591266c5b50",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/336",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a7369b0ce7ea",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/385",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a7c9c039d10f",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/160",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a87225e3e203",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/236",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a87c35e5232e",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/480",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a8895fe63676",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/262",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a8c5c18d6345",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/333",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-a966aeb7d360",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/200",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-aa09d39d64a3",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/63",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-aa0deb65181d",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/362",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-aa2d3b37a797",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/55",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-aa85081b1f26",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-aada475031e6",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/339",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ab1237e4040e",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/273",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ab3cd686f5dc",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/37",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ac4d9315ea24",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1052",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-aeb55b312e33",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/874",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-af2d6f3908ac",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/72",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-af52e4322c93",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/78",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b03a1d7b239d",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/420",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b0c6334e4fd7",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/734",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b0fc2ffe8a43",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/165",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b15c7c322e93",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/272",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b1715190a783",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/329",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b23ee02a3e24",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/143",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b4073cd9b3f9",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/363",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b4e03009e50e",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/574",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b4eec292f3aa",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/457",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b4fbab7233d5",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/192",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b517d1aed232",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/541",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b55c4bd43520",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1089",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b6484a8a4949",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1153",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b6f1d378b1c3",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/32",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b7e67cd25f8b",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/361",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b8a8d1f399dc",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/459",
+   "openr1_unused_matches": [
+    "6065b1030fa64342"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-b9a240d9c824",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/258",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-b9b1d5de05a3",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/132",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ba119e748128",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/317",
+   "openr1_unused_matches": [
+    "fd6f8274a85f7191"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-bb8c3f49daa7",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/878",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-bbbbd4bfee9f",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/16",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-bce154182284",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/29",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-bd012e9c1e67",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/208",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-bd58cd269a9e",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/258",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-bda8187aa4d6",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/802",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-be7c9898f1dd",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/391",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-bec37d41fdd4",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/354",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-beddadaa4996",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1148",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c01d65801fbb",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/134",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c18357f39fd8",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/357",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c18908ec82d9",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/250",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c23443181023",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/291",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c2a9f20ed6d9",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/104",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c2acdc62e9c9",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/104",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c2f569a13fdf",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/768",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c36b6a5d3059",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/733",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c472c29d0379",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/55",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c4a58e48ebcc",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/441",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c51c851adbac",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/293",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c58bdac857a2",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/260",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c5a7ec7b4307",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/592",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c5c0a3089c62",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/704",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c61efec2192a",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/112",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c813bf33630f",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/641",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c85abe155454",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/326",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c8e48d7864ea",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1065",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c8ec24e19bcb",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/391",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c9c23709ff6f",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/507",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-c9c257a5795b",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/268",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ca4cab33fde3",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/438",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-caea58350d4a",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/844",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-cbb7858450da",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/342",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-cc45d0ace813",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/832",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-cf02267e7806",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/18",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-cf11e692cdbf",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/892",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-cf23ed2051dd",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/718",
+   "openr1_unused_matches": [
+    "c0ac3dd9ee6f0ca4"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-d03a5ce78bb4",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/647",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d03c89823f6f",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/196",
+   "openr1_unused_matches": [
+    "064caffc1989b29d"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-d0d46f151735",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/302",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d17314b079a3",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/318",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d1d997ed5b66",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/292",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d2f03504fd36",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/620",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d45d981b5811",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/304",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d475a317f9d1",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/109",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d4969d209339",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/362",
+   "openr1_unused_matches": [
+    "1fddc2ae1259f90b"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-d5af825c4fb0",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/92",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d658dd8c7cbc",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/32",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d8ac1ac6f4e7",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/276",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-d9a5cda9d498",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/58",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-da905ecca587",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/725",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-db6ec6aa6b0a",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/415",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-db76ac2b5538",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/190",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dbcc23b7cc8a",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/301",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dbeb3c1c6379",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/822",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dc4c397ee588",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/395",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dd3c9e7ab017",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/44",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ddb30b3b6c7b",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/188",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ddd0ad360243",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dde43f20ddca",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/710",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ded9239880da",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/88",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dfe18720cf99",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/78",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-dfee357236ba",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/203",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e0247df3936d",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/215",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e0b27937ef2d",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/860",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e115e2f8dd3c",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e20951ae8ba9",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/145",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e228fd4b267f",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1013",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e34dc1888a9e",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/259",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e3a2ef36f52f",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/528",
+   "openr1_unused_matches": [
+    "02b138ff7efeec06"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-e4675d24eb69",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/643",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e49cb1ad8bea",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/465",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e543afffa97b",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/132",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e591a43858bf",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/451",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e5f516ff55ea",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/846",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e6bda450a1d1",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/111",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e702799a3f90",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/209",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e7464b6a0a48",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/452",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e7475cee9d57",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/122",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e82151dd8124",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/485",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-e9466fe4a846",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/105",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-eb1ecb3c24df",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/275",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-eb34dce5a68d",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/387",
+   "openr1_unused_matches": [
+    "af3d671219d6f9b3",
+    "b9a0af18cbd8dc04"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-eb3dbf409e41",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/184",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-eb426a9b9c1b",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/180",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ec67bca738c3",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/75",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ed3cf7362f01",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/16",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ee52499ebff8",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/883",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-eefaf3141e4f",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/204",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ef079d11d7a0",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/200",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-ef7c6851d779",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/159",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-efb5c6e6ee30",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/812",
+   "openr1_unused_matches": [
+    "697bdab77632609e"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-f007b7850b50",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/423",
+   "openr1_unused_matches": [
+    "9456b24ab306fb6c"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-f0aa5d54c673",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/602",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f1c2147c6788",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f1e88b46a175",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/48",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f2025557f2cb",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/312",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f2132e12c8a6",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/163",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f260ee09cfda",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/115",
+   "openr1_unused_matches": [
+    "76d1ee218b3955d1"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-f29ca9ed9172",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/456",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f34bd2a922b9",
+   "panel": "A",
+   "stratum": "Precalculus",
+   "origin": "precalculus/165",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f4e01d9f60f1",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/137",
+   "openr1_unused_matches": [
+    "cad33e770c6ff3b2",
+    "edb37a10a8dfc32a"
+   ]
+  },
+  {
+   "problem_id": "math500-dva-f528f5d7445c",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/99",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f5b8aef3695b",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f6ea014395d4",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/73",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f6ff89d0898e",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/421",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f700c68ebea9",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/634",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f79f052d5244",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/191",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-f889309bb394",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/604",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-fa133238f9e8",
+   "panel": "A",
+   "stratum": "Counting & Probability",
+   "origin": "counting_and_probability/8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-faa71d1bf3cb",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/1077",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-fb1e3b061f71",
+   "panel": "A",
+   "stratum": "Geometry",
+   "origin": "geometry/422",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-fd91c5862720",
+   "panel": "A",
+   "stratum": "Prealgebra",
+   "origin": "prealgebra/825",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-fdbd1fadc04e",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/423",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-fe5a3a7a8a2b",
+   "panel": "A",
+   "stratum": "Number Theory",
+   "origin": "number_theory/285",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-fe7ed05a49bc",
+   "panel": "A",
+   "stratum": "Intermediate Algebra",
+   "origin": "intermediate_algebra/237",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "math500-dva-feb6f7e7f6e9",
+   "panel": "A",
+   "stratum": "Algebra",
+   "origin": "algebra/371",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-05166a4c92d6",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2008-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-05955fff894f",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2016-II-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-07cf241615a2",
+   "panel": "B",
+   "stratum": "problem 04",
+   "origin": "2018-II-4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-0834de0ea2e4",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2016-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-0a44b6e57577",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2018-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-0d33e1af6b28",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2011-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-0d9c8b8bed47",
+   "panel": "B",
+   "stratum": "problem 03",
+   "origin": "2013-I-3",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-10c9981aeec9",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2023-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-1679a517d5c9",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2014-II-15",
+   "openr1_unused_matches": [
+    "4024dbf2122f9b44"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-17b3c5017577",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "2024-II-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-1c98bfcb7089",
+   "panel": "B",
+   "stratum": "problem 04",
+   "origin": "2012-I-4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-1d3ab3a208b8",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "2004-I-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-1d6318c3bffd",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2025-II-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-1d8f90d73d0f",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2001-I-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-20a4b9569c0c",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2025-I-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-23e99e125f68",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "1997-I-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-251b40ff20dc",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2016-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-26a263ad8113",
+   "panel": "B",
+   "stratum": "problem 01",
+   "origin": "2025-I-1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-26ab36aca757",
+   "panel": "B",
+   "stratum": "problem 01",
+   "origin": "2005-II-1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-26cec27d393e",
+   "panel": "B",
+   "stratum": "problem 08",
+   "origin": "2010-I-8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-286109ca99e5",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2022-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-28b6ae98f8e6",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2024-II-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-2a1a9b2a5dcb",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2022-II-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-2adb0aeaa721",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2009-I-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-2b7c8fd94665",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2017-II-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-30b32016d695",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2020-II-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-30df5193d8a4",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2006-II-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-31333f3f253e",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2022-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-32eabd2c1c51",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2006-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-348fa6beaf77",
+   "panel": "B",
+   "stratum": "problem 04",
+   "origin": "2025-I-4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-39f03ea02078",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2002-I-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3b18835d3533",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2025-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3b32f446475d",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2021-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3b4a0571755d",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2017-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3dd80fff6be1",
+   "panel": "B",
+   "stratum": "problem 08",
+   "origin": "2024-II-8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3e8f6b46d3c4",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2025-II-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3f24f97dd67b",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2023-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3f55fba10d99",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2025-I-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-3f80016a7665",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2020-II-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-400ff3e336d7",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2015-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-40ade804bd61",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2021-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-4199435a0c30",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2020-I-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-42ca01163ce5",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2024-II-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-45a95792aef0",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2006-I-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-46898a56df1c",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2021-I-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-48e051dad375",
+   "panel": "B",
+   "stratum": "problem 08",
+   "origin": "2022-I-8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-48e0cb703624",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2009-I-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-4b4a9c0028c6",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "1999-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-4dc52341c1bd",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2014-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-5218a0e717b2",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2025-I-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-5639413296a0",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2024-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-574b2e063d8d",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2002-I-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-58f6019d6833",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2001-II-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-5b10f704517f",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2018-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-5d83843762c1",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2003-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-5e4047b19a0d",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2010-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-5f8f8c11ad81",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2021-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-646812859bff",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2007-II-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-6513bed6623e",
+   "panel": "B",
+   "stratum": "problem 03",
+   "origin": "2024-II-3",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-668b3203fd92",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "1988-I-15",
+   "openr1_unused_matches": [
+    "2312255a6f449fd1",
+    "9443fd23d64a7611"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-6694cf7a0f23",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2000-II-11",
+   "openr1_unused_matches": [
+    "0ee7e48434774e52"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-6925dced83e2",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2012-I-11",
+   "openr1_unused_matches": [
+    "6925dced83e25eff"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-6d319c912ea0",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2000-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-6d7bc7dc14f5",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "2012-I-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-6e3d6778c33a",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2009-I-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-7228b5a19d9d",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2004-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-744a53748255",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2018-II-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-778afde236b1",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2021-II-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-79058de89b29",
+   "panel": "B",
+   "stratum": "problem 01",
+   "origin": "2020-I-1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-795fcc12781b",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "2019-I-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-7b153bafd54a",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2022-II-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-7b23eede27da",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2023-II-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-7e76250549ad",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2025-I-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-821112305abd",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "2015-I-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-82b7c063710f",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "1999-I-14",
+   "openr1_unused_matches": [
+    "db87f375e975e3cc"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-838b572708e7",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2019-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-8516d1926c2b",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2001-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-874511b32c41",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2020-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-87ad338bf355",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2024-II-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-87b991e04bd7",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2002-I-11",
+   "openr1_unused_matches": [
+    "bb704c3a48cc9cff"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-8a6fbfc4083a",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2011-I-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-8accc771f442",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2012-I-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-8b8a200eb716",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2019-II-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-8c7769282a1c",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2004-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-8e58e0e92dca",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2001-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9025d78ae2c6",
+   "panel": "B",
+   "stratum": "problem 04",
+   "origin": "2011-I-4",
+   "openr1_unused_matches": [
+    "1d626df7cf0d43ca"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-924b4fbe314b",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2002-II-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9364683df8ec",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2019-II-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-94c70bb62fd5",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2011-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-95eecf5d3a0d",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2005-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9717797ae6e9",
+   "panel": "B",
+   "stratum": "problem 03",
+   "origin": "2001-I-3",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9a876098be19",
+   "panel": "B",
+   "stratum": "problem 08",
+   "origin": "2018-I-8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9b2e86ea527b",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2021-I-10",
+   "openr1_unused_matches": [
+    "c1f87afb481dad0c"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-9b48877bca08",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2004-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9b8968ba0209",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "1994-I-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9c3255f8a87b",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2016-II-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9cf35028e1ed",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "2005-II-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9dc773c6ff4f",
+   "panel": "B",
+   "stratum": "problem 04",
+   "origin": "2025-II-4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9df369a8ad51",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2025-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-9e8b8f3aeca7",
+   "panel": "B",
+   "stratum": "problem 08",
+   "origin": "2009-I-8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-a04158e0d8ec",
+   "panel": "B",
+   "stratum": "problem 01",
+   "origin": "2014-I-1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-a0e158c2a213",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2021-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-a2999ecfa8f9",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2025-II-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-a387f39407b1",
+   "panel": "B",
+   "stratum": "problem 02",
+   "origin": "1996-I-2",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-a70f7cf599e9",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2004-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-a8c76c0b3115",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "2021-II-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-aa7ae4769e14",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2021-II-9",
+   "openr1_unused_matches": [
+    "a09e8293145e5e26"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-ac83b54c4a17",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2024-II-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ad23fef34768",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2023-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ae423f94d274",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2001-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-afc6e5fc685e",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2005-I-12",
+   "openr1_unused_matches": [
+    "9ad390ea97d312c5"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-b5143c150fd2",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2024-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-b542ca87eddb",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2019-II-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ba52f7879f06",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "1993-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ba92a9649d36",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "1983-I-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-bc525c2a1b66",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2017-I-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c13ea1c99191",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2015-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c4257795097d",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2025-I-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c717e954676a",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2019-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c78780ab0977",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2000-I-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c7eb20584b86",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2022-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c8ec53ae12da",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "1999-I-6",
+   "openr1_unused_matches": [
+    "23f9571cdc5e41a2"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-c978e7a2efc5",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2018-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c9893cea4880",
+   "panel": "B",
+   "stratum": "problem 04",
+   "origin": "2021-I-4",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c9b293c2a664",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2009-II-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-c9f868cddbef",
+   "panel": "B",
+   "stratum": "problem 01",
+   "origin": "2025-II-1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-cf3faab1d1a1",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2015-I-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-cfc32a390112",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2007-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-d3e05e3bf856",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2025-II-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-d50c329dd177",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2013-I-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-d543d6878f6a",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "1996-I-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-d6b1ce106ce1",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "1994-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-d7a6393dad8c",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2003-I-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-d832d88d71be",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2017-II-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-dcb651d4daba",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2000-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-dd3a9e342a19",
+   "panel": "B",
+   "stratum": "problem 01",
+   "origin": "2024-II-1",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-df94bf2db7c0",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2010-I-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-dfb406636faf",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2017-I-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e0525e876326",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2022-II-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e41ea154b2ea",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2025-I-15",
+   "openr1_unused_matches": [
+    "21993ddef9c10bfd"
+   ]
+  },
+  {
+   "problem_id": "aime26-dvb-e5391454ee1a",
+   "panel": "B",
+   "stratum": "problem 07",
+   "origin": "2025-I-7",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e59b9da97f7e",
+   "panel": "B",
+   "stratum": "problem 10",
+   "origin": "2001-II-10",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e6e852f45d83",
+   "panel": "B",
+   "stratum": "problem 11",
+   "origin": "1997-I-11",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e706e06c20ed",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2000-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e92a52735f36",
+   "panel": "B",
+   "stratum": "problem 05",
+   "origin": "2024-II-5",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-e9d795879661",
+   "panel": "B",
+   "stratum": "problem 08",
+   "origin": "2006-I-8",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ea640ef8af12",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2006-I-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ec37c2d78774",
+   "panel": "B",
+   "stratum": "problem 14",
+   "origin": "2015-II-14",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ee7361bb1fd1",
+   "panel": "B",
+   "stratum": "problem 12",
+   "origin": "2007-I-12",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-f0eb22e114cd",
+   "panel": "B",
+   "stratum": "problem 15",
+   "origin": "2025-II-15",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-f30383ac076a",
+   "panel": "B",
+   "stratum": "problem 13",
+   "origin": "2008-II-13",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-f4154c18e11e",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2005-I-9",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-f862f0368b2a",
+   "panel": "B",
+   "stratum": "problem 06",
+   "origin": "2025-I-6",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-fd6fbd3395dc",
+   "panel": "B",
+   "stratum": "problem 03",
+   "origin": "2008-II-3",
+   "openr1_unused_matches": []
+  },
+  {
+   "problem_id": "aime26-dvb-ffa88a726d09",
+   "panel": "B",
+   "stratum": "problem 09",
+   "origin": "2018-I-9",
+   "openr1_unused_matches": []
+  }
+ ]
+}

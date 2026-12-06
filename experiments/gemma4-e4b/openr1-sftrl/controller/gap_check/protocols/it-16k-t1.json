@@ -1,0 +1,128 @@
+{
+ "schema": "e4b-aime26-gap-check-it-16k-t1-v1",
+ "decided": {
+  "date": "2026-11-29",
+  "request": "user 2026-11-29: \"Build the gap check\": how much of the AIME 2026 gap between the best SFT checkpoint (2.5% avg@16 under e4b-openr1-math-benchmarks-v1) and google/gemma-4-E4B-it (48.54% avg@16 in the 2026-10-25 reference run) is protocol (token limit, sampling, prompt) and how much is model",
+  "run": {
+   "no": 2,
+   "name": "it-16k-t1",
+   "order": 4,
+   "of": 5
+  },
+  "derived_from": "e4b-openr1-math-benchmarks-v1 @ c2eeacf (protocol.json sha256 062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805)",
+  "changes": [
+   "benchmarks: AIME 2026 only (the 30 aime26 rows of the pinned benchmarks.jsonl, n=16, as pinned)",
+   "chunks: 16",
+   "sampling.temperature: 1.0 (pinned 0.6)",
+   "sampling.top_k: 64 (pinned unset)",
+   "model: google/gemma-4-E4B-it @ ee0ef6023621cff504d758262d4e04895a5af4a2: the Hugging Face snapshot as downloaded, no conversion",
+   "prompt: the chat template with thinking and MathArena's instruction",
+   "sampling.stop_token_ids: [1, 106] (<eos>, <turn|>)",
+   "engine.generation_config text",
+   "scoring: final response",
+   "conversion: none"
+  ],
+  "model": "google/gemma-4-E4B-it @ ee0ef6023621cff504d758262d4e04895a5af4a2: the Hugging Face snapshot as downloaded, no conversion",
+  "generate_py": "controller/gap_check/generate_it.py",
+  "generate_py_sha256": "46fa9475214a408010ae90e00fa7e89e601c362a8b1fcda7ee12ee1250f23b08",
+  "placement": "us-east5-a v5p-32 or v5p-16, one engine per chip (4 per host; controller/eval_60k.py launcher with controller/gap_check/engine.sh), not the one engine per host that engine.placement describes; chunk c goes to engine c % engines",
+  "reported": "controller/gap_check/aggregate.py on host 0 from the graded chunks"
+ },
+ "benchmark_order": [
+  "aime26"
+ ],
+ "benchmarks": {
+  "aime26": {
+   "repo": "MathArena/aime_2026",
+   "revision": "d61f486805306e6e6b5913504c07763a99e1b112",
+   "file": "data/train-00000-of-00001.parquet",
+   "file_sha256": "ae72853349a46c5f08666feb42db2d09fb4ac4fd4768c726b29702df21c7768e",
+   "problems": 30,
+   "n": 16,
+   "answer": "integer 0-999 as a string"
+  }
+ },
+ "dataset": "gap-check/<run>/benchmarks.jsonl in the host clone's eval directory, built there from the pinned file (sha256 8da40158ce23e7ff85c1b4645c8d53480562f0139019bf5001c8c6842d196acc, read from the clone's git objects) by controller/gap_check.py TRANSFORM: the 30 aime26 rows in file order, idx renumbered 0..29, n=16",
+ "benchmarks_sha256": "c2d555fdd1f169fd068413cc2f7ddb076e578db2f10c74654560ff60cf98bf92",
+ "chunks": 16,
+ "chunk_rule": "problem i (benchmarks.jsonl order) is in chunk i % 16; engine w = 4 * host + chip of a slice with E engines (4 per host) takes chunks c with c % E == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
+ "prompt": "the snapshot's own chat template (tokenizer.apply_chat_template as text, add_generation_prompt=True, it.chat_template_kwargs enable_thinking=True; tokenized without added special tokens) over one user turn = it.instruction + \"\\n\\n\" + problem, as the 2026-10-25 reference run gemma4-e4b-it-aime26-repro-20261025 (controller/gap_check/generate_it.py)",
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "seed": 0,
+  "stop_token_ids": [
+   1,
+   106
+  ],
+  "top_k": 64
+ },
+ "scoring": "eval/grade.py (pinned, unchanged) on each sample's text, which generate_it.py sets to the final response (it.final_response; full_text keeps the whole completion): correct = Math-Verify on its last \\boxed{} against the AIME answer (shared_format.grade_math; its format-valid flag is the SFT format and does not apply here); answer-extraction failure = no \\boxed{} in the final response (counted wrong); reported by controller/gap_check/aggregate.py: avg@16 with its standard error over problems, pass@16, truncation rate, completion tokens, extraction failures, thought-channel counts",
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "placement": "one engine per TPU host on chip 0 (split-host environment, as gemma4-e4b-math500-minerva4-20261026)",
+  "max_model_len": 18560,
+  "max_num_seqs": 64,
+  "max_num_batched_tokens": 8192,
+  "hbm_utilization": 0.85,
+  "prefix_caching": false,
+  "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
+  "generation_config": "vllm (the snapshot generation_config.json sampling defaults are ignored); stop at sampling.stop_token_ids (<eos>, <turn|>) plus any eos_token_id of that file (generate_it.py)"
+ },
+ "runtime": {
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0",
+  "packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "torch_backend": "cpu",
+  "host_prereqs": [
+   "loginctl enable-linger rebecca",
+   "mkdir -p /dev/shm/torch_tpu_cache/default"
+  ],
+  "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+ },
+ "conversion": "none: google/gemma-4-E4B-it @ ee0ef6023621cff504d758262d4e04895a5af4a2 served as downloaded on the host, every file of it.files SHA-256 checked (controller/gap_check/it_snapshot.py)",
+ "it": {
+  "repo": "google/gemma-4-E4B-it",
+  "revision": "ee0ef6023621cff504d758262d4e04895a5af4a2",
+  "files": {
+   "chat_template.jinja": "0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5",
+   "config.json": "33b10c02df3c2e8536cf323d29d53262aaa2f4d11dbe19bc729373fbe90295d4",
+   "generation_config.json": "d4226bbe3117d2d253ba4609720ba82c6c4ce4627a9a6ae05387c78983ac03de",
+   "model.safetensors": "cfbd3d2f1cd71bd471c37fe2bf8546d5028d41e5736f64e1ca6c6b8893125503",
+   "processor_config.json": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+   "tokenizer.json": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f",
+   "tokenizer_config.json": "9f4fec4b1dc6ecddf8f4a92e9caea5971c0e67d81309f3f9066a2bee8c362633"
+  },
+  "bytes": 16024822159,
+  "allow_patterns": [
+   "*.json",
+   "*.safetensors",
+   "*.model",
+   "*.jinja",
+   "*.txt"
+  ],
+  "download": "on the TPU host, huggingface_hub.snapshot_download(token=False) as eval/host_setup.sh fetches the base snapshot; every file of files checked against its SHA-256 (controller/gap_check/it_snapshot.py)",
+  "chat_template_kwargs": {
+   "enable_thinking": true
+  },
+  "instruction": "Put your final answer within \\boxed{}.\nThe answer is an integer between 0 and 999 inclusive.",
+  "instruction_source": "the reference run gemma4-e4b-it-aime26-repro-20261025 (code/manifest.json protocol.instruction: eth-sri/matharena @ e921f1a configs/competitions/aime/aime_2026.yaml \"instruction\")",
+  "user_turn": "instruction + \"\\n\\n\" + problem (MathArena runner default), the only message; no system text of our own (the template renders the <|think|> system line)",
+  "bos_token": "<bos>",
+  "eos_token": "<eos>",
+  "think_token": "<|think|>",
+  "thought_open": "<|channel>",
+  "thought_close": "<channel|>",
+  "stop_tokens": [
+   "<eos>",
+   "<turn|>"
+  ],
+  "final_response": "the completion after the last <channel|> (the thought channel close), cut at any later <|channel>; with no <channel|>, the completion before the first <|channel> (empty when the thought opened and never closed)"
+ }
+}

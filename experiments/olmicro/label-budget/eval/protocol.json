@@ -1,0 +1,43 @@
+{
+ "schema": "olmicro-label-budget-math-v1",
+ "decided": {
+  "date": "2026-12-03",
+  "sources": [
+   "design doc 'OLMicro SFT-then-RLVR under a label budget' (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP), decisions ticked by the user 2026-12-03: test sampling temperature 1.0, top-p 0.95; RL response cap 32K",
+   "plan items olmicro-27b-sft-b20k / olmicro-27b-rlzero-b20k (user 'add OLMicro SFT and rl-zero runs', 'mark them as ready'): headline evals AIME 2026 x16, MATH-500 x4, GSM8K-Platinum x1 at T 1.0 / top-p 0.95 / 32K",
+   "user 2026-12-03 'use the shared prompt everywhere'",
+   "user 2026-12-04 'Yes, build it' (the OLMicro eval launcher, us-east5 v6e-8)"
+  ],
+  "not_decided_by_the_user": "the file and problem set reuse the E4B benchmark file (same AIME 2026 / MATH-500 / GSM8K-Platinum revisions as e4b-openr1-math-benchmarks-v1, OMEGA-500 left out); 8 fixed shards; no per-request sampling seed (the TPU backend rejects them), so samples are reproducible in distribution only; one vLLM engine per host with tensor parallelism over every chip; grading as shared_format.grade_math; a truncated sample scores 0"
+ },
+ "benchmark_file": "experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl",
+ "benchmark_file_sha256": "03ca57eaa4527c8d6a7fa6f39ba6c0f95bffd28347dac2b0f29fc6274cffaf9a",
+ "benchmarks": {
+  "aime26": {
+   "problems": 30,
+   "n": 16
+  },
+  "math500": {
+   "problems": 500,
+   "n": 4
+  },
+  "gsm8k_platinum": {
+   "problems": 1209,
+   "n": 1
+  }
+ },
+ "prompt": "data/prompts/shared_format.py prompt_ids(problem, tokenizer, tokens=OLMICRO): shared system prompt, no BOS",
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 0.95,
+  "top_k": -1,
+  "max_new_tokens": 32768,
+  "stop_token_ids": [
+   100257
+  ]
+ },
+ "max_prompt_tokens": 2048,
+ "shards": 8,
+ "scoring": "per benchmark: mean over problems of the per-problem fraction correct, standard error over problems (sample std, ddof 1); correct requires finishing with <|endoftext|>; also truncation rate, format-valid rate and mean new tokens",
+ "grading": "shared_format.grade_math(completion, [answer], eos='<|endoftext|>')['correct'], Math-Verify: the boxed answer inside <answer> when the format is valid; otherwise the last \\boxed{} after </think>, or anywhere when there is no </think>. So a finished sample can be correct with format_valid false; format_valid (shared_format.parse ... 'boxed') is reported separately"
+}

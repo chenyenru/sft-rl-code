@@ -65,15 +65,46 @@ Source records in the sibling `jobman-controller` checkout:
 [completed run status](../../jobman-controller/experiments/gemma4-e4b-it-aime26-repro-20261025/supervisor-status.json)
 and [evaluation manifest](../../jobman-controller/experiments/gemma4-e4b-it-aime26-repro-20261025/code/manifest.json).
 
-Results so far (accuracy %):
+Results (accuracy % ± standard error over problems, as of 2026-11-29; constant 3e-5 epoch 5 is still being evaluated):
 
-| Checkpoint | AIME 2026 | MATH-500 | GSM8K-Platinum |
-|---|---|---|---|
-| base | 0.2 | 10.5 | 19.0 |
-| fp32 1e-5, 1 epoch cosine | 0.4 | 26.4 | 54.9 |
-| fp32 3e-5, 1 epoch cosine | 0.0 | 30.8 | 67.7 |
-| fp32 constant 3e-5, epoch 1 / 2 / 3 | 0.0 / 0.4 / 1.0 | 25.1 / 31.1 / 39.4 | 59.0 / 64.6 / 74.8 |
-| fp32 cosine 6e-5, epoch 1 | 0.2 | 26.1 | 55.7 |
+| Checkpoint | AIME 2026 | AIME 2026 clean | MATH-500 | MATH-500 clean | GSM8K-Platinum |
+|---|---|---|---|---|---|
+| base | 0.2 ± 0.2 | 0.2 ± 0.2 | 10.5 ± 0.8 | 10.6 ± 0.8 | 19.0 ± 1.1 |
+| fp32 1e-5, 1 epoch cosine | 0.4 ± 0.3 | 0.2 ± 0.2 | 26.4 ± 1.5 | 26.7 ± 1.5 | 54.9 ± 1.4 |
+| fp32 3e-5, 1 epoch cosine | 0.0 ± 0.0 | 0.0 ± 0.0 | 30.8 ± 1.6 | 31.0 ± 1.6 | 67.7 ± 1.3 |
+| fp32 constant 3e-5, epoch 1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 25.1 ± 1.5 | 25.6 ± 1.5 | 59.0 ± 1.4 |
+| fp32 constant 3e-5, epoch 2 | 0.4 ± 0.3 | 0.2 ± 0.2 | 31.1 ± 1.6 | 31.1 ± 1.6 | 64.6 ± 1.4 |
+| fp32 constant 3e-5, epoch 3 | 1.0 ± 0.7 | 0.4 ± 0.4 | 39.4 ± 1.8 | 39.6 ± 1.8 | 74.8 ± 1.2 |
+| fp32 constant 3e-5, epoch 4 | 0.6 ± 0.5 | 0.2 ± 0.2 | 44.4 ± 1.8 | 44.5 ± 1.8 | 77.3 ± 1.2 |
+| fp32 constant 3e-5, epoch 6 | 1.5 ± 0.9 | 1.1 ± 0.9 | 43.1 ± 1.8 | 42.9 ± 1.8 | 75.4 ± 1.2 |
+| fp32 cosine 6e-5, epoch 1 | 0.2 ± 0.2 | 0.2 ± 0.2 | 26.1 ± 1.5 | 26.4 ± 1.5 | 55.7 ± 1.4 |
+| fp32 cosine 6e-5, epoch 2 | 1.2 ± 0.8 | 0.6 ± 0.5 | 38.1 ± 1.8 | 38.1 ± 1.8 | 74.4 ± 1.3 |
+| fp32 cosine 6e-5, epoch 3 | 2.5 ± 1.5 | 1.3 ± 0.9 | 50.7 ± 1.8 | 50.9 ± 1.8 | 81.2 ± 1.1 |
+| fp32 constant 3e-5 epoch 6 + 202-update cosine cooldown to 3e-6 | 4.6 ± 2.9 | 1.9 ± 1.1 | 54.6 ± 1.8 | 54.5 ± 1.8 | 82.0 ± 1.1 |
+| 60K data, fp32 constant 3e-5, epoch 1 | 0.4 ± 0.4 | 0.4 ± 0.4 | 30.4 ± 1.6 | 30.6 ± 1.7 | 62.8 ± 1.4 |
+| 60K data, fp32 constant 3e-5, epoch 2 (936 updates) | 1.7 ± 0.8 (8/480) | not scored | 44.9 ± 1.8 (897/2000) | not scored | 75.5 ± 1.2 (913/1209) |
+| 60K data, fp32 constant 3e-5, epoch 3 (1,404 updates) | 1.3 ± 0.6 (6/480) | not scored | 50.4 ± 1.8 (1007/2000) | not scored | 79.2 ± 1.2 (957/1209) |
+| gemma-4-E4B-it + 26K SFT (267 packed updates, LR 1e-5 cosine), `itsft-ep1` | 46.0 ± 6.9 | 44.2 ± 6.9 | 88.3 ± 1.2 | 88.5 ± 1.2 | 96.3 ± 0.5 |
+
+60K epoch 3 row (2026-11-30): checkpoint `full-fp32w-sft60k-const-lr3e-5/checkpoints/5616` in the us-east5 bucket (metadata sha256 4fa9e26e...); protocol `e4b-openr1-math-benchmarks-v1` (062355133fcc @ c2eeacf), same as the rows above. Truncation at 16,384 tokens: AIME 55.2%, MATH-500 22.2%, GSM8K-P 2.2% (60K epoch 2: 72.5%, 31.7%, 8.6%). Mean completion tokens 13.2K, 7.3K, 2.3K. Format-valid samples: 44.2% on AIME, 77.2% on MATH-500, 97.2% on GSM8K-P. MATH-500 is 5.5 points above 60K epoch 2 (2.2 SE, unpaired) and 7.2 points above 26K constant 3e-5 epoch 6 (2.8 SE, unpaired); per-problem data are not local, so no paired test and no clean scores. The `5616` directory number is 4 x 1,404, the same factor as the epoch 2 row's 936 (`3744`); the factor of 4 is not verified.
+
+IT SFT row (2026-11-30): starts from `google/gemma-4-E4B-it` @ ee0ef60, not the base, so it is not comparable to the
+base-SFT rows as a recipe. Counts: AIME 2026 221/480 (clean 205/464; `aime26-01` 16/16), MATH-500 1767/2000 (clean
+1732/1956), GSM8K-Platinum 1164/1209. Truncation at 16,384 tokens: AIME 36.5%, MATH-500 6.3%, GSM8K-P 0.8%; mean AIME
+completion 11.0K tokens. Checkpoint `sft-it/itsft26k-fp32w-cos1e-5-packed/checkpoints/267` (metadata sha256 0d0fd2e5...).
+For reference, the IT model itself in the AIME gap check at 16k, t 0.6 scored 49.0 ± 8.2% (235/480, mean 5.5K tokens;
+its native chat template, not the SFT prompt, so not the same protocol). Unverified: an IT base score under this exact
+protocol and prompt.
+
+"Clean" leaves out the benchmark problems found in the SFT training data, so every row is scored on the same 29 AIME
+2026 and 489 MATH-500 problems. The excluded problems are `aime26-01` (verbatim in the 26K set) and 11 MATH-500 problems
+(8 in the 26K set, verbatim or reworded, and 3 more only in the 60K set). GSM8K-Platinum overlaps neither set, so it is
+unchanged. Leaving them out barely moves MATH-500 (−0.2 to +0.4 points), but it about halves AIME 2026 for the best
+checkpoints: `aime26-01` holds 6 of the 12 correct AIME samples of cosine 6e-5 epoch 3, and only 26K checkpoints trained
+for 2 or more epochs ever solve it. The 26K build (`build_data.py`) had no benchmark filter, and the 60K build removed
+only exact text matches. The list and the method are in `runs/gemma4-e4b-openr1-sftrl-20261112/analysis/contaminated_ids.json`.
+The scores come from `analysis/rescore_decontam.py` and are saved in `analysis/decontam_scores.json`; the unfiltered
+numbers reproduce `results/eval-<label>.json` exactly.
 
 Main finding so far: failures are dominated by repetition loops that hit the 16k limit; more training reduces truncation and
 raises accuracy. The training data and the `<eos>` labels were verified clean (local replay of MaxText tokenization on all

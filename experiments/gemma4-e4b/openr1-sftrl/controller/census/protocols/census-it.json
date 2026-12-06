@@ -1,0 +1,140 @@
+{
+ "schema": "e4b-rl-census-census-it-v1",
+ "decided": {
+  "date": "2026-11-30",
+  "request": "user 2026-11-30: \"Yes, plus IT census\" (rl/RL-ARM-DESIGN.md \"Stage 0: rollout census\", for the SFT start checkpoint and for gemma-4-E4B-it)",
+  "run": {
+   "name": "census-it",
+   "order": 2,
+   "of": 2
+  },
+  "derived_from": "e4b-openr1-math-benchmarks-v1 @ c2eeacf (protocol.json sha256 062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805)",
+  "changes": [
+   "benchmarks: the stage 0 census sample rl/census/benchmarks.jsonl (512 problems, n = 8)",
+   "chunks: 64",
+   "sampling.temperature: 1.0 (pinned 0.6)",
+   "sampling.top_p: 1.0 (pinned 0.95)",
+   "sampling.top_k: unset (as pinned): full support, the RL rollout sampler",
+   "model: google/gemma-4-E4B-it @ ee0ef6023621cff504d758262d4e04895a5af4a2: the Hugging Face snapshot as downloaded, no conversion",
+   "prompt: the chat template with thinking and the boxed-answer instruction",
+   "sampling.stop_token_ids: [1, 106] (<eos>, <turn|>)",
+   "engine.generation_config text",
+   "scoring: final response",
+   "conversion: none"
+  ],
+  "model": "google/gemma-4-E4B-it @ ee0ef6023621cff504d758262d4e04895a5af4a2: the Hugging Face snapshot as downloaded, no conversion",
+  "generate_py": "controller/gap_check/generate_it.py",
+  "checkpoint": "hf://google/gemma-4-E4B-it@ee0ef6023621cff504d758262d4e04895a5af4a2",
+  "generate_py_sha256": "46fa9475214a408010ae90e00fa7e89e601c362a8b1fcda7ee12ee1250f23b08",
+  "selection": {
+   "file": "rl/census/selection.json",
+   "schema": "e4b-rl-census-v1",
+   "rule": "128 per R1-median quartile; within a stratum the smallest sha256(\"census:0:<problem_id>\"); rows in that order across strata",
+   "boundaries_r1_median_chars": [
+    7443.5,
+    12464.5,
+    21312.0
+   ],
+   "problem_ids_sha256": "094116d1be5364cc76b82aee7c00452778263c3e32eea925081c3246c29a3e24",
+   "strata_sha256": "59b9a42eb02822474023c4ea92e655478f1a0711b04243fea73f800f4addbe8c"
+  },
+  "placement": "us-east5-a v5p-32 or v5p-16, one engine per chip (4 per host; controller/eval_60k.py launcher with controller/census/engine.sh), not the one engine per host that engine.placement describes; chunk c goes to engine c % engines",
+  "reported": "controller/census/aggregate.py on host 0 from the graded chunks (one CENSUS line back)"
+ },
+ "benchmark_order": [
+  "census"
+ ],
+ "benchmarks": {
+  "census": {
+   "name": "stage 0 rollout census (OpenR1-Math RL half, integer answers, R1-length quartiles)",
+   "file": "experiments/gemma4-e4b/openr1-sftrl/rl/census/benchmarks.jsonl",
+   "builder": "rl/census/build_census.py",
+   "problems": 512,
+   "n": 8,
+   "answer": "integer as a string (OpenR1 answer, stripped)",
+   "source": "openr1-rl"
+  }
+ },
+ "dataset": "census/<run>/benchmarks.jsonl in the host clone's eval directory: rl/census/benchmarks.jsonl of this working tree, staged by controller/census.py (gzipped parts, SHA-256 checked on the host)",
+ "benchmarks_sha256": "d949a60d49c962ec2dcd758a720a81eabd8faa21124994fa38894cb8c9a6d42f",
+ "chunks": 64,
+ "chunk_rule": "problem i (benchmarks.jsonl order) is in chunk i % 64; engine w = 4 * host + chip of a slice with E engines (4 per host) takes chunks c with c % E == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
+ "prompt": "the snapshot's own chat template (tokenizer.apply_chat_template as text, add_generation_prompt=True, it.chat_template_kwargs enable_thinking=True; tokenized without added special tokens) over one user turn = it.instruction + \"\\n\\n\" + problem (controller/gap_check/generate_it.py, as the AIME gap check IT runs)",
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "max_tokens": 16384,
+  "seed": 0,
+  "stop_token_ids": [
+   1,
+   106
+  ]
+ },
+ "scoring": "eval/grade.py (pinned, unchanged) on each sample's text, which generate_it.py sets to the final response (it.final_response; full_text keeps the whole completion): correct = Math-Verify on its last \\boxed{} against the integer answer; finished = finish_reason \"stop\" at <eos> or <turn|> (a stop at another eos_token_id of generation_config.json, such as <|tool_response>, is neither finished nor truncated); per-problem counts by controller/census/aggregate.py",
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "placement": "one engine per TPU host on chip 0 (split-host environment, as gemma4-e4b-math500-minerva4-20261026)",
+  "max_model_len": 18560,
+  "max_num_seqs": 64,
+  "max_num_batched_tokens": 8192,
+  "hbm_utilization": 0.85,
+  "prefix_caching": false,
+  "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
+  "generation_config": "vllm (the snapshot generation_config.json sampling defaults are ignored); stop at sampling.stop_token_ids (<eos>, <turn|>) plus any eos_token_id of that file (generate_it.py)"
+ },
+ "runtime": {
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0",
+  "packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "torch_backend": "cpu",
+  "host_prereqs": [
+   "loginctl enable-linger rebecca",
+   "mkdir -p /dev/shm/torch_tpu_cache/default"
+  ],
+  "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+ },
+ "conversion": "none: google/gemma-4-E4B-it @ ee0ef6023621cff504d758262d4e04895a5af4a2 served as downloaded on the host, every file of it.files SHA-256 checked (controller/gap_check/it_snapshot.py)",
+ "it": {
+  "repo": "google/gemma-4-E4B-it",
+  "revision": "ee0ef6023621cff504d758262d4e04895a5af4a2",
+  "files": {
+   "chat_template.jinja": "0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5",
+   "config.json": "33b10c02df3c2e8536cf323d29d53262aaa2f4d11dbe19bc729373fbe90295d4",
+   "generation_config.json": "d4226bbe3117d2d253ba4609720ba82c6c4ce4627a9a6ae05387c78983ac03de",
+   "model.safetensors": "cfbd3d2f1cd71bd471c37fe2bf8546d5028d41e5736f64e1ca6c6b8893125503",
+   "processor_config.json": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+   "tokenizer.json": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f",
+   "tokenizer_config.json": "9f4fec4b1dc6ecddf8f4a92e9caea5971c0e67d81309f3f9066a2bee8c362633"
+  },
+  "bytes": 16024822159,
+  "allow_patterns": [
+   "*.json",
+   "*.safetensors",
+   "*.model",
+   "*.jinja",
+   "*.txt"
+  ],
+  "download": "on the TPU host, huggingface_hub.snapshot_download(token=False) as eval/host_setup.sh fetches the base snapshot; every file of files checked against its SHA-256 (controller/gap_check/it_snapshot.py)",
+  "chat_template_kwargs": {
+   "enable_thinking": true
+  },
+  "instruction": "Put your final answer within \\boxed{}.",
+  "instruction_source": "the boxed-answer line of the AIME gap check's MathArena instruction; its second line (an integer between 0 and 999) is left out: census answers are any integers",
+  "user_turn": "instruction + \"\\n\\n\" + problem (MathArena runner default), the only message; no system text of our own (the template renders the <|think|> system line)",
+  "bos_token": "<bos>",
+  "eos_token": "<eos>",
+  "think_token": "<|think|>",
+  "thought_open": "<|channel>",
+  "thought_close": "<channel|>",
+  "stop_tokens": [
+   "<eos>",
+   "<turn|>"
+  ],
+  "final_response": "the completion after the last <channel|> (the thought channel close), cut at any later <|channel>; with no <channel|>, the completion before the first <|channel> (empty when the thought opened and never closed)"
+ }
+}

@@ -14,6 +14,13 @@ installed from a pinned sdist, so its two fixes are applied here:
 Moved verbatim from grpo-gsm8k-20260912/runtime_patch.py, which the Gemma 4
 GRPO production runs applied at startup. Every replacement must match the
 pinned source exactly once, or the patch refuses to run.
+
+Opt-in (--gdn-beta-scale, for OLMicro, experiments/olmicro/tpu-parity): a
+static `beta_scale` in the fused conv1d + Gated DeltaNet kernel, so beta =
+beta_scale * sigmoid(b). OLMicro uses beta = 2 * sigmoid(b); the conv and SiLU
+run inside the kernel, so the scale cannot be folded into k or v outside it.
+The default 1.0 takes the unmodified code path (a Python-level branch on a
+static config field), so Qwen3-Next/Qwen3.5 kernels compile as before.
 """
 
 from __future__ import annotations
@@ -167,6 +174,92 @@ NEW_RAGGED_PARTITION_GUARD = '''    num_row_partitions = num_cores // num_column
 '''
 
 
+GDN_CFG_OLD = """    window_size: int = 1
+
+    @property
+    def chunk_size(self) -> int:
+"""
+
+GDN_CFG_NEW = """    window_size: int = 1
+    # beta = beta_scale * sigmoid(b). OLMicro: 2.0 (allow_neg_eigval).
+    beta_scale: float = 1.0
+
+    @property
+    def chunk_size(self) -> int:
+"""
+
+GDN_CHUNKED_OLD = """    beta = jax.nn.sigmoid(b_large)
+    gating_log = -jnp.exp(a_log) * jax.nn.softplus(a_large + dt_bias)
+"""
+
+GDN_CHUNKED_NEW = """    beta = jax.nn.sigmoid(b_large)
+    if cfg.beta_scale != 1.0:
+        beta = beta * cfg.beta_scale
+    gating_log = -jnp.exp(a_log) * jax.nn.softplus(a_large + dt_bias)
+"""
+
+GDN_RECURRENT_OLD = """    beta = jax.nn.sigmoid(b_compact)
+    gating_log = -jnp.exp(a_log) * jax.nn.softplus(a_compact + dt_bias)
+"""
+
+GDN_RECURRENT_NEW = """    beta = jax.nn.sigmoid(b_compact)
+    if cfg.beta_scale != 1.0:
+        beta = beta * cfg.beta_scale
+    gating_log = -jnp.exp(a_log) * jax.nn.softplus(a_compact + dt_bias)
+"""
+
+GDN_WRAPPER_STATIC_OLD = """        "zero_initialize_out",
+        "compute_precision",
+    ),
+)"""
+
+GDN_WRAPPER_STATIC_NEW = """        "zero_initialize_out",
+        "compute_precision",
+        "beta_scale",
+    ),
+)"""
+
+GDN_WRAPPER_SIG_OLD = """    decode_tile_size: int = 4,
+    mixed_tile_size: int = 64,
+) -> tuple[tuple[jax.Array, jax.Array], jax.Array]:"""
+
+GDN_WRAPPER_SIG_NEW = """    decode_tile_size: int = 4,
+    mixed_tile_size: int = 64,
+    beta_scale: float = 1.0,
+) -> tuple[tuple[jax.Array, jax.Array], jax.Array]:"""
+
+GDN_WRAPPER_CFG_OLD = """            kq_head_dim=d_k,
+            v_head_dim=d_v,
+            dtypes=config.Dtypes("""
+
+GDN_WRAPPER_CFG_NEW = """            kq_head_dim=d_k,
+            v_head_dim=d_v,
+            beta_scale=float(beta_scale),
+            dtypes=config.Dtypes("""
+
+GDN_ATTN_SIG_OLD = """    kernel_size: int,
+    mesh: jax.sharding.Mesh,
+) -> Tuple[Tuple[jnp.ndarray, jnp.ndarray], jnp.ndarray]:"""
+
+GDN_ATTN_SIG_NEW = """    kernel_size: int,
+    mesh: jax.sharding.Mesh,
+    beta_scale: float = 1.0,
+) -> Tuple[Tuple[jnp.ndarray, jnp.ndarray], jnp.ndarray]:"""
+
+GDN_ATTN_PARTIAL_OLD = """        d_v=d_v,
+        kernel_size=kernel_size,
+    )
+
+    mapped_fn = jax.shard_map("""
+
+GDN_ATTN_PARTIAL_NEW = """        d_v=d_v,
+        kernel_size=kernel_size,
+        beta_scale=float(beta_scale),
+    )
+
+    mapped_fn = jax.shard_map("""
+
+
 def replace_once(path: Path, old: str, new: str, marker: str) -> None:
     source = path.read_text()
     if marker in source:
@@ -180,6 +273,8 @@ def replace_once(path: Path, old: str, new: str, marker: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site-packages", required=True, type=Path)
+    parser.add_argument("--gdn-beta-scale", action="store_true",
+                        help="also add the static beta_scale to the fused GDN kernel (OLMicro)")
     args = parser.parse_args()
     kv_manager = args.site_packages / "tpu_inference/runner/kv_cache_manager.py"
     replace_once(kv_manager, OLD_KV_IMPORT, NEW_KV_IMPORT,
@@ -201,6 +296,23 @@ def main() -> None:
         / "tpu_inference/kernels/sparse_core/ragged_gather_reduce_v2.py",
         OLD_RAGGED_PARTITION_GUARD, NEW_RAGGED_PARTITION_GUARD,
         "Large expert-parallel meshes can expose more SparseCore row partitions")
+    if args.gdn_beta_scale:
+        gdn = args.site_packages / "tpu_inference/kernels/gdn/v3"
+        replace_once(gdn / "config.py", GDN_CFG_OLD, GDN_CFG_NEW, "beta_scale: float = 1.0")
+        replace_once(gdn / "compute_gdn.py", GDN_CHUNKED_OLD, GDN_CHUNKED_NEW,
+                     "beta = jax.nn.sigmoid(b_large)\n    if cfg.beta_scale")
+        replace_once(gdn / "compute_gdn.py", GDN_RECURRENT_OLD, GDN_RECURRENT_NEW,
+                     "beta = jax.nn.sigmoid(b_compact)\n    if cfg.beta_scale")
+        replace_once(gdn / "wrapper.py", GDN_WRAPPER_STATIC_OLD, GDN_WRAPPER_STATIC_NEW,
+                     '"compute_precision",\n        "beta_scale",')
+        replace_once(gdn / "wrapper.py", GDN_WRAPPER_SIG_OLD, GDN_WRAPPER_SIG_NEW,
+                     "    beta_scale: float = 1.0,\n) -> tuple[")
+        replace_once(gdn / "wrapper.py", GDN_WRAPPER_CFG_OLD, GDN_WRAPPER_CFG_NEW,
+                     "beta_scale=float(beta_scale),\n            dtypes=")
+        attn = args.site_packages / "tpu_inference/layers/common/gdn_attention.py"
+        replace_once(attn, GDN_ATTN_SIG_OLD, GDN_ATTN_SIG_NEW, "    beta_scale: float = 1.0,\n) -> Tuple[")
+        replace_once(attn, GDN_ATTN_PARTIAL_OLD, GDN_ATTN_PARTIAL_NEW,
+                     "        beta_scale=float(beta_scale),\n    )")
 
 
 if __name__ == "__main__":

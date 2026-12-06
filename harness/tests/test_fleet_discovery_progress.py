@@ -334,3 +334,318 @@ def test_codex_cli_keeps_the_protected_files_warning(env, monkeypatch, capsys): 
   cli.main(['codex', 'task'])
   out = capsys.readouterr().out
   assert 'WARNING' in out and 'harness/hx.py' in out and 'full answer' in out
+
+
+# ---- auto-start evals and questions (user 2026-11-29)
+
+def _plan(tmp_path, items, **budget):
+  (tmp_path / 'plan.json').write_text(json.dumps({'budget': dict(chip_hours=500, **budget), 'items': items}))
+
+
+def _reg_eval(tmp_path):
+  (tmp_path / 'experiments.json').write_text(json.dumps({'experiments': {'cf-eval': dict(
+      title='t', kind='eval', unit='x.service', status_path=str(tmp_path / 's.json'), jobman_experiment='x')}}))
+
+
+def test_auto_eval_starts_inside_the_caps_and_records_it(env):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  _reg_eval(tmp)
+  _plan(tmp, [], auto_chip_hours=40, auto_item_max_chip_hours=24)
+  pl.propose('cf-eval', 'eval', 'launch it', 20, [], 'cf-eval', 'why', kind='eval', auto=True, question='OK protocol?')
+  it = pl.start('cf-eval', 'auto')
+  assert it['status'] == 'running' and it['auto_started'] and it['history'][-1]['auto_started']
+  assert [q['id'] for q in pl.questions(pl.load())] == ['cf-eval']
+  pl.propose('cf-eval-2', 'eval', 'launch', 24, [], 'cf-eval', 'why', kind='eval', auto=True, question='q')
+  with pytest.raises(SystemExit, match='auto cap reached'):
+    pl.start('cf-eval-2', 'auto')
+
+
+@pytest.mark.parametrize('kw,budget,match', [
+    (dict(kind='eval', auto=True, question=None), dict(auto_chip_hours=40, auto_item_max_chip_hours=24), 'needs a question'),
+    (dict(kind='eval', auto=True, question='q'), dict(auto_chip_hours=40, auto_item_max_chip_hours=10), 'per-item cap'),
+    (dict(kind='eval', auto=True, question='q'), {}, 'auto-start is off'),
+    (dict(), dict(auto_chip_hours=40, auto_item_max_chip_hours=24), 'only the user moves an item to ready'),
+])
+def test_auto_start_refusals(env, kw, budget, match):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  _reg_eval(tmp)
+  _plan(tmp, [], **budget)
+  pl.propose('i', 'eval', 'launch', 20, [], 'cf-eval', 'why', **kw)
+  with pytest.raises(SystemExit, match=match):
+    pl.start('i', 'note')
+
+
+def test_auto_kinds_training_only_from_a_user_session_and_answers_only_by_the_user(env, monkeypatch):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  _plan(tmp, [])
+  with pytest.raises(SystemExit, match='only for kinds'):
+    pl.propose('a', 'analysis', 'launch', 20, [], 'x', 'why', kind='analysis', auto=True)
+  monkeypatch.setenv('HARNESS_ORCHESTRATOR', '1')
+  with pytest.raises(SystemExit, match='only a user session marks a training item auto'):
+    pl.propose('t', 'train', 'launch', 20, [], 'x', 'why', kind='training', auto=True, question='q')
+  pl.propose('t', 'train', 'launch', 20, [], 'x', 'why', kind='training')   # proposing without --auto is fine
+  with pytest.raises(SystemExit, match='only a user session marks a training item auto'):
+    pl.make_auto('t', 'training', 'q')
+  assert not pl.load()['items'][0].get('auto')
+  monkeypatch.delenv('HARNESS_ORCHESTRATOR')
+  pl.make_auto('t', 'training', 'started on its own: stop it?')
+  assert pl.load()['items'][0]['auto'] and pl.load()['items'][0]['kind'] == 'training'
+  _plan(tmp, [])
+  pl.propose('e', 'eval', 'launch', 20, [], 'x', 'why')
+  pl.make_auto('e', 'eval', 'which checkpoints?')
+  assert pl.load()['items'][0]['auto'] and pl.load()['items'][0]['question'] == 'which checkpoints?'
+  monkeypatch.setenv('HARNESS_ORCHESTRATOR', '1')
+  with pytest.raises(SystemExit, match='only the user answers'):
+    pl.answer('e', 'all of them')
+  monkeypatch.delenv('HARNESS_ORCHESTRATOR')
+  pl.answer('e', 'all of them')
+  assert 'question' not in pl.load()['items'][0] and pl.questions(pl.load()) == []
+
+
+# ---- idle alerts: reasons, and a fresh listing before alerting
+
+def test_could_use_reports_why_each_waiting_run_fits_or_not():
+  reg = {'a': dict(placement=dict(zones=['europe-west4-a'], accelerators=['v6e-8'])), 'b': dict(placement=dict(zones=['us-east5-b']))}
+  runs = {k: dict(phase='PENDING_CAPACITY', pool='waiting: 0 READY') for k in reg}
+  reasons = {}
+  fits, excluded = fleet.could_use(tpu('rebecca-b'), reg, runs, reasons)
+  assert (fits, excluded) == (['b'], ['a'])
+  assert reasons == {'a': "zone us-east5-b not in placement ['europe-west4-a']", 'b': 'fits'}
+
+
+def _idle_setup(tmp, monkeypatch, forced_tpus):
+  cfg = json.loads((tmp / 'config.json').read_text())
+  cfg['fleet_enabled'] = True
+  (tmp / 'config.json').write_text(json.dumps(cfg))
+  now = 10_000.0
+  sd = tmp / 'state'
+  sd.mkdir(exist_ok=True)
+  (sd / 'fleet-state.json').write_text(json.dumps({'rebecca-b': dict(since=now - 3600, zone='us-east5-b', seen=now - 1500)}))
+  calls = []
+
+  def fake_refresh(cfg, now=None, lister=None, zones=None, force=False):
+    calls.append(force)
+    return dict(at=now if force else now - 1500, tpus=forced_tpus if force else [tpu('rebecca-b')], errors={})
+  monkeypatch.setattr(fleet, 'refresh', fake_refresh)
+  return now, calls
+
+
+def test_idle_alert_relists_first_and_drops_a_tpu_that_is_gone(env, monkeypatch):  # noqa: F811
+  tmp, _ = env
+  now, calls = _idle_setup(tmp, monkeypatch, forced_tpus=[])
+  s = snap(now)
+  s['slots'] = dict(tpu_resource={'rebecca-b': 'q:1'}, claimed={}, owner={})
+  s.pop('fleet', None)
+  _, ev = monitor.watch_once(now=now, snap=s)
+  assert calls == [False, True]
+  assert not [e for e in ev if e['kind'] == 'idle_tpu']
+
+
+def test_idle_alert_after_a_fresh_listing_carries_reasons(env, monkeypatch):  # noqa: F811
+  tmp, _ = env
+  now, calls = _idle_setup(tmp, monkeypatch, forced_tpus=[tpu('rebecca-b')])
+  s = snap(now)
+  s['slots'] = dict(tpu_resource={'rebecca-b': 'q:1'}, claimed={}, owner={})
+  s.pop('fleet', None)
+  _, ev = monitor.watch_once(now=now, snap=s)
+  idle = [e for e in ev if e['kind'] == 'idle_tpu']
+  assert calls == [False, True] and len(idle) == 1
+  assert 'reasons' in idle[0]['data'] and idle[0]['data']['listed_at'] == now
+
+
+def test_auto_start_refuses_training_bad_estimates_and_counts_restarts(env, monkeypatch):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  (tmp / 'experiments.json').write_text(json.dumps({'experiments': {
+      'train': dict(title='t', kind='training', regions={'us-east5': 'rebecca_east5'}, unit='x', status_path='s', jobman_experiment='x'),
+      'cf-eval': dict(title='t', kind='eval', unit='y', status_path='s', jobman_experiment='y')}}))
+  _plan(tmp, [], auto_chip_hours=40, auto_item_max_chip_hours=24)
+  pl.propose('sneaky', 'eval', 'launch', 10, [], 'train', 'why', kind='eval', auto=True, question='q')
+  with pytest.raises(SystemExit, match="with the item's kind"):
+    pl.start('sneaky', 'n')
+  for bad in (-5, float('nan'), 0):
+    with pytest.raises(SystemExit, match='positive'):
+      pl.propose(f'bad{bad}', 'eval', 'launch', bad, [], 'cf-eval', 'why', kind='eval', auto=True, question='q')
+  with pytest.raises(SystemExit, match='blank'):
+    pl.propose('blank', 'eval', 'launch', 5, [], 'cf-eval', 'why', kind='eval', auto=True, question='  ')
+  pl.propose('e', 'eval', 'launch', 15, [], 'cf-eval', 'why', kind='eval', auto=True, question='q')
+  pl.start('e', 'first')
+  monkeypatch.setenv('HARNESS_ORCHESTRATOR', '1')
+  with pytest.raises(SystemExit, match='goes back to proposed'):
+    pl.set_status('e', 'proposed', 'retry')
+  monkeypatch.delenv('HARNESS_ORCHESTRATOR')
+  pl.set_status('e', 'proposed', 'user resets it')   # a user may; the restart then counts again
+  pl.start('e', 'second')
+  assert pl.auto_used(pl.load()) == 30
+  pl.set_status('e', 'done', 'finished')
+  assert [q['id'] for q in pl.questions(pl.load())] == ['e', 'sneaky']   # still asked after it finished; auto-started first
+  monkeypatch.setenv('HARNESS_ORCHESTRATOR', '1')
+  for legacy_status in ('running', 'done', 'dropped'):   # items whose history has no 'running' entry
+    _plan(tmp, [dict(id='old', status=legacy_status, history=[])])
+    with pytest.raises(SystemExit, match='goes back to proposed'):
+      pl.set_status('old', 'proposed', 'reset')
+  _plan(tmp, [dict(id='old', status='running', history=[], kind='eval', auto=True, question='q', experiment='cf-eval',
+                   est_chip_hours=5)], auto_chip_hours=40, auto_item_max_chip_hours=24)
+  pl.set_status('old', 'blocked', 'stuck')
+  with pytest.raises(SystemExit, match='goes back to proposed'):
+    pl.set_status('old', 'proposed', 'reset via blocked')
+
+
+def test_forced_relist_only_for_a_new_idle_alert(env, monkeypatch):  # noqa: F811
+  tmp, _ = env
+  now, calls = _idle_setup(tmp, monkeypatch, forced_tpus=[tpu('rebecca-b')])
+  (tmp / 'state' / 'conditions.json').write_text(json.dumps({'idle_tpu:us-east5-b/rebecca-b': dict(since=now - 600)}))
+  s = snap(now)
+  s['slots'] = dict(tpu_resource={'rebecca-b': 'q:1'}, claimed={}, owner={})
+  s.pop('fleet', None)
+  monitor.watch_once(now=now, snap=s)
+  assert calls == [False]   # already alerted: no second listing
+
+
+def test_user_released_training_item_auto_starts_inside_the_caps_and_raises_plan_ready(env, monkeypatch):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  (tmp / 'experiments.json').write_text(json.dumps({'experiments': {
+      'train': dict(title='t', kind='training', regions={'us-east5': 'rebecca_east5'}, unit='x', status_path='s', jobman_experiment='x'),
+      'cf-eval': dict(title='t', kind='eval', unit='y', status_path='s', jobman_experiment='y')}}))
+  cfg = json.loads((tmp / 'config.json').read_text())
+  cfg['buckets'] = {'rebecca_east5': 'us-east5'}
+  (tmp / 'config.json').write_text(json.dumps(cfg))
+  _plan(tmp, [], auto_chip_hours=100, auto_item_max_chip_hours=80)
+  pl.propose('big', 'train', 'launch', 90, [], 'train', 'why', kind='training', auto=True, question='q')
+  pl.propose('mistyped', 'train', 'launch', 10, [], 'cf-eval', 'why', kind='training', auto=True, question='q')
+  pl.propose('plain', 'train', 'launch', 10, [], 'train', 'why', kind='training')
+  pl.propose('it', 'train', 'launch', 70, [], 'train', 'why', kind='training', auto=True, question='started on its own: stop it?')
+  ledger = {'total': 0.0}
+  assert [i['id'] for i in pl.auto_launchable(pl.load(), ledger)] == ['it']   # big: over the item cap; mistyped: eval experiment
+  with pytest.raises(SystemExit, match='per-item cap'):
+    pl.start('big', 'n')
+  with pytest.raises(SystemExit, match="with the item's kind"):
+    pl.start('mistyped', 'n')
+  with pytest.raises(SystemExit, match='only the user moves an item to ready'):
+    pl.start('plain', 'n')
+  monkeypatch.setenv('HARNESS_ORCHESTRATOR', '1')   # the orchestrator starts it
+  it = pl.start('it', 'auto start')
+  assert it['status'] == 'running' and it['auto_started'] and pl.auto_used(pl.load()) == 70
+  pl.set_status('it', 'blocked', 'preempted')
+  assert pl.auto_launchable(pl.load(), ledger) == []   # never offered again once it ran
+  monkeypatch.delenv('HARNESS_ORCHESTRATOR')
+  pl.set_status('it', 'proposed', 'user resets it')
+  assert pl.auto_launchable(pl.load(), ledger) == []   # has run: a restart needs the user's ready
+
+
+def _train_env(tmp):
+  cfg = json.loads((tmp / 'config.json').read_text())
+  cfg['buckets'] = {'rebecca_east5': 'us-east5'}
+  (tmp / 'config.json').write_text(json.dumps(cfg))
+  (tmp / 'experiments.json').write_text(json.dumps({'experiments': {
+      'train': dict(title='t', kind='training', regions={'us-east5': 'rebecca_east5'}, unit='x', status_path='s', jobman_experiment='x')}}))
+
+
+def test_training_auto_needs_a_user_session_mark_and_bad_budget_data_never_breaks_the_poll(env):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  _train_env(tmp)
+  base = dict(status='proposed', kind='training', auto=True, question='q', experiment='train', est_chip_hours=10, history=[])
+  # e.g. an eval the orchestrator marked auto, whose kind was later flipped to training by a direct edit
+  _plan(tmp, [dict(base, id='flipped', auto_by='orchestrator:w1'), dict(base, id='unmarked')],
+        auto_chip_hours=100, auto_item_max_chip_hours=80)
+  for i in ('flipped', 'unmarked'):
+    with pytest.raises(SystemExit, match='user session marked it auto'):
+      pl.start(i, 'n')
+  assert pl.auto_launchable(pl.load(), {'total': 0.0}) == []
+  ok = dict(base, id='ok', auto_by='user-session')
+  for budget in (dict(auto_chip_hours='100', auto_item_max_chip_hours=80), dict(auto_chip_hours=float('nan'), auto_item_max_chip_hours=80)):
+    _plan(tmp, [ok], **budget)
+    assert pl.auto_launchable(pl.load(), {'total': 0.0}) == []
+    with pytest.raises(SystemExit, match='positive numbers'):
+      pl.start('ok', 'n')
+  _plan(tmp, [ok, dict(id='r', status='running', experiment='train', est_chip_hours='5', history=[])],
+        auto_chip_hours=100, auto_item_max_chip_hours=80)
+  assert pl.auto_launchable(pl.load(), {'total': 0.0}) == []
+  with pytest.raises(SystemExit, match="'r' has est_chip_hours '5'"):   # refused with the field named, not hidden
+    pl.start('ok', 'n')
+  _plan(tmp, [ok, dict(id='old', status='done', est_chip_hours='24', history=[dict(auto_started=True)])],
+        auto_chip_hours=100, auto_item_max_chip_hours=80)
+  with pytest.raises(SystemExit, match="'old' was auto-started but has est_chip_hours '24'"):   # would undercount the auto cap
+    pl.start('ok', 'n')
+  _plan(tmp, [ok], auto_chip_hours=100, auto_item_max_chip_hours=80)
+  plan = pl.load()
+  plan['budget']['chip_hours'] = float('nan')
+  pl.save(plan)
+  with pytest.raises(SystemExit, match='chip_hours must be a positive number'):
+    pl.start('ok', 'n')
+  _plan(tmp, [dict(ok, id='first'), dict(ok, id='huge', est_chip_hours=10 ** 400), dict(ok, id='second')],
+        auto_chip_hours=100, auto_item_max_chip_hours=80)
+  assert [i['id'] for i in pl.auto_launchable(pl.load(), {'total': 0.0})] == ['first', 'second']   # huge: refused, no crash
+  t = 1_800_000_000.0
+  _, ev = monitor.watch_once(now=t, snap=snap(t))
+  assert sorted(e['key'] for e in ev if e['kind'] == 'plan_ready') == ['plan_auto:first', 'plan_auto:second']
+  assert pl.start('first', 'advertised, so it starts')['status'] == 'running'
+  for bad, why in ((dict(total=float('nan')), 'ledger total'), (dict(total=0.0, by_experiment={'train': float('inf')}), 'by_experiment')):
+    assert pl.auto_launchable(pl.load(), bad) == []
+    (tmp / 'state' / 'ledger.json').write_text(json.dumps(bad))
+    with pytest.raises(SystemExit, match=why):
+      pl.start('second', 'n')
+  (tmp / 'state' / 'ledger.json').write_text(json.dumps({'total': 0.0}))
+  plan = pl.load()
+  plan['items'][0]['chip_hours_at_start'] = -5.0   # first is running now
+  pl.save(plan)
+  with pytest.raises(SystemExit, match='chip_hours_at_start'):
+    pl.start('second', 'n')
+  # a hand-broken plan.json (null item, id-less item, lost auto-start history): nothing starts, the poll completes
+  for broken, why in (([None], 'item #0'), ([dict(status='ready')], 'item #0'),
+                      ([dict(id='spent', status='done', est_chip_hours=95, auto_started=True)], 'auto cap would undercount'),
+                      ([dict(id='h', status='done', history={'a': 1})], 'history that is not a list'),
+                      ([dict(id='next', status='done')], 'two items with id'),
+                      ([dict(id='typo', status='runnning')], "status 'runnning'"),
+                      ([dict(id='s', status='done', auto='false')], 'boolean auto'),
+                      ([dict(id='d', status='done', depends_on=False)], 'depends_on that is not a list')):
+    _plan(tmp, broken + [dict(ok, id='next'), dict(ok, id='rdy2', status='ready', auto=False)],
+          auto_chip_hours=100, auto_item_max_chip_hours=80)
+    assert pl.launchable(pl.load()) == [] and pl.auto_launchable(pl.load(), {'total': 0.0}) == []
+    for i in ('next', 'rdy2'):
+      with pytest.raises(SystemExit, match=why):
+        pl.start(i, 'n')
+    t += 600
+    _, ev = monitor.watch_once(now=t, snap=snap(t))
+    assert not [e for e in ev if e['kind'] == 'plan_ready']
+  # a done auto item with a bad estimate blocks auto starts but not a user-approved ready one
+  _plan(tmp, [dict(ok, id='rdy', status='ready', auto=False), dict(ok, id='prop'),
+              dict(id='old', status='done', est_chip_hours=None, history=[dict(auto_started=True)])],
+        auto_chip_hours=100, auto_item_max_chip_hours=80)
+  with pytest.raises(SystemExit, match='was auto-started but has est_chip_hours None'):
+    pl.start('prop', 'n')
+  assert pl.start('rdy', 'user approved')['status'] == 'running'
+
+
+def test_watcher_raises_one_plan_ready_for_an_auto_item_and_a_fresh_one_when_it_becomes_ready(env):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  _train_env(tmp)
+  _plan(tmp, [], auto_chip_hours=100, auto_item_max_chip_hours=80)
+  pl.propose('it', 'train', 'launch', 70, [], 'train', 'why', kind='training', auto=True, question='q')
+  t = 1_800_000_000.0
+  _, ev = monitor.watch_once(now=t, snap=snap(t))
+  first = [e for e in ev if e['kind'] == 'plan_ready']
+  assert len(first) == 1 and first[0]['key'] == 'plan_auto:it' and first[0]['sev'] == 'action'
+  _, ev = monitor.watch_once(now=t + 600, snap=snap(t + 600))
+  assert not [e for e in ev if e['kind'] == 'plan_ready']   # no repeat while it stays eligible
+  plan = pl.load()
+  plan['items'][0]['status'] = 'ready'
+  pl.save(plan)
+  _, ev = monitor.watch_once(now=t + 1200, snap=snap(t + 1200))
+  assert [e['key'] for e in ev if e['kind'] == 'plan_ready'] == ['plan_ready:it']
+
+
+def test_propose_refuses_an_empty_id(env):  # noqa: F811
+  from hxlib import plan as pl
+  tmp, _ = env
+  _plan(tmp, [])
+  for bad in ('', '  ', ' x'):
+    with pytest.raises(SystemExit, match='non-empty string'):
+      pl.propose(bad, 't', 'launch', 5, [], 'x', 'why')
+  assert pl.load()['items'] == []

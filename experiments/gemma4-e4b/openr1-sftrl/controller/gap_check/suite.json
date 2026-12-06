@@ -1,0 +1,75 @@
+{
+ "schema": "e4b-aime26-gap-check-suite-v1",
+ "experiment": "gemma4-e4b-aime-gap-check",
+ "pin": "c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774",
+ "pinned_protocol_sha256": "062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805",
+ "validation_run": "it-32k-t1",
+ "validation_tolerance": 48,
+ "runs": [
+  {
+   "no": 1,
+   "run": "it-32k-t1",
+   "model": "it",
+   "temperature": 1.0,
+   "top_p": 0.95,
+   "top_k": 64,
+   "max_tokens": 32768,
+   "max_model_len": 34816,
+   "protocol_sha256": "6b0e1fb8fc0f9608d14bbe8b9d9f5705bcb57007ba2a26c7af6df14edfa2898e",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/6b0e1fb8fc0f/it-32k-t1",
+   "generate_py_sha256": "46fa9475214a408010ae90e00fa7e89e601c362a8b1fcda7ee12ee1250f23b08"
+  },
+  {
+   "no": 4,
+   "run": "sft-32k-t1",
+   "model": "sft",
+   "temperature": 1.0,
+   "top_p": 0.95,
+   "top_k": 64,
+   "max_tokens": 32768,
+   "max_model_len": 34816,
+   "protocol_sha256": "a2cc0be3fd231ababc62fafa6d7c3706d1472b82e39eb5dcf1621aabae5966bb",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/a2cc0be3fd23/sft-32k-t1",
+   "generate_py_sha256": "f21924c1bb7e62a75e10d2c4100ec285fb56a0df8c5f6d898e4d99d89930c69d"
+  },
+  {
+   "no": 5,
+   "run": "sft-32k-t06",
+   "model": "sft",
+   "temperature": 0.6,
+   "top_p": 0.95,
+   "top_k": null,
+   "max_tokens": 32768,
+   "max_model_len": 34816,
+   "protocol_sha256": "38a4d66f4cc777a3b61a575e3d60e7cbd184d8f3b8950ef14c748f072ca243c9",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/38a4d66f4cc7/sft-32k-t06",
+   "generate_py_sha256": "72bcdfcbd2a396971e193dbf0db52743b5da4018f9e516db794106b0209a6c68"
+  },
+  {
+   "no": 2,
+   "run": "it-16k-t1",
+   "model": "it",
+   "temperature": 1.0,
+   "top_p": 0.95,
+   "top_k": 64,
+   "max_tokens": 16384,
+   "max_model_len": 18560,
+   "protocol_sha256": "81153379dbaffafce0fa170b80b907a2f02015737bb5cf0567bf0676e96389f1",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/81153379dbaf/it-16k-t1",
+   "generate_py_sha256": "46fa9475214a408010ae90e00fa7e89e601c362a8b1fcda7ee12ee1250f23b08"
+  },
+  {
+   "no": 3,
+   "run": "it-16k-t06",
+   "model": "it",
+   "temperature": 0.6,
+   "top_p": 0.95,
+   "top_k": null,
+   "max_tokens": 16384,
+   "max_model_len": 18560,
+   "protocol_sha256": "b5d1e2bdecdd352742b9816b7cfc8b33eb7f52d33284ffc090ae15953420b0ca",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/b5d1e2bdecdd/it-16k-t06",
+   "generate_py_sha256": "46fa9475214a408010ae90e00fa7e89e601c362a8b1fcda7ee12ee1250f23b08"
+  }
+ ]
+}

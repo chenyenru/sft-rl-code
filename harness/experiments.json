@@ -9,7 +9,7 @@
    },
    "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
    "unit": "gemma4-e4b-openr1-sft60k-east5b.service",
-   "expect_running": true,
+   "expect_running": false,
    "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/full-fp32w-sft60k-const-lr3e-5/supervisor-status.json",
    "readme": "experiments/gemma4-e4b/openr1-sftrl/HANDOFF.md",
    "code_paths": [
@@ -147,7 +147,7 @@
    },
    "jobman_experiment": "gemma4-e4b-openr1-sft60k-packed-trial",
    "unit": "gemma4-e4b-sft60k-packed-trial.service",
-   "expect_running": true,
+   "expect_running": false,
    "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packed-fp32w-sft60k-const-lr3e-5-ep1/supervisor-status.json",
    "code_paths": [
     "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_packed.py",
@@ -179,7 +179,7 @@
    },
    "jobman_experiment": "gemma4-e4b-openr1-codeforces-lowdata-sft-b64",
    "unit": "gemma4-e4b-openr1-codeforces-b64-east5.service",
-   "expect_running": true,
+   "expect_running": false,
    "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-lowdata-sft-b64/supervisor-status.json",
    "code_paths": [
     "experiments/open-r1-codeforces-sftrl/full_sft_b64.py",
@@ -270,6 +270,774 @@
      "us-east5-a"
     ],
     "accelerators": [
+     "v5p-8"
+    ]
+   }
+  },
+  "e4b-codeforces-eval": {
+   "title": "Codeforces SFT held-out Codeforces eval (provisional protocol 2d7ed07f1532): base + ep1-ep3 + b64-ep1..3, one us-east5 v6e-8, 8 engines",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-codeforces-eval",
+   "unit": "gemma4-e4b-openr1-codeforces-eval.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-eval/supervisor-status.json",
+   "readme": "experiments/open-r1-codeforces-sftrl/eval_codeforces.py",
+   "code_paths": [
+    "experiments/open-r1-codeforces-sftrl/eval_codeforces.py",
+    "experiments/open-r1-codeforces-sftrl/eval/protocol.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/open-r1-codeforces-sftrl/eval",
+    "experiments/open-r1-codeforces-sftrl/reward.py",
+    "experiments/openthoughts3-test-coverage",
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/open-r1-codeforces-sftrl/eval_codeforces.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-sft60k-eval": {
+   "title": "60K SFT epoch math eval (protocol e4b-openr1-math-benchmarks-v1 @ c2eeacf, 062355133fcc; AIME 2026, MATH-500, GSM8K-Platinum): sft60k-ep1..3 on one us-east5-a v5p slice, 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-sft60k-eval",
+   "unit": "gemma4-e4b-sft60k-eval.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft60k-eval/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-decoding-diag": {
+   "title": "Decoding diagnostic: MATH-500 re-decode of 26K fp32 cosine 6e-5 ep3 at temperature 1.0, top_p 0.95, top_k 64 (2 samples; protocol 69df8fa535bf, derived from 062355133fcc @ c2eeacf), one us-east5-a v5p-16 (outside the pool), 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-decoding-diag",
+   "unit": "gemma4-e4b-decoding-diag.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-decoding-diag/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/decoding_diag.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/decoding_diag.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/decoding_diag",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/decoding_diag.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-math-screen": {
+   "title": "Math SFT screening eval (protocol e4b-math500-screen200-v1, 503188f010d9, derived from 062355133fcc @ c2eeacf: MATH-500 200 problems x 2 samples, 8 chunks): saved lencap/cooldown manifest labels first, then 26K baselines; one us-east5-a v5p-16 (preferred) or v5p-32, 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-math-screen",
+   "unit": "gemma4-e4b-math-screen.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-math-screen/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/screen_eval.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/screen_eval.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/screen_eval",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/screen_eval.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-16",
+     "v5p-32"
+    ]
+   }
+  },
+  "e4b-aime-gap-check": {
+   "title": "AIME 2026 gap check: gemma-4-E4B-it vs best 26K SFT ckpt (fp32 cosine 6e-5 ep3) under 5 decoding protocols (32k/16k, t1.0 k64 / t0.6), derived from 062355133fcc @ c2eeacf; one us-east5-a v5p-32/16, 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-aime-gap-check",
+   "unit": "gemma4-e4b-aime-gap-check.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-aime-gap-check/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/decoding_diag.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-sft26k-lencap": {
+   "title": "26K SFT length cap: cap10240 (22,209 rows with response <= 10,240 tokens) vs a source-matched random control (22,209 rows, seed 0); fp32w cosine 6e-5 over 2 epochs (346 updates), then math eval of both epoch checkpoints of each arm (protocol 062355133fcc @ c2eeacf); us-east5-a v5p-32 or v5p-16, both arms on one type and layout",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-sft26k-lencap",
+   "unit": "gemma4-e4b-sft26k-lencap.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft26k-lencap/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/lencap.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/lencap.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/lencap_build.py",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/recipe-lencap.json",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/lencap",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/lencap.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-sft26k-cooldown": {
+   "title": "Gemma 4 E4B 26K SFT: LR cooldown of full-fp32w-const-lr3e-5 from epoch 6 (full train state, +202 updates, cosine 3e-5 -> 3e-6) and its math eval (protocol 062355133fcc @ c2eeacf)",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-sft26k-cooldown",
+   "unit": "gemma4-e4b-sft26k-cooldown.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-sft26k-cooldown/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/recipe-cooldown.json",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/eval"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-64",
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-hardmath-dev": {
+   "title": "Hard-math dev set eval (protocol e4b-hardmath-dev-v1, ead5488e10ee, derived from 062355133fcc @ c2eeacf: MATH-L5-dev 400 + AIME-hist-dev 155 problems x 4 samples, 16 chunks; eval/DEV-SET-DESIGN.md): validation baselines const ep1/ep4 and cosine 6e-5 ep3 first, then manifest labels; one us-east5-a v5p-16 or v5p-32, 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-hardmath-dev",
+   "unit": "gemma4-e4b-hardmath-dev.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-hardmath-dev/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/eval/DEV-SET-DESIGN.md",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/dev_eval.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/screen_eval.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/eval/devset",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/dev_eval.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-16",
+     "v5p-32"
+    ]
+   }
+  },
+  "e4b-it-sft26k": {
+   "title": "Gemma 4 E4B-it short SFT on the 26K OpenR1-Math set: IT @ ee0ef60 converted in us-east5, 267 packed updates (32 rows of 17,408), LR 1e-5 cosine, fp32 weights; dev labels it-base/itsft-ep1 via runs/gemma4-e4b-it-sft26k/checkpoints.json (DESIGN-IT-SFT.md)",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-it-sft26k",
+   "unit": "gemma4-e4b-it-sft26k.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-it-sft26k/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/DESIGN-IT-SFT.md",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/itsft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/itsft",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/recipe-itsft.json",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_packed.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check/it_snapshot.py",
+    "experiments/gemma4-e4b/openr1-sftrl/eval/convert.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/itsft.py train run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32"
+    ]
+   }
+  },
+  "e4b-it-sft26k-eval": {
+   "title": "Gemma 4 E4B-it + 26K SFT headline math eval: itsft-ep1 under e4b-openr1-math-benchmarks-v1 (062355133fcc @ c2eeacf: AIME 2026 n=16, MATH-500 n=4, GSM8K-Platinum, 16k, t 0.6); eval_60k machinery, waits for the run",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-it-sft26k-eval",
+   "unit": "gemma4-e4b-it-sft26k-eval.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-it-sft26k-eval/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/DESIGN-IT-SFT.md",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/itsft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_engine.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/run_eval_chips.sh",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/itsft.py eval run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-64",
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-rl-census": {
+   "title": "RL arm stage 0 rollout census: best 26K SFT ckpt (fp32 cosine 6e-5 ep3, update 606) then gemma-4-E4B-it @ ee0ef60 on 512 RL-pool integer problems (R1-length quartiles, decontaminated) x 8, t1.0 top_p 1.0 no top_k, 16k; derived from 062355133fcc @ c2eeacf; one us-east5-a v5p-32/16, 4 engines per host",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-rl-census",
+   "unit": "gemma4-e4b-rl-census.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-rl-census/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/census.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/census.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/census",
+    "experiments/gemma4-e4b/openr1-sftrl/rl/census",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/gap_check",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/decoding_diag.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "experiments/gemma4-e4b/openr1-sftrl/runtime"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/census.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "e4b-warmup-stage1": {
+   "title": "Warmup stage 1: source survey (worker 0) + Qwen3.8-27B teacher pilot (worker 1), one-shot, launched by hand from warmup/README.md",
+   "kind": "analysis",
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/warmup"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/warmup/README.md (claim_slot.py claim us-east5 warmup-<RUN> v5p-16,v6e-16,v5p-32,v6e-32, or claim europe-west4 ... v6e-16,v6e-32 with WARMUP_REGION=europe-west4; run_stage1.sh survey <RUN> | pilot <RUN> <ACC>)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v5p-16",
+     "v6e-16",
+     "v5p-32",
+     "v6e-32"
+    ],
+    "note": "europe-west4-a: v6e-16/v6e-32 only, WARMUP_REGION=europe-west4, own survey, teacher from HF, outputs in the Europe bucket (user 2026-11-30: 'try europe-west4 v6e slices too')"
+   }
+  },
+  "e4b-warmup-stage2": {
+   "title": "Warmup stage 2: Qwen3.8-27B distillation of 40K math-free warmup rows (32K plain + 8K short), one TP-4 engine per host, launched by hand from warmup/README.md",
+   "kind": "analysis",
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/warmup"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/warmup/README.md Stage 2 (claim_slot.py claim us-east5 warmup2-<RUN>-<TRY> v6e-32,v5p-32,v6e-16,v5p-16; WARMUP_PROMPTS_RUN=<survey> WARMUP_LAUNCH=<TRY> run_stage1.sh distill <RUN> <ACC> <W> <N>)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-32",
+     "v6e-16",
+     "v5p-16"
+    ]
+   }
+  },
+  "olmicro-tpu-parity": {
+   "title": "OLMicro-275M TPU parity prototype (M0 random weights, M1 real weights vs HF, M2 vLLM rollout), one-shot on one us-east5 single-host slice, launched by hand with experiments/olmicro/tpu-parity/tools/remote.sh",
+   "kind": "analysis",
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [],
+   "host_paths": [
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/remote.sh (claim_slot.py claim us-east5 olmicro-parity-<RUN> v6e-8,v5p-8; remote.sh stage/setup/run CLAIM m0|m1-fetch|m1|m2)",
+   "placement": {
+    "zones": [
+     "us-east5-b",
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v6e-8",
+     "v5p-8"
+    ]
+   }
+  },
+  "e4b-bigsft": {
+   "title": "Big packed SFT stage 3: 187K big-sft-v1, epoch 1, constant 3e-5, 32 packed rows/update (us-east5-a v5p-32 or us-east5-b v6e-32); cooldown + evals follow",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-bigsft-packed",
+   "unit": "gemma4-e4b-bigsft-packed.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/packed-fp32w-bigsft187k-const-lr3e-5/supervisor-status.json",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_bigsft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_packed.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/tools/packing_count.py"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_bigsft.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v6e-32"
+    ]
+   }
+  },
+  "e4b-bigsft-cooldown": {
+   "title": "Big packed SFT stage 3 cooldown: epoch-1 train state of packed-fp32w-bigsft187k-const-lr3e-5, +~10% epoch cosine 3e-5 -> 3e-6 (on the source pin: us-east5-a v5p-32 or us-east5-b v6e-32), then headline eval",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-bigsft-cooldown",
+   "unit": "gemma4-e4b-bigsft-cooldown.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-bigsft-cooldown/supervisor-status.json",
+   "readme": "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown_bigsft.py",
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown_bigsft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/recipe-bigsft-cooldown.json",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/supervise_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown_bigsft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/gemma4-e4b/openr1-sftrl/eval"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/controller/cooldown_bigsft.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v6e-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "olmicro-rl-smoke": {
+   "title": "OLMicro-2.7B RL-Zero launcher smoke test (2 rollout steps, 9,216-token cap) on one us-east5 v6e-8 or v5p-8 (moved from europe-west4, user 2026-12-03), driven by experiments/olmicro/tpu-parity/tools/rl_driver.py",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-smoke/: driver.log, state.json, result.txt)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v5p-8"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k": {
+   "title": "OLMicro-2.7B SFT only (r=1) on the B=20K label-budget pool (olmicro-pool-v1 from the 60K set): 4 LRs 4e-5..1e-3 x 3 epochs, packing off, 17,408 tokens, fp32 weights; us-east5 v6e-32, v5p-64 fallback in the same fsdp32-pdbs1 layout (moved from europe-west4 before any claim, user 2026-12-03 'Move both')",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "olmicro27b-label-budget-sft-us-east5",
+   "unit": "olmicro27b-sft-b20k-us-east5.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-us-east5/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_REGION=us-east5 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64"
+    ]
+   }
+  },
+  "olmicro-rl-shakedown-v6e32": {
+   "title": "OLMicro-2.7B RL-Zero v6e-32 shakedown: 2 rollout steps on the 512 census problems at 33,792 tokens on one us-east5 v6e-32 (8 hosts), driven by experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32 --cap 96",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-shakedown/: driver.log, state.json, result.txt)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-sft-eval": {
+   "title": "OLMicro-2.7B SFT checkpoint evals (protocol olmicro-label-budget-math-v1: AIME 2026 x16, MATH-500 x4, GSM8K-Platinum x1, T 1.0, top-p 0.95, 32K) on one us-east5 v6e-8 or v5p-8, driven by experiments/olmicro/tpu-parity/tools/eval_driver.py",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/eval_driver.py",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/eval",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/eval_driver.py <bundle> runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-eval/<label> --label <label> --ckpt <rebecca_east5 olmicro-label-budget/sft/<run>/checkpoints/<microstep>/model_params> --eval-out <rebecca_east5 olmicro-label-budget/eval/<protocol sha12>/<label>>",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8",
+     "v5p-8"
+    ]
+   }
+  },
+  "olmicro-base-eval-euw4": {
+   "title": "OLMicro-2.7B base headline eval (protocol olmicro-label-budget-math-v1), split across europe-west4 v6e-8 and us-east5 v6e-8/v5p-8 with per-region counts merged on the controller (user 2026-12-04), total cap 62 chip-h; drivers experiments/olmicro/tpu-parity/tools/split_driver.py",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4",
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/label-budget/eval/merge_counts.py",
+    "experiments/olmicro/tpu-parity/tools/eval_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/split_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/eval",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-eval/split_continue.sh WRAPPER_PID 62 (log run_base_eval.log; drivers in olmicro27b-base-euw4/ and olmicro27b-base-use5/: driver.log, state.json, done.json, counts.json; merged result in olmicro27b-base-merged/)",
+   "placement": {
+    "zones": [
+     "europe-west4-a",
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8",
+     "v5p-8"
+    ]
+   }
+  },
+  "e4b-rlzero": {
+   "title": "Gemma 4 E4B RL-Zero (RL from base 11b8250e) on the E4B RL-half pool (rl/zero/pool.parquet, 14,273): OLMicro RL-Zero recipe (DAPO/drgrpo, 32x8, LR 1e-6), 1,024 + 16,384 tokens; one us-east5-a v5p-32 (or v5p-64), driven by experiments/gemma4-e4b/openr1-sftrl/rl/zero/driver.py (smoke, pilot, run share this entry; DESIGN-RL-ZERO.md)",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/rl/zero/driver.py",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/rl/zero",
+    "experiments/gemma4-e4b/openr1-sftrl/rl/process_data.py",
+    "experiments/gemma4-e4b/openr1-sftrl/rl/reward.py",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/gemma4-e4b/openr1-sftrl/rl/zero/driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/e4b-rlzero-<stage>/: driver.log, state.json, result.txt)",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v5p-64"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero": {
+   "title": "OLMicro-2.7B RL-Zero (r=0) on the whole 60K pool (olmicro-pool-v1, 57,799 problems): DAPO learner, drgrpo advantages, 32 prompts x 8, LR 1e-6, 32,768-token responses, up to 400 steps, one us-east5 v6e-32 (8 hosts), driven by experiments/olmicro/tpu-parity/tools/rl_driver.py",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero/: driver.log, state.json, result.txt)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "qwen25-7b-instruct-eval": {
+   "title": "Qwen2.5-7B-Instruct reference eval (protocol hf-qwen25-7b-instruct-math-v1), split across europe-west4 and us-east5 v6e-8 with per-region counts merged on the controller (user 2026-12-04), total cap 30 chip-h; drivers experiments/olmicro/tpu-parity/tools/split_driver.py --op hfsplit",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4",
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/label-budget/eval/hf_split_eval.py",
+    "experiments/olmicro/label-budget/eval/merge_counts.py",
+    "experiments/olmicro/tpu-parity/tools/eval_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/split_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/eval",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-eval/qwen_eval.sh 30",
+   "placement": {
+    "zones": [
+     "europe-west4-a",
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8",
      "v5p-8"
     ]
    }

@@ -1,0 +1,47 @@
+{
+ "schema": "hf-qwen25-7b-instruct-math-v1",
+ "decided": {
+  "date": "2026-12-04",
+  "sources": [
+   "user 2026-12-04 'also do eval on qwen2.5-7b-instruct'",
+   "user 2026-12-04 answers: 'Chat template (Recommended)' (Qwen's chat template, shared system prompt as the system turn, finished = ends with <|im_end|>); '30,720 new tokens (Recommended)' (inside the native 32,768 context, no YaRN); 'Both regions, cap 30 (Recommended)'",
+   "everything else as olmicro-label-budget-math-v1 (protocol.json beside this file): benchmarks, n, temperature, top-p, shards, scoring, grading"
+  ],
+  "not_decided_by_the_user": "max_prompt_tokens 1984 so that prompt + 30,720 + 64 = 32,768 (the engine's max_model_len); vLLM generation_config 'vllm' so the engine stops only at <|im_end|> (Qwen's generation_config also lists <|endoftext|>); weights from Hugging Face at the pinned revision, downloaded on the TPU host without a token"
+ },
+ "model": {
+  "repo": "Qwen/Qwen2.5-7B-Instruct",
+  "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "architecture": "Qwen2ForCausalLM"
+ },
+ "benchmark_file": "experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl",
+ "benchmark_file_sha256": "03ca57eaa4527c8d6a7fa6f39ba6c0f95bffd28347dac2b0f29fc6274cffaf9a",
+ "benchmarks": {
+  "aime26": {
+   "problems": 30,
+   "n": 16
+  },
+  "math500": {
+   "problems": 500,
+   "n": 4
+  },
+  "gsm8k_platinum": {
+   "problems": 1209,
+   "n": 1
+  }
+ },
+ "prompt": "tokenizer.apply_chat_template(shared_format.messages(problem), add_generation_prompt=True): Qwen's own chat template, data/prompts/shared_system_prompt.txt as the system turn, the problem as the user turn",
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 0.95,
+  "top_k": -1,
+  "max_new_tokens": 30720,
+  "stop_token_ids": [
+   151645
+  ]
+ },
+ "max_prompt_tokens": 1984,
+ "shards": 8,
+ "scoring": "per benchmark: mean over problems of the per-problem fraction correct, standard error over problems (sample std, ddof 1); correct requires finishing with <|im_end|>; also truncation rate, format-valid rate and mean new tokens",
+ "grading": "shared_format.grade_math(completion, [answer], eos='<|im_end|>')['correct'], Math-Verify, as olmicro-label-budget-math-v1 with <|im_end|> in place of <|endoftext|>"
+}

@@ -106,3 +106,34 @@ def test_system_prompt_is_the_locked_version():
     import hashlib
     assert hashlib.sha256(fmt.SYSTEM_PROMPT_PATH.read_bytes()).hexdigest() == \
         "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035"
+
+
+def test_olmicro_tokens_render_without_bos():
+    p = fmt.render("What is 2+3?", tokens=fmt.OLMICRO)
+    assert p.startswith(fmt.SYSTEM.strip() + "\n\nUser: ") and "<bos>" not in p
+    t = "r</think>\n<answer>\n\\boxed{5}\n</answer>"
+    assert fmt.render("q", t, tokens=fmt.OLMICRO) == fmt.render("q", tokens=fmt.OLMICRO) + t + "<|endoftext|>"
+
+
+def test_parse_and_grade_with_another_eos():
+    good = GOOD[:-len("<eos>")] + "<|endoftext|>"
+    assert fmt.parse(good, eos="<|endoftext|>").valid
+    assert not fmt.parse(good).valid               # the default is still Gemma's <eos>
+    assert not fmt.parse(GOOD, eos="<|endoftext|>").valid
+    assert fmt.extract_answer(good, eos="<|endoftext|>") == "5"
+
+
+class _FakeTok:
+    def __init__(self, ids):
+        self.ids = ids
+
+    def encode(self, text, add_special_tokens=False):
+        return self.ids
+
+
+def test_prompt_ids_without_bos():
+    assert fmt.prompt_ids("q", _FakeTok([5, 6, 7]), tokens=fmt.OLMICRO) == [5, 6, 7]
+    with pytest.raises(ValueError):
+        fmt.prompt_ids("q", _FakeTok([5, 100257]), tokens=fmt.OLMICRO)
+    with pytest.raises(ValueError):
+        fmt.prompt_ids("q", _FakeTok([5, 6]))       # Gemma default still requires the leading <bos>

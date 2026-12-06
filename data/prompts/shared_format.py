@@ -1,6 +1,8 @@
 """The shared prompt and response format (SHARED_FORMAT.md) in one place, for SFT data, RL, the step-0 check and eval.
 
     render(question)          the prompt: <bos>{system}\\n\\nUser: {question}\\n\\nAssistant: <think>\\n
+    tokens=SpecialTokens      the model's BOS/EOS (default GEMMA4; OLMICRO has no BOS and ends with <|endoftext|>):
+                              render/prompt_ids take tokens=, parse/extract_answer/grade_math take eos=tokens.eos
     render(question, target)  the SFT sequence: prompt + target + <eos>
     prompt_ids(question, tok) prompt token ids, with exactly one <bos> and no <eos>
     parse(completion)         the format check on a generated completion (the text after the <think>\\n prefill)
@@ -22,6 +24,21 @@ SYSTEM = SYSTEM_PROMPT_PATH.read_text()
 CHAT_TEMPLATE = CHAT_TEMPLATE_PATH.read_text()
 BOS, EOS = "<bos>", "<eos>"
 BOS_ID, EOS_ID = 2, 1          # Gemma 4
+
+
+@dataclass(frozen=True)
+class SpecialTokens:
+    """A model family's sequence tokens. bos=None: the model has no BOS, and the prompt starts with the system text."""
+    bos: str | None
+    eos: str
+    bos_id: int | None
+    eos_id: int
+
+
+GEMMA4 = SpecialTokens(BOS, EOS, BOS_ID, EOS_ID)
+# allenai/olmicro-*-base: no BOS (config bos_token_id null), eos <|endoftext|> 100257 (the 275M parity M1 tokenizer
+# check: experiments/olmicro/tpu-parity/RESULTS.md; same tokenizer config on olmicro-2.7b-base)
+OLMICRO = SpecialTokens(None, "<|endoftext|>", None, 100257)
 THINK_END, ANSWER_OPEN, ANSWER_CLOSE = "</think>", "<answer>", "</answer>"
 BOXED = re.compile(r"\\boxed\s*\{")
 PYTHON_BLOCK = re.compile(r"```python\n(.*?)```", re.DOTALL)
@@ -43,17 +60,23 @@ def messages(question, target=None, system=SYSTEM):
     return m + [{"role": "assistant", "content": target}] if target is not None else m
 
 
-def render(question, target=None, system=SYSTEM):
-    return _TEMPLATE.render(messages=messages(question, target, system), bos_token=BOS, eos_token=EOS,
-                            add_generation_prompt=target is None)
+def render(question, target=None, system=SYSTEM, tokens=GEMMA4):
+    return _TEMPLATE.render(messages=messages(question, target, system), bos_token=tokens.bos or "",
+                            eos_token=tokens.eos, add_generation_prompt=target is None)
 
 
-def prompt_ids(question, tokenizer, system=SYSTEM):
-    """Token ids of the prompt (a `tokenizers.Tokenizer` or a transformers tokenizer), checked for one <bos>, no <eos>."""
-    enc = tokenizer.encode(render(question, system=system), add_special_tokens=False)
+def prompt_ids(question, tokenizer, system=SYSTEM, tokens=GEMMA4):
+    """Token ids of the prompt (a `tokenizers.Tokenizer` or a transformers tokenizer), checked for one leading BOS
+    (none when tokens.bos is None) and no EOS."""
+    enc = tokenizer.encode(render(question, system=system, tokens=tokens), add_special_tokens=False)
     ids = list(getattr(enc, "ids", enc))
-    if ids[:1] != [BOS_ID] or ids.count(BOS_ID) != 1 or EOS_ID in ids:
-        raise ValueError(f"prompt must have one leading <bos> and no <eos>: {ids[:8]}...")
+    if tokens.bos_id is None:
+        ok = tokens.eos_id not in ids
+    else:
+        ok = ids[:1] == [tokens.bos_id] and ids.count(tokens.bos_id) == 1 and tokens.eos_id not in ids
+    if not ok:
+        raise ValueError(f"prompt must have {'no BOS' if tokens.bos_id is None else 'one leading BOS'} "
+                         f"and no EOS: {ids[:8]}...")
     return ids
 
 
@@ -78,14 +101,15 @@ def boxed_contents(text) -> list[str]:
     return out
 
 
-def parse(completion, kind="boxed"):
+def parse(completion, kind="boxed", eos=EOS):
     """SHARED_FORMAT.md's validity rule. kind="boxed" (math, science, visual) or "python" (code).
 
     Valid format <think>...</think><answer>one \\boxed{} or ```python```block</answer>whitespace<eos>
+    `eos` is the model's end-of-sequence text as decoded with special tokens kept (SpecialTokens.eos).
     """
-    if not completion.endswith(EOS):
+    if not completion.endswith(eos):
         return Parsed(False, "no <eos> at the end (truncated or stopped elsewhere)")
-    body = completion[:-len(EOS)]
+    body = completion[:-len(eos)]
     if body.count(THINK_END) != 1:
         return Parsed(False, f"{body.count(THINK_END)} </think>")
     reasoning, after = body.split(THINK_END)
@@ -130,19 +154,19 @@ def _as_boxed(s):
 CORRECT_WEIGHT, FORMAT_WEIGHT = 0.8, 0.2   # reward = 0.8 * correct + 0.2 * format valid, scored independently
 
 
-def extract_answer(completion):
+def extract_answer(completion, eos=EOS):
     """The answer to grade, whatever the format: the \\boxed{} inside <answer> when the format is valid, otherwise
     the last \\boxed{} after the last </think> (the whole completion if there is none), as the DeepScaleR grader."""
-    p = parse(completion, "boxed")
+    p = parse(completion, "boxed", eos)
     if p.valid:
         return p.result
-    text = completion[:-len(EOS)] if completion.endswith(EOS) else completion
+    text = completion[:-len(eos)] if completion.endswith(eos) else completion
     region = text.rsplit(THINK_END, 1)[1] if THINK_END in text else text
     boxes = boxed_contents(region)
     return boxes[-1] if boxes else None
 
 
-def grade_math(completion, answers):
+def grade_math(completion, answers, eos=EOS):
     """reward = CORRECT_WEIGHT * correct + FORMAT_WEIGHT * format_valid. Returns a dict.
 
     correct: Math-Verify matches extract_answer(completion) to any gold answer (format not required).
@@ -152,8 +176,8 @@ def grade_math(completion, answers):
     """
     from math_verify import parse as mv_parse, verify  # pylint: disable=import-outside-toplevel
 
-    p = parse(completion, "boxed")
-    pred = extract_answer(completion)
+    p = parse(completion, "boxed", eos)
+    pred = extract_answer(completion, eos)
     correct = False
     if pred is not None and pred.strip():
         parsed = mv_parse(_as_boxed(pred))

@@ -1,0 +1,96 @@
+{
+ "schema": "e4b-rl-census-census-sft-v1",
+ "decided": {
+  "date": "2026-11-30",
+  "request": "user 2026-11-30: \"Yes, plus IT census\" (rl/RL-ARM-DESIGN.md \"Stage 0: rollout census\", for the SFT start checkpoint and for gemma-4-E4B-it)",
+  "run": {
+   "name": "census-sft",
+   "order": 1,
+   "of": 2
+  },
+  "derived_from": "e4b-openr1-math-benchmarks-v1 @ c2eeacf (protocol.json sha256 062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805)",
+  "changes": [
+   "benchmarks: the stage 0 census sample rl/census/benchmarks.jsonl (512 problems, n = 8)",
+   "chunks: 64",
+   "sampling.temperature: 1.0 (pinned 0.6)",
+   "sampling.top_p: 1.0 (pinned 0.95)",
+   "sampling.top_k: unset (as pinned): full support, the RL rollout sampler",
+   "generate.py: raw chunk lines written as ASCII JSON (U+2028 in a completion would break grade.py's splitlines)"
+  ],
+  "model": "SFT checkpoint full-fp32w-lr6e-5-ep3 (26K sweep run full-fp32w-lr6e-5, update 606) = gs://rebecca_east5/gemma4-e4b-openr1-sftrl/sft-full/full-fp32w-lr6e-5/checkpoints/2424/model_params, resolved from the sweep state with supervisor.Supervisor.eval_checkpoint (controller/gap_check.py resolve_checkpoint) and converted as eval/convert.py (pinned); the gap check's SFT checkpoint",
+  "generate_py": "the pinned eval/generate.py with only its raw-line JSON made ASCII (controller/census.py sft_generate)",
+  "checkpoint": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/sft-full/full-fp32w-lr6e-5/checkpoints/2424/model_params",
+  "generate_py_sha256": "13d90519d88474a63842dad7069c7b8893baec06afbc81e3d28df594c7574c25",
+  "selection": {
+   "file": "rl/census/selection.json",
+   "schema": "e4b-rl-census-v1",
+   "rule": "128 per R1-median quartile; within a stratum the smallest sha256(\"census:0:<problem_id>\"); rows in that order across strata",
+   "boundaries_r1_median_chars": [
+    7443.5,
+    12464.5,
+    21312.0
+   ],
+   "problem_ids_sha256": "094116d1be5364cc76b82aee7c00452778263c3e32eea925081c3246c29a3e24",
+   "strata_sha256": "59b9a42eb02822474023c4ea92e655478f1a0711b04243fea73f800f4addbe8c"
+  },
+  "placement": "us-east5-a v5p-32 or v5p-16, one engine per chip (4 per host; controller/eval_60k.py launcher with controller/census/engine.sh), not the one engine per host that engine.placement describes; chunk c goes to engine c % engines",
+  "reported": "controller/census/aggregate.py on host 0 from the graded chunks (one CENSUS line back)"
+ },
+ "benchmark_order": [
+  "census"
+ ],
+ "benchmarks": {
+  "census": {
+   "name": "stage 0 rollout census (OpenR1-Math RL half, integer answers, R1-length quartiles)",
+   "file": "experiments/gemma4-e4b/openr1-sftrl/rl/census/benchmarks.jsonl",
+   "builder": "rl/census/build_census.py",
+   "problems": 512,
+   "n": 8,
+   "answer": "integer as a string (OpenR1 answer, stripped)",
+   "source": "openr1-rl"
+  }
+ },
+ "dataset": "census/<run>/benchmarks.jsonl in the host clone's eval directory: rl/census/benchmarks.jsonl of this working tree, staged by controller/census.py (gzipped parts, SHA-256 checked on the host)",
+ "benchmarks_sha256": "d949a60d49c962ec2dcd758a720a81eabd8faa21124994fa38894cb8c9a6d42f",
+ "chunks": 64,
+ "chunk_rule": "problem i (benchmarks.jsonl order) is in chunk i % 64; engine w = 4 * host + chip of a slice with E engines (4 per host) takes chunks c with c % E == w; a chunk is done when <out>/chunk-NN.json exists (create-once, uploaded after its .jsonl.gz)",
+ "prompt": "data/prompts/shared_format.prompt_ids: the SFT/RL prompt, <bos>{system}\\n\\nUser: {problem}\\n\\nAssistant: <think>\\n",
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "max_tokens": 16384,
+  "seed": 0,
+  "stop_token_ids": [
+   1
+  ]
+ },
+ "scoring": "shared_format.grade_math on prompt-free completion text ending in <eos> when the model stopped: correct = Math-Verify on the extracted box (inside <answer> when the format is valid, else the last box after </think>), valid = the full shared format; reward = 0.8 correct + 0.2 valid; reported per benchmark: accuracy = mean over samples (AIME 2026: avg@16), standard error over problems, pass@n, format-valid and truncation rates. Census: finished = finish_reason \"stop\" at <eos>; per-problem counts (correct, finished, truncated, correct and finished within 8,192 / 12,288 tokens, lengths) by controller/census/aggregate.py; the per-benchmark accuracy fields above do not apply",
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "placement": "one engine per TPU host on chip 0 (split-host environment, as gemma4-e4b-math500-minerva4-20261026)",
+  "max_model_len": 18560,
+  "max_num_seqs": 64,
+  "max_num_batched_tokens": 8192,
+  "hbm_utilization": 0.85,
+  "prefix_caching": false,
+  "prefix_caching_note": "off since 2026-11-15: with it on, vllm-torchtpu 0.29 produced word salad in 0-16% of the samples of the first chunk an engine generated and 41-99% of later ones (protocol a98944bd4f54, base)",
+  "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)"
+ },
+ "runtime": {
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0",
+  "packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "torch_backend": "cpu",
+  "host_prereqs": [
+   "loginctl enable-linger rebecca",
+   "mkdir -p /dev/shm/torch_tpu_cache/default"
+  ],
+  "source": "runtime_torchtpu of /home/rc1254/gemma4-e4b-math500-minerva4-20261026/code/manifest.json (served gemma4-e4b on v5p-32/64 and v6e-32)"
+ },
+ "conversion": "eval/convert.py: MaxText to_huggingface (model_name=gemma4-e4b, scan_layers=false, bf16) of the checkpoint's model_params; every converted tensor must exist in the base snapshot with the same shape and dtype and every model.language_model.* tensor of the snapshot must be converted except the k_proj/k_norm/v_proj of KV-shared layers (the last num_kv_shared_layers of config.json, 24-41 for gemma-4-E4B), which attend with an earlier layer's keys and values, have no MaxText counterpart and keep the snapshot's values (counted in conversion.json); the converted tensors replace the snapshot's, everything else (config, tokenizer, vision/audio towers) is the snapshot's. The base label converts the MaxText base checkpoint and reports the difference to the snapshot (a round-trip check)."
+}

@@ -14,7 +14,8 @@
     "priority_evals": "user 2026-11-18: \"prioritize evaluations of fp32 weights runs\": an eval whose label contains an entry of \"priority_evals\" goes first in the eval queue and takes a ready slice before any pending training run (other evals still wait for training).",
     "fp32_default": "user 2026-11-18: \"make fp32 weights the default in recipe.json\": recipe.json weight_dtype=float32 for every run from now on (compute and mu stay bf16). The \"fp32_weights\" runs keep their explicit override (now equal to the recipe); the finished sweep-lr* / full-lr* runs used bf16 weights.",
     "fp32_lr6e-5": "user 2026-11-19: \"queue fp32 6e-5\": full-fp32w-lr6e-5, the 3-epoch cosine \"full\" run with weight_dtype=float32 at lr 6e-5, the bf16 LR whose 3-epoch run looked best (full-lr6e-5-ep3 0.152 on 8 of 20 eval chunks) and which fp32 had not been tried at; fp32 at 3e-5 already matched bf16 6e-5 on loss and beat it on held-out accuracy (0.0895 vs 0.065, 1 epoch). Trains after full-fp32w-const-lr3e-5 and before full-fp32w-lr3e-5. The SFT traces were checked for loops first (analysis/data_loops.py): 0.3% have an exact repeat run of >= 300 characters and the tail repeats 14x less than the model's own finished samples, so the eval loops are not learned from the data.",
-    "constant_lr_long": "6-epoch fp32 run with constant LR, evaluated at each epoch.full-fp32w-const-lr3e-5, the \"full\" recipe for 6 x 202 = 1212 updates with weight_dtype=float32 and learning_rate_final_fraction=1.0 (the cosine schedule then stays at the peak after the 3% warmup = 36 updates), epoch checkpoints kept (6 x ~51 GB). Purpose: one run whose epoch checkpoints are comparable (no schedule confound), to pick the epoch count before a final decayed run. Its evals match \"priority_evals\" (fp32w)."
+    "constant_lr_long": "6-epoch fp32 run with constant LR, evaluated at each epoch.full-fp32w-const-lr3e-5, the \"full\" recipe for 6 x 202 = 1212 updates with weight_dtype=float32 and learning_rate_final_fraction=1.0 (the cosine schedule then stays at the peak after the 3% warmup = 36 updates), epoch checkpoints kept (6 x ~51 GB). Purpose: one run whose epoch checkpoints are comparable (no schedule confound), to pick the epoch count before a final decayed run. Its evals match \"priority_evals\" (fp32w).",
+    "eval_protocol": "user 2026-11-29: \"Keep 3-benchmark\" (AIME 2026, MATH-500, GSM8K-Platinum; no OMEGA-500) and \"Yes, do it here\" to running the sweep evals on it: supervisor.py run takes eval/protocol.json from the pinned host commit (state commit, c2eeacf, SHA-256 062355133fcc), not the working tree."
   },
   "experiment": "gemma4-e4b-openr1-sftrl-20261112",
   "pool_run": "E4BSFT",
@@ -242,6 +243,12 @@
   "priority_evals": [
     "fp32w"
   ],
+  "eval_accelerators": [
+    "v5p-64",
+    "v5p-32",
+    "v5p-16"
+  ],
+  "eval_accelerators_note": "2026-11-29 (not a user decision; change freely): the types this supervisor may claim for an eval alone. v6e is left out so a sweep eval never takes the v6e-32 that the 60K SFT (supervise_60k.py) or the v6e-8 that the Codeforces runs wait for. A pinned run still claims its own type. Caveat: while a PENDING run is pinned to a type outside this list, that type stays claimable and a READY slice of it runs a \"priority_evals\" eval before the run (full-fp32w-lr3e-5, pinned to v6e-32, is HELD, so this cannot happen now).",
   "constant_lr": {
     "name": "full-fp32w-const",
     "learning_rates": [

@@ -1,0 +1,118 @@
+# MaxText RL config: Gemma 4 E4B base (google/gemma-4-E4B @ 11b8250e), RL-Zero (RL straight from the base) on the
+# E4B RL-half pool (rl/zero/pool.parquet, build_pool.py). Design: rl/zero/DESIGN-RL-ZERO.md.
+# Learner and sampling follow the OLMicro-2.7B RL-Zero recipe (experiments/olmicro/label-budget/rl/recipe.yml) for
+# comparability: DAPO learner with drgrpo advantages (group mean-centering, no std normalization; set by entry.py),
+# token-mean loss, no KL, clip 0.2 / 0.272, 32 prompts x 8 rollouts, one update per rollout step, constant LR 1e-6 with
+# no warmup and no weight decay, T 1.0 / top-p 1.0, dynamic sampling (constant-reward groups dropped and replaced).
+# Shared prompt and reward (0.8 correct + 0.2 format valid, shared_format.grade_math; rl/reward.py, rl/process_data.py).
+# Response cap = MAX_TARGET - 1,024 (16,384 by default, the E4B SFT target budget and eval cap) after a 1,024-token prompt.
+# Hardware mapping comes from layouts.py; ${...} values are filled in by entry.py.
+
+base_config: "post_train/rl.yml"
+
+model_name: "gemma4-e4b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${TOKENIZER}"
+use_multimodal: false
+scan_layers: false                     # the gemma4_small decoder block does not scan; the base checkpoint is unscanned
+load_parameters_path: "${BASE_CKPT}"
+
+chat_template_path: "${PROMPTS}/chat_template.jinja"   # only satisfies MaxText's check: process_data renders the prompt
+dataset_type: "hf"
+hf_train_files: "${DATA}"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${RLDIR}/process_data.py"
+reward_functions_path: "${RLDIR}/reward.py"
+reward_functions: "shared_format_math"
+
+batch_size: 32                         # prompts per rollout step
+rollout_micro_batch_size: 32           # one generation call per step
+num_batches: ${NUM_BATCHES}
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 8
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.272
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 32                  # one optimizer update per rollout step
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true
+  dynamic_sampling_max_rounds: 4
+  dynamic_sampling_seed: 20261203     # the OLMicro RL-Zero seed
+  dynamic_sampling_extra_prompts: 16
+  overlong_buffer_length: 0            # no overlong shaping: a truncated sample scores by the reward alone
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+
+learning_rate: 1.0e-6
+learning_rate_schedule_steps: ${NUM_BATCHES}
+warmup_steps_fraction: 0.0
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.0
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: 1024       # every pool prompt is <= 1,022 tokens (build_pool.py)
+max_target_length: ${MAX_TARGET}       # 1,024 prompt + response cap (17,408 = 1,024 + 16,384 by default)
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"                # bf16 master weights round away ~1e-6 updates (26B GRPO 2026-10-01, E4B SFT 2026-11-18)
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+attention: "flash"
+remat_policy: "full"
+packing: false
+
+use_weight_converter: false
+async_scheduling: false
+hbm_utilization_vllm: 0.4              # vLLM stays resident during updates (offload is a no-op for MaxTextVllmSampler)
+vllm_num_gpu_blocks_override: 108000  # same KV block count on every host: each controller sizes its own cache from free
+                                      # memory, and v5p-32 hosts got 115,160 vs 115,198 blocks (16 tokens), so the hosts
+                                      # compiled different jit__allocate programs and the slice halted (smoke 2026-12-04;
+                                      # the 26B GRPO pinned 640). 108,000 x 16 = 1.73M tokens, ~6% under the smaller host.
+vllm_hf_overrides:
+  architectures: ["MaxTextForCausalLM"]
+vllm_additional_config:
+  maxtext_config:
+    model_name: "gemma4-e4b"
+    model_call_mode: "inference"
+    log_config: false
+    weight_dtype: "bfloat16"
+
+trainer_devices_fraction: 1.0
+sampler_devices_fraction: 1.0
+use_pathways: false
+skip_jax_distributed_system: true      # entry.py runs jax.distributed.initialize before MaxText (26B GRPO, v5p)
+enable_single_controller: false
+hardware: "tpu"
+chips_per_vm: 4
+
+enable_dropout: false
+dropout_rate: 0.0
+enable_tunix_perf_metrics: false
+log_period: 1
+enable_wandb: true
+wandb_project_name: "gemma4-e4b-openr1-sftrl"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: 1                   # every rollout step; a resume starts from the last complete checkpoint (the pinned train_rl
+                                       # passes only interval and retention to tunix, so the async/storage flags below have no effect)
+max_num_checkpoints_to_keep: 2
+save_checkpoint_on_completion: true
+checkpoint_storage_use_ocdbt: false
+checkpoint_storage_use_zarr3: false
+base_output_directory: "${OUTPUT}"
+run_name: "${RUN_NAME}"
+jax_cache_dir: "${JAX_CACHE}"          # persistent XLA compilation cache in this region's bucket, shared across attempts
+                                       # (entry.py points JAX and tpu-inference's VLLM_XLA_CACHE_PATH at the same path)

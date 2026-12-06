@@ -1,0 +1,731 @@
+{
+ "m1": {
+  "aime26": {
+   "60K \u00d7 3 ep": 1.25,
+   "26K \u00d7 3 ep": 2.5,
+   "26K \u00d7 6 ep": 1.46,
+   "decay": 4.58,
+   "base": 0.21
+  },
+  "math500": {
+   "60K \u00d7 3 ep": 50.35,
+   "26K \u00d7 3 ep": 50.7,
+   "26K \u00d7 6 ep": 43.15,
+   "decay": 54.6,
+   "base": 10.55
+  },
+  "gsm8k_platinum": {
+   "60K \u00d7 3 ep": 79.16,
+   "26K \u00d7 3 ep": 81.22,
+   "26K \u00d7 6 ep": 75.43,
+   "decay": 81.97,
+   "base": 19.02
+  }
+ },
+ "m1b": {
+  "60K \u00d7 3 ep": 25.56,
+  "26K \u00d7 3 ep": 25.56,
+  "26K \u00d7 6 ep": 19.59,
+  "decay": 28.17,
+  "base": 2.43,
+  "itsft": 78.92
+ },
+ "m1c": {
+  "60K \u00d7 3 ep": 1.25,
+  "26K \u00d7 3 ep": 2.5,
+  "26K \u00d7 6 ep": 1.46,
+  "decay": 4.58,
+  "base": 0.21,
+  "decay_clean": 1.94,
+  "itsft": 46.04
+ },
+ "m2": {
+  "Packed \u2212 unpacked (60K, 1 epoch) MATH-500 screen": [
+   6.25,
+   2.21,
+   200
+  ],
+  "Packed \u2212 unpacked (60K, 1 epoch) MATH L5 dev": [
+   3.5,
+   0.96,
+   400
+  ],
+  "Length cap \u2212 control (26K, epoch 1) MATH-500 screen": [
+   0.5,
+   2.43,
+   200
+  ],
+  "Length cap \u2212 control (26K, epoch 1) MATH L5 dev": [
+   -0.75,
+   0.87,
+   400
+  ],
+  "Length cap \u2212 control (26K, epoch 2) MATH-500 screen": [
+   0.5,
+   2.48,
+   200
+  ],
+  "Length cap \u2212 control (26K, epoch 2) MATH L5 dev": [
+   0.81,
+   1.16,
+   400
+  ]
+ },
+ "m3": {
+  "full-fp32w-const-lr3e-5-ep1": [
+   0.0,
+   0.0
+  ],
+  "full-fp32w-const-lr3e-5-ep2": [
+   0.42,
+   0.22
+  ],
+  "full-fp32w-const-lr3e-5-ep3": [
+   1.04,
+   0.43
+  ],
+  "full-fp32w-const-lr3e-5-ep4": [
+   0.62,
+   0.22
+  ],
+  "full-fp32w-const-lr3e-5-ep5": [
+   1.67,
+   0.65
+  ],
+  "full-fp32w-const-lr3e-5-ep6": [
+   1.46,
+   1.08
+  ],
+  "full-fp32w-lr6e-5-ep1": [
+   0.21,
+   0.22
+  ],
+  "full-fp32w-lr6e-5-ep2": [
+   1.25,
+   0.65
+  ],
+  "full-fp32w-lr6e-5-ep3": [
+   2.5,
+   1.29
+  ],
+  "cooldown": [
+   4.58,
+   1.94
+  ]
+ },
+ "m4": {
+  "E4B-it 16K tokens\nt = 0.6": 48.96,
+  "base + SFT 16K tokens\nt = 0.6": 2.5,
+  "E4B-it 16K tokens\nt = 1.0, top-k 64": 48.96,
+  "base + SFT 32K tokens\nt = 0.6": 3.54,
+  "E4B-it 32K tokens\nt = 1.0, top-k 64": 49.79,
+  "base + SFT 32K tokens\nt = 1.0, top-k 64": 2.92
+ },
+ "m5": {
+  "full-fp32w-const-lr3e-5-ep1": [
+   71.2,
+   13.1,
+   15.6,
+   0.0
+  ],
+  "full-fp32w-const-lr3e-5-ep2": [
+   42.9,
+   21.5,
+   35.2,
+   0.4
+  ],
+  "full-fp32w-const-lr3e-5-ep3": [
+   37.3,
+   36.7,
+   25.0,
+   1.0
+  ],
+  "full-fp32w-const-lr3e-5-ep4": [
+   17.9,
+   38.3,
+   43.1,
+   0.6
+  ],
+  "full-fp32w-const-lr3e-5-ep5": [
+   39.4,
+   32.7,
+   26.2,
+   1.7
+  ],
+  "full-fp32w-const-lr3e-5-ep6": [
+   7.7,
+   34.8,
+   56.0,
+   1.5
+  ],
+  "full-fp32w-const-lr3e-5-cooldown202-f10": [
+   4.4,
+   61.5,
+   29.6,
+   4.6
+  ],
+  "full-fp32w-lr6e-5-ep3": [
+   12.3,
+   49.8,
+   35.4,
+   2.5
+  ],
+  "sft-32k-t06": [
+   10.4,
+   1.7,
+   84.4,
+   3.5
+  ],
+  "sft60k-ep1": [
+   74.8,
+   7.1,
+   17.7,
+   0.4
+  ],
+  "sft60k-ep3": [
+   21.0,
+   34.2,
+   43.5,
+   1.2
+  ],
+  "it-16k-t06": [
+   0.0,
+   2.3,
+   48.8,
+   49.0
+  ]
+ },
+ "m6": {
+  "base": [
+   0.0,
+   65.5
+  ],
+  "ep1": [
+   2.0,
+   43.0
+  ],
+  "ep2": [
+   3.0,
+   45.2
+  ],
+  "ep3": [
+   4.25,
+   46.0
+  ],
+  "b64-ep1": [
+   3.5,
+   59.0
+  ],
+  "b64-ep2": [
+   1.75,
+   44.8
+  ],
+  "b64-ep3": [
+   3.5,
+   31.0
+  ]
+ },
+ "m7": {
+  "E4B big packed SFT (187K)": [
+   287,
+   0.532
+  ],
+  "OLMicro-2.7B SFT, LR 4e-5": [
+   468,
+   0.254
+  ]
+ },
+ "m7b": {
+  "Big SFT, epoch 1 (paused)": [
+   300,
+   1987
+  ],
+  "Warmup plain rows (paused)": [
+   20111,
+   32000
+  ],
+  "OLMicro SFT LR 4e-5": [
+   468,
+   468
+  ],
+  "OLMicro SFT LR 1e-4": [
+   180,
+   468
+  ],
+  "OLMicro SFT LR 3e-4, 1e-3 (queued)": [
+   0,
+   936
+  ]
+ },
+ "m8": {
+  "shared/eos": {
+   "truncated": 20.0,
+   "cut_at_user": 0.0,
+   "boxed": 47.8,
+   "correct": 7.9,
+   "format_valid": 19.4,
+   "mean_new_tokens": 1970,
+   "problems_mixed": 23.5
+  },
+  "r1/eos": {
+   "truncated": 19.0,
+   "cut_at_user": 0.0,
+   "boxed": 71.4,
+   "correct": 11.8,
+   "mean_new_tokens": 1631,
+   "problems_mixed": 29.5
+  }
+ },
+ "m9": {
+  "final_loss": 0.241,
+  "steps": 468,
+  "ep1": {
+   "aime26": [
+    9.17,
+    3.75,
+    44,
+    480,
+    2.9
+   ],
+   "math500": [
+    68.05,
+    1.68,
+    1361,
+    2000,
+    0.9
+   ],
+   "gsm8k_platinum": [
+    85.19,
+    1.02,
+    1030,
+    1209,
+    0.1
+   ]
+  },
+  "base": {
+   "aime26": [
+    0.62,
+    0.35,
+    3,
+    480,
+    29.0
+   ],
+   "math500": [
+    25.5,
+    1.21,
+    510,
+    2000,
+    13.0
+   ],
+   "gsm8k_platinum": [
+    23.74,
+    1.22,
+    287,
+    1209,
+    4.2
+   ]
+  },
+  "qwen25_7b_instruct": {
+   "aime26": [
+    5.42,
+    2.9,
+    26,
+    480,
+    0.8
+   ],
+   "math500": [
+    70.6,
+    1.71,
+    1412,
+    2000,
+    0.1
+   ],
+   "gsm8k_platinum": [
+    92.31,
+    0.77,
+    1116,
+    1209,
+    0.0
+   ]
+  }
+ },
+ "m10": {
+  "e4b-rlzero-20261204T031324Z": {
+   "claim": 3.224,
+   "acc": "v5p-32",
+   "probe_stop": true,
+   "stop": 3.224,
+   "lost_at": 3.224,
+   "end": 3.393,
+   "total": 2.71,
+   "end_kind": "lost"
+  },
+  "e4b-rlzero-20261204T032234Z": {
+   "claim": 3.377,
+   "acc": "v5p-32",
+   "setup": 3.542,
+   "launch": 3.564,
+   "stop": 3.618,
+   "end": 3.853,
+   "total": 7.62,
+   "lost_at": 3.853,
+   "end_kind": "bug"
+  },
+  "e4b-rlzero-20261204T035239Z": {
+   "claim": 3.878,
+   "acc": "v5p-32",
+   "setup": 3.951,
+   "launch": 3.973,
+   "stop": 4.062,
+   "end": 4.077,
+   "total": 10.82,
+   "lost_at": 4.077,
+   "end_kind": "bug"
+  },
+  "e4b-rlzero-20261204T041409Z": {
+   "claim": 4.236,
+   "acc": "v5p-32",
+   "setup": 4.315,
+   "launch": 4.34,
+   "stop": 4.429,
+   "end": 4.445,
+   "total": 14.16,
+   "lost_at": 4.445,
+   "end_kind": "bug"
+  },
+  "e4b-rlzero-20261204T042916Z": {
+   "claim": 4.488,
+   "acc": "v5p-32",
+   "setup": 4.57,
+   "launch": 4.596,
+   "stop": 5.081,
+   "end": 5.097,
+   "total": 23.91,
+   "lost_at": 5.097,
+   "end_kind": "bug"
+  },
+  "e4b-rlzero-20261204T050638Z": {
+   "claim": 5.111,
+   "acc": "v5p-32",
+   "setup": 5.192,
+   "launch": 5.217,
+   "stop": 5.914,
+   "lost_at": 5.914,
+   "end": 5.926,
+   "total": 36.94,
+   "end_kind": "lost"
+  },
+  "e4b-rlzero-20261205T095833Z": {
+   "claim": 33.977,
+   "acc": "v6e-32",
+   "setup": 34.114,
+   "launch": 34.149,
+   "stop": 35.023,
+   "lost_at": 35.023,
+   "end": 35.035,
+   "total": 70.83,
+   "end_kind": "lost"
+  },
+  "E4B RL-Zero": {
+   "attempts": 7,
+   "lost": 3,
+   "chip_hours": 73.54
+  },
+  "olmicro-rl-20261204T040359Z": {
+   "claim": 4.067,
+   "acc": "v6e-32",
+   "setup": 4.211,
+   "launch": 4.227,
+   "stop": 4.264,
+   "end": 4.309,
+   "lost_at": 4.309,
+   "end_kind": "bug"
+  },
+  "olmicro-rl-20261204T134832Z": {
+   "claim": 13.809,
+   "acc": "v6e-32",
+   "setup": 13.945,
+   "launch": 13.959,
+   "stop": 14.499,
+   "lost_at": 14.499,
+   "end": 14.499,
+   "total": 29.85,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261204T144000Z": {
+   "claim": 14.667,
+   "acc": "v6e-32",
+   "stop": 14.922,
+   "end": 14.922,
+   "total": 38.04,
+   "lost_at": 14.922,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261204T150522Z": {
+   "claim": 15.09,
+   "acc": "v6e-32",
+   "setup": 15.236,
+   "launch": 15.249,
+   "stop": 15.451,
+   "lost_at": 15.451,
+   "end": 15.462,
+   "total": 49.97,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261204T174803Z": {
+   "claim": 17.801,
+   "acc": "v6e-32",
+   "setup": 17.939,
+   "launch": 17.953,
+   "stop": 18.042,
+   "lost_at": 18.042,
+   "end": 18.053,
+   "total": 58.04,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261204T202600Z": {
+   "claim": 20.434,
+   "acc": "v6e-64",
+   "setup": 20.664,
+   "launch": 20.688,
+   "stop": 21.119,
+   "end": 21.135,
+   "total": 102.93,
+   "lost_at": 21.135,
+   "end_kind": "bug"
+  },
+  "olmicro-rl-20261204T224021Z": {
+   "claim": 22.673,
+   "acc": "v6e-32",
+   "stop": 22.928,
+   "end": 22.928,
+   "total": 111.12,
+   "lost_at": 22.928,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T013619Z": {
+   "claim": 25.606,
+   "acc": "v6e-32",
+   "setup": 25.76,
+   "launch": 25.774,
+   "stop": 25.97,
+   "end": 26.032,
+   "total": 124.76,
+   "lost_at": 26.032,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T022158Z": {
+   "claim": 26.367,
+   "acc": "v6e-32",
+   "stop": 26.622,
+   "end": 26.622,
+   "total": 132.96,
+   "lost_at": 26.622,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T033735Z": {
+   "claim": 27.627,
+   "acc": "v6e-32",
+   "setup": 27.8,
+   "launch": 27.814,
+   "stop": 28.135,
+   "lost_at": 28.135,
+   "end": 28.147,
+   "total": 149.61,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T041850Z": {
+   "claim": 28.315,
+   "acc": "v6e-32",
+   "stop": 28.507,
+   "lost_at": 28.507,
+   "end": 28.507,
+   "total": 155.79,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T055045Z": {
+   "claim": 29.847,
+   "acc": "v6e-32",
+   "stop": 30.044,
+   "lost_at": 30.044,
+   "end": 30.055,
+   "total": 162.49,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T092406Z": {
+   "claim": 33.403,
+   "acc": "v6e-32",
+   "setup": 33.541,
+   "end": 33.582,
+   "total": 168.27,
+   "stop": 33.582,
+   "lost_at": 33.582,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T105852Z": {
+   "claim": 34.982,
+   "acc": "v6e-32",
+   "stop": 35.16,
+   "lost_at": 35.16,
+   "end": 35.16,
+   "total": 174.0,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T111939Z": {
+   "claim": 35.328,
+   "acc": "v6e-32",
+   "setup": 35.464,
+   "launch": 35.478,
+   "stop": 35.998,
+   "end": 36.014,
+   "total": 195.96,
+   "lost_at": 36.014,
+   "end_kind": "bug"
+  },
+  "olmicro-rl-20261205T134426Z": {
+   "claim": 37.741,
+   "acc": "v6e-32",
+   "setup": 37.877,
+   "launch": 37.891,
+   "stop": 38.408,
+   "end": 38.424,
+   "total": 217.84,
+   "lost_at": 38.424,
+   "end_kind": "bug"
+  },
+  "olmicro-rl-20261205T173611Z": {
+   "claim": 41.604,
+   "acc": "v6e-32",
+   "setup": 41.741,
+   "launch": 41.754,
+   "stop": 41.771,
+   "lost_at": 41.771,
+   "end": 41.784,
+   "total": 223.62,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T180705Z": {
+   "claim": 42.118,
+   "acc": "v6e-32",
+   "stop": 42.373,
+   "end": 42.374,
+   "total": 231.81,
+   "lost_at": 42.374,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T210249Z": {
+   "claim": 45.047,
+   "acc": "v6e-32",
+   "stop": 45.302,
+   "end": 45.303,
+   "total": 239.99,
+   "lost_at": 45.303,
+   "end_kind": "lost"
+  },
+  "olmicro-rl-20261205T213813Z": {
+   "claim": 45.637,
+   "acc": "v6e-32",
+   "stop": 45.86,
+   "lost_at": 45.86,
+   "end": 45.86,
+   "total": 247.14,
+   "end_kind": "lost"
+  },
+  "OLMicro RL-Zero": {
+   "attempts": 20,
+   "lost": 16,
+   "chip_hours": 247.14
+  }
+ },
+ "m11": {
+  "composition": {
+   "26K": {
+    "olympiads": 19077,
+    "cn_contest": 3158,
+    "aops_forum": 2791,
+    "amc_aime": 346,
+    "inequalities": 286,
+    "olympiads_ref": 193,
+    "number_theory": 58
+   },
+   "60K": {
+    "cn_k12": 33322,
+    "olympiads": 19833,
+    "cn_contest": 3306,
+    "aops_forum": 2675,
+    "amc_aime": 329,
+    "inequalities": 284,
+    "olympiads_ref": 179,
+    "number_theory": 72
+   }
+  },
+  "aime_1985_2025": {
+   "problems": 934,
+   "in_26K": 402,
+   "in_60K": 391,
+   "in_either": 413,
+   "possible_26K": 103,
+   "possible_60K": 106
+  },
+  "aime_1983_2025": {
+   "problems": 963,
+   "in_26K": 424,
+   "in_60K": 413,
+   "in_either": 436,
+   "possible_26K": 103,
+   "possible_60K": 108
+  },
+  "bins": {
+   "1985-1994": {
+    "26K": [
+     80,
+     123
+    ],
+    "60K": [
+     80,
+     123
+    ]
+   },
+   "1995-2004": {
+    "26K": [
+     88,
+     214
+    ],
+    "60K": [
+     87,
+     214
+    ]
+   },
+   "2005-2014": {
+    "26K": [
+     134,
+     284
+    ],
+    "60K": [
+     130,
+     284
+    ]
+   },
+   "2015-2023": {
+    "26K": [
+     100,
+     269
+    ],
+    "60K": [
+     94,
+     269
+    ]
+   },
+   "2024-2025": {
+    "26K": [
+     0,
+     44
+    ],
+    "60K": [
+     0,
+     44
+    ]
+   }
+  }
+ }
+}
