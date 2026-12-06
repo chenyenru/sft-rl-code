@@ -174,6 +174,26 @@ def names():
   return sorted(p.stem for p in DIR.glob('*.json'))
 
 
+def sweep_entry(layout):
+  """One layout in the E4B sft/sweep.json format, keys in that file's order, so json.dumps gives the same SFT_LAYOUT
+  string the supervisor passed to workers before the switch."""
+  if layout.kind != 'sft':
+    raise ValueError(f'{layout.name}: only sft layouts have a sweep.json form')
+  return {'name': layout.name, 'devices': layout.devices, 'processes': layout.hosts,
+          'ici_fsdp_parallelism': layout.fsdp, 'ici_tensor_parallelism': layout.tp,
+          'per_device_batch_size': layout.per_device_batch, 'extra_args': list(layout.extra_args)}
+
+
+def sweep_table(name_or_path='gemma4-e4b-sft'):
+  """{accelerator: [sweep.json-format layout, ...]} in file order: what supervisor.py's LAYOUTS held when it read
+  sft/sweep.json. A fresh copy on every call, so a caller that filters it does not change another's."""
+  layouts, _, _ = load(name_or_path)
+  out = {}
+  for x in layouts:
+    out.setdefault(x.accelerator, []).append(sweep_entry(x))
+  return out
+
+
 def fallbacks(layouts, accelerator):
   """The ordered layouts for one accelerator (first is preferred; the next is tried after an OOM)."""
   return [x for x in layouts if x.accelerator == accelerator]

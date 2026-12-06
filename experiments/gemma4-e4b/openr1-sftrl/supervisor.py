@@ -38,7 +38,34 @@ SWEEP = json.loads((HERE / 'sft' / 'sweep.json').read_text())
 RECIPE = json.loads((HERE / 'sft' / 'recipe.json').read_text())
 EXPERIMENT_ID = SWEEP['experiment']
 POOL_RUN = SWEEP['pool_run']
-LAYOUTS = SWEEP['layouts']
+# Layouts come from src/sftrl/hw/layouts/gemma4-e4b-sft.json (src/sftrl/hw/SWITCH_PLAN.md step 1). Until step 4,
+# sweep.json's 'layouts' is kept identical to it (src/sftrl/hw/tests checks this), so when src/ is missing or older
+# than this file (a checkout without the package), the supervisor falls back to sweep.json instead of failing to start.
+# The fallback and the sys.path line go away in step 4 and with a pyproject.toml.
+sys.path.insert(0, str(REPO / 'src'))
+
+
+def _load_layouts():
+  """(LAYOUTS, source). Falls back only for a missing or older package, a missing file or an invalid layout file; a
+  bug inside the loader still raises."""
+  try:
+    from sftrl.hw import store
+  except ImportError as e:
+    return None, f'{type(e).__name__}: {e}'
+  if not hasattr(store, 'sweep_table'):
+    return None, 'src/sftrl/hw/store.py predates sweep_table'
+  try:
+    return store.sweep_table('gemma4-e4b-sft'), None
+  except (OSError, store.LayoutFileError) as e:
+    return None, f'{type(e).__name__}: {e}'
+
+
+LAYOUTS, _why = _load_layouts()
+if LAYOUTS is None:
+  print(f'supervisor: layouts from sft/sweep.json, not src/sftrl/hw ({_why})', file=sys.stderr)
+  LAYOUTS, LAYOUTS_SOURCE = SWEEP['layouts'], 'sft/sweep.json (fallback)'
+else:
+  LAYOUTS_SOURCE = 'src/sftrl/hw/layouts/gemma4-e4b-sft.json'
 RUN_DIR = HERE / 'runs' / EXPERIMENT_ID
 STATE_PATH = RUN_DIR / 'supervisor-state.json'
 STATUS_PATH = RUN_DIR / 'supervisor-status.json'
