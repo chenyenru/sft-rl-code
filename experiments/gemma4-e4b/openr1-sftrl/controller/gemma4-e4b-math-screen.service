@@ -1,0 +1,16 @@
+[Unit]
+Description=Gemma 4 E4B math SFT screening eval, MATH-500 200 problems x 2 samples (us-east5-a v5p)
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/controller/screen_eval.py run
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-math-screen/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

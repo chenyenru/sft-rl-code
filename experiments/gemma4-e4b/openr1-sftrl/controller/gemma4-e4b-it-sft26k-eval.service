@@ -1,0 +1,16 @@
+[Unit]
+Description=Gemma 4 E4B-it + 26K SFT headline math eval (AIME 2026, MATH-500, GSM8K-Platinum; us-east5-a v5p-64/32/16)
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/controller/itsft.py eval run
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-it-sft26k-eval/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

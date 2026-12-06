@@ -1,0 +1,31 @@
+{
+ "schema": "e4b-rl-census-suite-v1",
+ "experiment": "gemma4-e4b-rl-census",
+ "pin": "c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774",
+ "pinned_protocol_sha256": "062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805",
+ "benchmarks_sha256": "d949a60d49c962ec2dcd758a720a81eabd8faa21124994fa38894cb8c9a6d42f",
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "max_tokens": 16384
+ },
+ "problems": 512,
+ "samples": 8,
+ "chunks": 64,
+ "runs": [
+  {
+   "run": "census-sft",
+   "model": "sft",
+   "protocol_sha256": "dd3e1064341171c5c006a23c738c8c0984a876df6705e0a0d788a336968d8797",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/dd3e10643411/census-sft",
+   "generate_py_sha256": "13d90519d88474a63842dad7069c7b8893baec06afbc81e3d28df594c7574c25"
+  },
+  {
+   "run": "census-it",
+   "model": "it",
+   "protocol_sha256": "5cf5056ca15d0bda323bfa13d78f301c7c10115407cc89f710086287f1ff1d69",
+   "out": "gs://rebecca_east5/gemma4-e4b-openr1-sftrl/eval/5cf5056ca15d/census-it",
+   "generate_py_sha256": "46fa9475214a408010ae90e00fa7e89e601c362a8b1fcda7ee12ee1250f23b08"
+  }
+ ]
+}
