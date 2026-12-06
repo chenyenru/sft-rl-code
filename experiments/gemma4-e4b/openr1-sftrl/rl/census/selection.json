@@ -1,0 +1,5238 @@
+{
+ "schema": "e4b-rl-census-v1",
+ "design": "rl/RL-ARM-DESIGN.md \"Stage 0: rollout census\"",
+ "request": "user 2026-11-30: \"Yes, plus IT census\"",
+ "rule": "128 per R1-median quartile; within a stratum the smallest sha256(\"census:0:<problem_id>\"); rows in that order across strata",
+ "boundaries_r1_median_chars": [
+  7443.5,
+  12464.5,
+  21312.0
+ ],
+ "strata": {
+  "Q1": {
+   "r1_median_chars": [
+    804.0,
+    7443.5
+   ],
+   "rule": "[min, b1]"
+  },
+  "Q2": {
+   "r1_median_chars": [
+    7443.5,
+    12464.5
+   ],
+   "rule": "(b1, b2]"
+  },
+  "Q3": {
+   "r1_median_chars": [
+    12464.5,
+    21312.0
+   ],
+   "rule": "(b2, b3]"
+  },
+  "Q4": {
+   "r1_median_chars": [
+    21312.0,
+    66760.0
+   ],
+   "rule": "(b3, max]"
+  }
+ },
+ "prompt_limit_tokens": 2112,
+ "it_instruction": "Put your final answer within \\boxed{}.",
+ "n": 8,
+ "stats": {
+  "rl_pool": 25909,
+  "integer": 15127,
+  "difficulty": {
+   "default_rows": 93733,
+   "duplicate_uuids": 62
+  },
+  "dropped_no_r1_median": {
+   "uuid shared by several default problems": 99
+  },
+  "with_r1_median": 15028,
+  "stratum_sizes_before_filters": {
+   "Q1": 3757,
+   "Q2": 3757,
+   "Q3": 3757,
+   "Q4": 3757
+  },
+  "dropped_prompt_too_long": 4,
+  "longest_prompt_tokens": {
+   "sft": 2821,
+   "it_user": 2205
+  },
+  "dropped_edge_whitespace": 387,
+  "references": {
+   "tests:aime26": 30,
+   "tests:math500": 500,
+   "tests:gsm8k_platinum": 1209,
+   "tests:omega500": 500,
+   "devset:math500": 400,
+   "devset:aime26": 155
+  },
+  "decontam": {
+   "dropped": 325,
+   "dropped_hard_rule": 81,
+   "dropped_soft_only": 244,
+   "dropped_by_reference_group": {
+    "devset:aime26": 74,
+    "devset:math500": 64,
+    "tests:aime26": 35,
+    "tests:gsm8k_platinum": 3,
+    "tests:math500": 200,
+    "tests:omega500": 75
+   },
+   "dropped_by_stratum": {
+    "Q1": 121,
+    "Q2": 86,
+    "Q3": 74,
+    "Q4": 44
+   }
+  },
+  "eligible": 14312,
+  "eligible_by_stratum": {
+   "Q1": 3582,
+   "Q2": 3590,
+   "Q3": 3572,
+   "Q4": 3568
+  }
+ },
+ "problems": 512,
+ "benchmarks_sha256": "d949a60d49c962ec2dcd758a720a81eabd8faa21124994fa38894cb8c9a6d42f",
+ "problem_ids_sha256": "094116d1be5364cc76b82aee7c00452778263c3e32eea925081c3246c29a3e24",
+ "inputs": {
+  "rl_ids": "b77259300cbd7aaeac79357a33077e4e507d9e226707a8a7aa8de654ae1b233a",
+  "difficulty": "29ca3568c9192c8317037d82a82a716929289d2b287f85b0b7da0277a263f2f7",
+  "tests": "03ca57eaa4527c8d6a7fa6f39ba6c0f95bffd28347dac2b0f29fc6274cffaf9a",
+  "devset": "11d44121b1c2d44e48a00c003019e8b97a36aadc3f387ea734de3ab7ec4b79b5",
+  "tokenizer": "7b512484de7440c449024ae8686cb8dbab12f2cf59bb53aaa89760cd6d86320a",
+  "system_prompt": "= c2eeacf",
+  "chat_template": "= c2eeacf",
+  "openr1_default_digest": "b86d8c98a519bfd8db0c031d351e34be78447212843d20031d788cf58f01d297",
+  "openr1_uuid_digest": "af94ab4e9627aa2e9743156a1f90e96241581b5e6cb91b60935055cd959dbb19"
+ },
+ "chosen": [
+  {
+   "idx": 0,
+   "problem_id": "798a9263493967e5",
+   "stratum": 3,
+   "r1_median_chars": 18823.5,
+   "uuid": "58b69a2d-cd51-55a6-8b33-314886bf465d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 780,
+   "it_user_tokens": 164
+  },
+  {
+   "idx": 1,
+   "problem_id": "5213e8cc80d0fe45",
+   "stratum": 3,
+   "r1_median_chars": 20837.0,
+   "uuid": "752cc2b9-461f-5223-8414-ae0eaf3d769f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 696,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 2,
+   "problem_id": "d419af2319c33552",
+   "stratum": 4,
+   "r1_median_chars": 26893.5,
+   "uuid": "cff0da94-9850-56fd-986f-036565ec2003",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 718,
+   "it_user_tokens": 101
+  },
+  {
+   "idx": 3,
+   "problem_id": "c574a85b8a92fac4",
+   "stratum": 4,
+   "r1_median_chars": 29454.0,
+   "uuid": "dc327462-b9e8-50b2-a105-0a97e1dd73a2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 753,
+   "it_user_tokens": 136
+  },
+  {
+   "idx": 4,
+   "problem_id": "a3bd8c3e99c12c83",
+   "stratum": 4,
+   "r1_median_chars": 23629.0,
+   "uuid": "935efea4-5210-5c2e-b705-02272148a27a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 752,
+   "it_user_tokens": 136
+  },
+  {
+   "idx": 5,
+   "problem_id": "d756a6ae1fbe1691",
+   "stratum": 1,
+   "r1_median_chars": 6557.5,
+   "uuid": "56afce7b-0aa7-5565-b429-7820ee1ba0dc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 694,
+   "it_user_tokens": 77
+  },
+  {
+   "idx": 6,
+   "problem_id": "cc55d52f10d94bb5",
+   "stratum": 3,
+   "r1_median_chars": 13895.0,
+   "uuid": "bd6caf3c-ebb3-5603-a5e8-7987724b0f08",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 681,
+   "it_user_tokens": 64
+  },
+  {
+   "idx": 7,
+   "problem_id": "80f02d118535e64a",
+   "stratum": 3,
+   "r1_median_chars": 16794.5,
+   "uuid": "f94b4427-f80c-57ba-b4e2-05be9479ddf2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 688,
+   "it_user_tokens": 71
+  },
+  {
+   "idx": 8,
+   "problem_id": "5e16a74878b2b99b",
+   "stratum": 1,
+   "r1_median_chars": 3727.5,
+   "uuid": "5ed9a2e7-08a3-5992-8d0f-6b8b6d457db8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 753,
+   "it_user_tokens": 136
+  },
+  {
+   "idx": 9,
+   "problem_id": "8b8c398c88327558",
+   "stratum": 2,
+   "r1_median_chars": 9354.5,
+   "uuid": "6d6b04bf-0537-58dc-bdff-0efe88db5370",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 724,
+   "it_user_tokens": 108
+  },
+  {
+   "idx": 10,
+   "problem_id": "0fc376b03e0df636",
+   "stratum": 1,
+   "r1_median_chars": 5905.5,
+   "uuid": "5e0fb828-7bd3-543b-a558-a84fc3298273",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 99
+  },
+  {
+   "idx": 11,
+   "problem_id": "fbd82073405225e7",
+   "stratum": 1,
+   "r1_median_chars": 5191.5,
+   "uuid": "5716117f-7059-5794-b089-d297565fb3c6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 12,
+   "problem_id": "265c8504ba771d39",
+   "stratum": 3,
+   "r1_median_chars": 19591.0,
+   "uuid": "31be99af-3e91-5c69-9f92-5f8d99310f28",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 794,
+   "it_user_tokens": 178
+  },
+  {
+   "idx": 13,
+   "problem_id": "77f76747c2a69b8a",
+   "stratum": 2,
+   "r1_median_chars": 10025.5,
+   "uuid": "0670374d-aca2-55fe-92c9-364a40bbf12a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 651,
+   "it_user_tokens": 34
+  },
+  {
+   "idx": 14,
+   "problem_id": "eae0fc08b52d03aa",
+   "stratum": 1,
+   "r1_median_chars": 5642.5,
+   "uuid": "2c1a4a09-984c-57a9-a797-6a02376a10e9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 669,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 15,
+   "problem_id": "ddaad82c5e30922d",
+   "stratum": 4,
+   "r1_median_chars": 40268.0,
+   "uuid": "c2d6a995-1819-56cb-8566-c0604c13b629",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 701,
+   "it_user_tokens": 85
+  },
+  {
+   "idx": 16,
+   "problem_id": "f6c0e3069c5b5d8e",
+   "stratum": 1,
+   "r1_median_chars": 6876.5,
+   "uuid": "90e9c7f2-d480-5c77-9a1b-34874d68dbaa",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 674,
+   "it_user_tokens": 58
+  },
+  {
+   "idx": 17,
+   "problem_id": "264d621460252ceb",
+   "stratum": 3,
+   "r1_median_chars": 15802.5,
+   "uuid": "3dd28cba-48c9-5bbb-82f3-e5e3189368f7",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 726,
+   "it_user_tokens": 109
+  },
+  {
+   "idx": 18,
+   "problem_id": "439b7a7a2ba4522e",
+   "stratum": 3,
+   "r1_median_chars": 17338.0,
+   "uuid": "3e21e3bb-1dc5-5f28-9230-52a0ac19c34d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 697,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 19,
+   "problem_id": "3183fa96b444d279",
+   "stratum": 2,
+   "r1_median_chars": 9107.0,
+   "uuid": "88201635-5c19-54fe-8c71-bd292934d355",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 657,
+   "it_user_tokens": 40
+  },
+  {
+   "idx": 20,
+   "problem_id": "60fb1fa5a39a80b3",
+   "stratum": 3,
+   "r1_median_chars": 14732.0,
+   "uuid": "41702370-dbf1-5b41-8b53-2dac6555636d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 734,
+   "it_user_tokens": 117
+  },
+  {
+   "idx": 21,
+   "problem_id": "f05e3575f97375c5",
+   "stratum": 4,
+   "r1_median_chars": 43232.0,
+   "uuid": "5578fa7c-521c-5e2f-a181-6bdbc0cb6b67",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 693,
+   "it_user_tokens": 76
+  },
+  {
+   "idx": 22,
+   "problem_id": "624e78fb751b299f",
+   "stratum": 1,
+   "r1_median_chars": 5309.0,
+   "uuid": "bcfb9529-7521-5cae-8078-82e957941ea5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 56
+  },
+  {
+   "idx": 23,
+   "problem_id": "33a5e238602c4c59",
+   "stratum": 4,
+   "r1_median_chars": 50483.5,
+   "uuid": "3d9ab3c9-5905-5f46-ab1c-b8b7904399a7",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 24,
+   "problem_id": "ded1988a53ed3dba",
+   "stratum": 4,
+   "r1_median_chars": 51165.0,
+   "uuid": "c3fdb1af-89c9-51fe-90d8-94c2c6159b8f",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 733,
+   "it_user_tokens": 117
+  },
+  {
+   "idx": 25,
+   "problem_id": "6fd36f679bd8ae93",
+   "stratum": 3,
+   "r1_median_chars": 14086.5,
+   "uuid": "761f994c-d9e6-5216-a19c-6b31d5c10a05",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 669,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 26,
+   "problem_id": "810f39057263b339",
+   "stratum": 3,
+   "r1_median_chars": 17909.0,
+   "uuid": "35bdcba9-fd51-5202-8d9d-9761c7b214b4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 683,
+   "it_user_tokens": 66
+  },
+  {
+   "idx": 27,
+   "problem_id": "6d48f57e444cd4a5",
+   "stratum": 1,
+   "r1_median_chars": 5043.0,
+   "uuid": "e9e1a7c6-690e-5df5-872c-8f94ee26d8f2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 668,
+   "it_user_tokens": 51
+  },
+  {
+   "idx": 28,
+   "problem_id": "0200a526a3ad7cf1",
+   "stratum": 3,
+   "r1_median_chars": 14351.0,
+   "uuid": "d5cb7b33-a232-576a-9c92-4453c18230c0",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 709,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 29,
+   "problem_id": "0ca924fc090fcdcc",
+   "stratum": 1,
+   "r1_median_chars": 5696.0,
+   "uuid": "cb9fe9ee-92a8-58c4-84ac-4a0895976c69",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 720,
+   "it_user_tokens": 103
+  },
+  {
+   "idx": 30,
+   "problem_id": "6151abfbb4133df6",
+   "stratum": 4,
+   "r1_median_chars": 34968.5,
+   "uuid": "34b7f18f-75ee-5194-99cf-288275945fc0",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 31,
+   "problem_id": "f8494819a7f2339a",
+   "stratum": 4,
+   "r1_median_chars": 26002.0,
+   "uuid": "d13878b8-556d-5785-9696-81429e5d37b2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 32,
+   "problem_id": "323f7fd0fcc56e3d",
+   "stratum": 4,
+   "r1_median_chars": 26578.0,
+   "uuid": "70c4dac7-2c0c-56a1-8432-8a51228e4ead",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 732,
+   "it_user_tokens": 116
+  },
+  {
+   "idx": 33,
+   "problem_id": "e9b0a87e53870860",
+   "stratum": 2,
+   "r1_median_chars": 11775.5,
+   "uuid": "1db829e0-9df1-56e5-a9e9-d0eefa935f10",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 660,
+   "it_user_tokens": 43
+  },
+  {
+   "idx": 34,
+   "problem_id": "e3396c5299fdb471",
+   "stratum": 2,
+   "r1_median_chars": 11102.0,
+   "uuid": "02472a1f-43a2-5bd9-b70d-cdd203812394",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 726,
+   "it_user_tokens": 110
+  },
+  {
+   "idx": 35,
+   "problem_id": "1462ed42e59906d1",
+   "stratum": 3,
+   "r1_median_chars": 17563.0,
+   "uuid": "069f9566-1d9e-5e5c-8079-c86441f38095",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 749,
+   "it_user_tokens": 132
+  },
+  {
+   "idx": 36,
+   "problem_id": "0d699416657425c3",
+   "stratum": 4,
+   "r1_median_chars": 36139.5,
+   "uuid": "141a4900-77ae-582e-95e4-4ecd08646998",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 747,
+   "it_user_tokens": 131
+  },
+  {
+   "idx": 37,
+   "problem_id": "642b94f4bc0e4d81",
+   "stratum": 2,
+   "r1_median_chars": 7444.5,
+   "uuid": "4587c478-91fe-5abc-bd49-8ae63022e647",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 695,
+   "it_user_tokens": 79
+  },
+  {
+   "idx": 38,
+   "problem_id": "19ed8b627e2f83bb",
+   "stratum": 2,
+   "r1_median_chars": 12276.0,
+   "uuid": "87f21a80-cdbd-569a-9c60-855cc872233e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 702,
+   "it_user_tokens": 85
+  },
+  {
+   "idx": 39,
+   "problem_id": "9b79441f32b9a745",
+   "stratum": 2,
+   "r1_median_chars": 11440.0,
+   "uuid": "44aac3d5-7eaa-549e-9bb4-3949fb48c3cc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 71
+  },
+  {
+   "idx": 40,
+   "problem_id": "874f73496711fdcf",
+   "stratum": 2,
+   "r1_median_chars": 10603.0,
+   "uuid": "0177f086-2f9b-5229-a614-d7d1bdb3055c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 756,
+   "it_user_tokens": 139
+  },
+  {
+   "idx": 41,
+   "problem_id": "9bdab38eabd5580b",
+   "stratum": 4,
+   "r1_median_chars": 33845.5,
+   "uuid": "7e44ccf2-329a-5ad9-91d3-a7b8386adb7e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 728,
+   "it_user_tokens": 111
+  },
+  {
+   "idx": 42,
+   "problem_id": "39f56c0221ca5d66",
+   "stratum": 3,
+   "r1_median_chars": 13958.0,
+   "uuid": "1e703e73-1e7a-5e8f-942c-1aed08b821c2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 674,
+   "it_user_tokens": 57
+  },
+  {
+   "idx": 43,
+   "problem_id": "f78cd46b54f4387a",
+   "stratum": 1,
+   "r1_median_chars": 5293.5,
+   "uuid": "67cf4c8c-3340-56ed-b428-eb8b4e11a01b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 97
+  },
+  {
+   "idx": 44,
+   "problem_id": "f729480f5f4004c7",
+   "stratum": 3,
+   "r1_median_chars": 14035.5,
+   "uuid": "9dfc6e14-252d-5969-a7b0-6f9d2445c152",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 97
+  },
+  {
+   "idx": 45,
+   "problem_id": "c7096d61c7599669",
+   "stratum": 4,
+   "r1_median_chars": 51076.0,
+   "uuid": "cb871e8f-951a-5b48-94e2-bd8f3a45b9ec",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 655,
+   "it_user_tokens": 39
+  },
+  {
+   "idx": 46,
+   "problem_id": "58a94928acbde810",
+   "stratum": 1,
+   "r1_median_chars": 4200.0,
+   "uuid": "e76fabf1-bb95-5123-b4be-ae0fee9e66a2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 655,
+   "it_user_tokens": 38
+  },
+  {
+   "idx": 47,
+   "problem_id": "3b74ebdfd63e37b8",
+   "stratum": 4,
+   "r1_median_chars": 31152.0,
+   "uuid": "1ef490df-4dab-5178-bf13-f4cf4b63ba59",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 677,
+   "it_user_tokens": 61
+  },
+  {
+   "idx": 48,
+   "problem_id": "c764a1276d7e8c6a",
+   "stratum": 4,
+   "r1_median_chars": 29039.5,
+   "uuid": "73eacbff-4e34-548d-b2fa-e4488e0a4d02",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 641,
+   "it_user_tokens": 25
+  },
+  {
+   "idx": 49,
+   "problem_id": "7e5f40e893c5fb8e",
+   "stratum": 1,
+   "r1_median_chars": 2588.5,
+   "uuid": "512e23da-79a1-5df1-b8ac-fd555d4a8bcd",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 665,
+   "it_user_tokens": 48
+  },
+  {
+   "idx": 50,
+   "problem_id": "ea323b1f0c5de19a",
+   "stratum": 3,
+   "r1_median_chars": 19370.0,
+   "uuid": "5c5bd3ec-b743-578f-b3cc-6111e71592b2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 811,
+   "it_user_tokens": 194
+  },
+  {
+   "idx": 51,
+   "problem_id": "d18fbe139f742d7c",
+   "stratum": 3,
+   "r1_median_chars": 16511.5,
+   "uuid": "27238d4a-b30c-5e0e-946c-0a610b3476e7",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 664,
+   "it_user_tokens": 48
+  },
+  {
+   "idx": 52,
+   "problem_id": "ef28f0a2f6f3f04a",
+   "stratum": 2,
+   "r1_median_chars": 8207.0,
+   "uuid": "ea6e73ef-f9cb-562e-ad9a-832ee328c7b8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 690,
+   "it_user_tokens": 73
+  },
+  {
+   "idx": 53,
+   "problem_id": "d5897015d765a298",
+   "stratum": 2,
+   "r1_median_chars": 11942.0,
+   "uuid": "75a97762-f2f8-584d-9831-c61292702544",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 54,
+   "problem_id": "72fc4e100fd0eb15",
+   "stratum": 1,
+   "r1_median_chars": 4966.5,
+   "uuid": "4aedcc32-73ce-5c98-8020-cd8d4fd31fe5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 817,
+   "it_user_tokens": 200
+  },
+  {
+   "idx": 55,
+   "problem_id": "2abfba546b5b1f18",
+   "stratum": 2,
+   "r1_median_chars": 11493.5,
+   "uuid": "ccbd5f0d-72f8-52af-9d58-f456355da22e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 665,
+   "it_user_tokens": 48
+  },
+  {
+   "idx": 56,
+   "problem_id": "0de501875e75502b",
+   "stratum": 4,
+   "r1_median_chars": 38521.0,
+   "uuid": "68ee06d6-16f5-52bb-8708-84021c170728",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 744,
+   "it_user_tokens": 128
+  },
+  {
+   "idx": 57,
+   "problem_id": "e5238c7ec996660e",
+   "stratum": 4,
+   "r1_median_chars": 37125.0,
+   "uuid": "07ab9118-4dea-59c0-83c9-569ca7614295",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 58,
+   "problem_id": "e918e52c48c62b08",
+   "stratum": 1,
+   "r1_median_chars": 4546.0,
+   "uuid": "361d0bdd-9578-5b6e-8ac1-843bf769f110",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 666,
+   "it_user_tokens": 50
+  },
+  {
+   "idx": 59,
+   "problem_id": "f7130f18584ccd96",
+   "stratum": 4,
+   "r1_median_chars": 39747.5,
+   "uuid": "f2c99d52-d115-54da-b0ae-d2e7e33eef4f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 708,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 60,
+   "problem_id": "aae75ba74af92f0f",
+   "stratum": 2,
+   "r1_median_chars": 10763.0,
+   "uuid": "7ab5c519-0d81-53f1-ab90-065c2bf63bfb",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 718,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 61,
+   "problem_id": "cec6d0d514e08039",
+   "stratum": 4,
+   "r1_median_chars": 26567.0,
+   "uuid": "18dab4dd-9bec-5619-8709-24525796f76e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 966,
+   "it_user_tokens": 349
+  },
+  {
+   "idx": 62,
+   "problem_id": "2a387d98e4b2ac17",
+   "stratum": 3,
+   "r1_median_chars": 21136.0,
+   "uuid": "f0170853-6d90-5736-917c-e50b4e17e83c",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 801,
+   "it_user_tokens": 185
+  },
+  {
+   "idx": 63,
+   "problem_id": "2fb7e52c0034a4d3",
+   "stratum": 1,
+   "r1_median_chars": 4016.0,
+   "uuid": "8eab8f42-34a3-5dd8-b4b1-e4247309349e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 710,
+   "it_user_tokens": 94
+  },
+  {
+   "idx": 64,
+   "problem_id": "9e1011c565d3bc4e",
+   "stratum": 4,
+   "r1_median_chars": 24713.0,
+   "uuid": "9ad2b87c-f4cc-518f-b728-4ae57739d7ac",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 725,
+   "it_user_tokens": 109
+  },
+  {
+   "idx": 65,
+   "problem_id": "f97a526f677d2362",
+   "stratum": 1,
+   "r1_median_chars": 3691.0,
+   "uuid": "bee440c9-50ff-5d45-b61f-2810c537efad",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 654,
+   "it_user_tokens": 38
+  },
+  {
+   "idx": 66,
+   "problem_id": "aac0f2df64956ef4",
+   "stratum": 3,
+   "r1_median_chars": 20955.0,
+   "uuid": "cd180427-d33c-5627-b2fd-490a7f94ed68",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 794,
+   "it_user_tokens": 177
+  },
+  {
+   "idx": 67,
+   "problem_id": "003c7723f0a1517e",
+   "stratum": 2,
+   "r1_median_chars": 11545.5,
+   "uuid": "a573631b-7fc9-52f4-9ecf-7206cd7ff3f9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 64
+  },
+  {
+   "idx": 68,
+   "problem_id": "c53b585d43a1064c",
+   "stratum": 2,
+   "r1_median_chars": 8969.5,
+   "uuid": "be68c21a-c3d0-5b35-8ca0-b7540148cee4",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 698,
+   "it_user_tokens": 82
+  },
+  {
+   "idx": 69,
+   "problem_id": "20861d8bb7f2dbca",
+   "stratum": 2,
+   "r1_median_chars": 9580.0,
+   "uuid": "1f1d429a-5049-5933-8baf-a4bf56387cb8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 693,
+   "it_user_tokens": 77
+  },
+  {
+   "idx": 70,
+   "problem_id": "b344dfde484cf4e5",
+   "stratum": 2,
+   "r1_median_chars": 7910.0,
+   "uuid": "ae606aef-a607-5384-b788-e1474bdb2fb8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 735,
+   "it_user_tokens": 118
+  },
+  {
+   "idx": 71,
+   "problem_id": "04666df1bdafca46",
+   "stratum": 2,
+   "r1_median_chars": 10823.5,
+   "uuid": "1965bec0-db57-5885-8aa6-36db5bc3defc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 698,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 72,
+   "problem_id": "b1a05e2911173fbe",
+   "stratum": 1,
+   "r1_median_chars": 5388.0,
+   "uuid": "2c03a150-2fd5-5da9-89e2-969c57c32c16",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 766,
+   "it_user_tokens": 149
+  },
+  {
+   "idx": 73,
+   "problem_id": "b3aa175f41b81c35",
+   "stratum": 3,
+   "r1_median_chars": 12731.0,
+   "uuid": "7c9226bf-1dc9-5968-ac30-88961b051e01",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 676,
+   "it_user_tokens": 59
+  },
+  {
+   "idx": 74,
+   "problem_id": "8186d81d43763f81",
+   "stratum": 3,
+   "r1_median_chars": 12501.0,
+   "uuid": "dd1dc59e-3d6c-5800-869f-a0c1fe2493c3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 86
+  },
+  {
+   "idx": 75,
+   "problem_id": "689861f7f1c65e3c",
+   "stratum": 3,
+   "r1_median_chars": 14235.0,
+   "uuid": "e40fa7e2-91ac-5260-bda9-9b02f1c7e7e9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 76,
+   "problem_id": "0f9503fd075718a7",
+   "stratum": 4,
+   "r1_median_chars": 30814.5,
+   "uuid": "70cc2183-21f0-5560-9772-d04452a06fd8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 1017,
+   "it_user_tokens": 401
+  },
+  {
+   "idx": 77,
+   "problem_id": "41829b8e4ced6360",
+   "stratum": 1,
+   "r1_median_chars": 3925.0,
+   "uuid": "4421a42d-a94b-588c-aa1d-690fcc986d21",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 78,
+   "problem_id": "c1ea406beb798ee5",
+   "stratum": 2,
+   "r1_median_chars": 10878.0,
+   "uuid": "28803ca6-d3aa-5d0d-a1a1-822739d891e9",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 79,
+   "problem_id": "3ce45aaa0b4a49d1",
+   "stratum": 4,
+   "r1_median_chars": 42620.0,
+   "uuid": "191f90d1-8b37-5353-a0b0-3dd99f8b4db8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 712,
+   "it_user_tokens": 96
+  },
+  {
+   "idx": 80,
+   "problem_id": "07430ede2a4c78d4",
+   "stratum": 3,
+   "r1_median_chars": 12638.0,
+   "uuid": "1fbaa584-36bd-5d5e-8ad7-b0cdac4b6aac",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 755,
+   "it_user_tokens": 138
+  },
+  {
+   "idx": 81,
+   "problem_id": "76699345b5e86331",
+   "stratum": 4,
+   "r1_median_chars": 27888.0,
+   "uuid": "7ecced49-1f21-5c6a-a66c-b56c7d789ea0",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 754,
+   "it_user_tokens": 137
+  },
+  {
+   "idx": 82,
+   "problem_id": "7f093aa3ccfb9a0b",
+   "stratum": 3,
+   "r1_median_chars": 13272.0,
+   "uuid": "58818e02-0e11-584b-9b4e-668d447c3ab4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 681,
+   "it_user_tokens": 64
+  },
+  {
+   "idx": 83,
+   "problem_id": "db3d562e3bcbc8c3",
+   "stratum": 4,
+   "r1_median_chars": 23063.0,
+   "uuid": "3a72b345-4150-5f52-8beb-af0159057545",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 719,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 84,
+   "problem_id": "29bfdcdcd590178b",
+   "stratum": 4,
+   "r1_median_chars": 27524.0,
+   "uuid": "1618c36d-6be7-5f08-bc6e-7e4bd4209dec",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 804,
+   "it_user_tokens": 188
+  },
+  {
+   "idx": 85,
+   "problem_id": "d23e3d40e37729bf",
+   "stratum": 2,
+   "r1_median_chars": 11527.5,
+   "uuid": "327d7e8d-b567-5a09-a8f2-a276c9e71725",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 726,
+   "it_user_tokens": 109
+  },
+  {
+   "idx": 86,
+   "problem_id": "513e95ef9c3cabfa",
+   "stratum": 2,
+   "r1_median_chars": 8703.0,
+   "uuid": "6de41db7-33e5-5fda-ba87-184a636016ab",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 830,
+   "it_user_tokens": 213
+  },
+  {
+   "idx": 87,
+   "problem_id": "703fb4c050e27e22",
+   "stratum": 1,
+   "r1_median_chars": 4209.5,
+   "uuid": "66e452f2-be9b-54f6-8fdc-13ca31f67c01",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 695,
+   "it_user_tokens": 79
+  },
+  {
+   "idx": 88,
+   "problem_id": "d7e5133da32305c4",
+   "stratum": 1,
+   "r1_median_chars": 4314.0,
+   "uuid": "ab509795-3c28-56c8-ad87-9e7132f1517b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 651,
+   "it_user_tokens": 34
+  },
+  {
+   "idx": 89,
+   "problem_id": "04057f1e422924ce",
+   "stratum": 4,
+   "r1_median_chars": 21579.0,
+   "uuid": "e5343f9e-8331-5412-9613-f80b0f1c797e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 750,
+   "it_user_tokens": 133
+  },
+  {
+   "idx": 90,
+   "problem_id": "d59d1dfbc5d7ab04",
+   "stratum": 4,
+   "r1_median_chars": 43105.0,
+   "uuid": "17192e38-047c-56b9-bf0b-4eb20cf5cf42",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 730,
+   "it_user_tokens": 114
+  },
+  {
+   "idx": 91,
+   "problem_id": "baa5b9665ed63ae6",
+   "stratum": 4,
+   "r1_median_chars": 40343.0,
+   "uuid": "b15f30fe-0df0-5154-bd7d-c1e9999afb4f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 747,
+   "it_user_tokens": 131
+  },
+  {
+   "idx": 92,
+   "problem_id": "4a9ed9daca780e51",
+   "stratum": 4,
+   "r1_median_chars": 53310.0,
+   "uuid": "bd891f3d-2e24-5dd8-8dd3-8624ba872401",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 752,
+   "it_user_tokens": 135
+  },
+  {
+   "idx": 93,
+   "problem_id": "bf58fcca5d34a556",
+   "stratum": 4,
+   "r1_median_chars": 36144.0,
+   "uuid": "7471b540-54fd-58e8-bbbf-43df59402bbf",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 790,
+   "it_user_tokens": 174
+  },
+  {
+   "idx": 94,
+   "problem_id": "1aae2c3fa8fd56f6",
+   "stratum": 2,
+   "r1_median_chars": 8835.0,
+   "uuid": "d58f98ab-aa17-5a2b-955c-c08d747130ec",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 683,
+   "it_user_tokens": 66
+  },
+  {
+   "idx": 95,
+   "problem_id": "088b113b1782b974",
+   "stratum": 4,
+   "r1_median_chars": 29227.0,
+   "uuid": "8e02430a-0fda-53be-81b1-876bd22f7760",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 719,
+   "it_user_tokens": 103
+  },
+  {
+   "idx": 96,
+   "problem_id": "ffb1ec9df1ea343e",
+   "stratum": 1,
+   "r1_median_chars": 4976.0,
+   "uuid": "59225383-a405-5ad5-a3d9-46db3ed97dd5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 842,
+   "it_user_tokens": 226
+  },
+  {
+   "idx": 97,
+   "problem_id": "30bf63ea2f5b7ab4",
+   "stratum": 1,
+   "r1_median_chars": 3534.5,
+   "uuid": "c4de0b4f-0427-519d-9b75-1a3be51c131d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 98,
+   "problem_id": "594d02f177f8882d",
+   "stratum": 3,
+   "r1_median_chars": 17825.0,
+   "uuid": "a256e729-ec50-5328-8608-cea1fcaa95f0",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 831,
+   "it_user_tokens": 215
+  },
+  {
+   "idx": 99,
+   "problem_id": "3b4af30784153b17",
+   "stratum": 1,
+   "r1_median_chars": 4825.5,
+   "uuid": "e60ac50e-30c7-54dd-932c-2e983c3cb22d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 737,
+   "it_user_tokens": 120
+  },
+  {
+   "idx": 100,
+   "problem_id": "6e262f166803e73a",
+   "stratum": 4,
+   "r1_median_chars": 21340.5,
+   "uuid": "b46f9706-a33f-5e32-a3ae-a3a15aa1a307",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 678,
+   "it_user_tokens": 61
+  },
+  {
+   "idx": 101,
+   "problem_id": "21b81af9e31fec3f",
+   "stratum": 3,
+   "r1_median_chars": 19760.0,
+   "uuid": "6271e395-08cc-5748-a50c-004576683370",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 696,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 102,
+   "problem_id": "cf5ad7d39fcb2ee6",
+   "stratum": 3,
+   "r1_median_chars": 15591.5,
+   "uuid": "6f1b2d18-795b-5320-9fc9-47fce57828e9",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 719,
+   "it_user_tokens": 103
+  },
+  {
+   "idx": 103,
+   "problem_id": "0e3bb2391ba542d8",
+   "stratum": 4,
+   "r1_median_chars": 38708.0,
+   "uuid": "e6c9c9d2-4e40-5573-94a1-18e6252f6ded",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 742,
+   "it_user_tokens": 125
+  },
+  {
+   "idx": 104,
+   "problem_id": "8ac8bcd1f55a2648",
+   "stratum": 2,
+   "r1_median_chars": 11755.5,
+   "uuid": "6017d380-8e23-57cd-a272-c50e584fe551",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 105,
+   "problem_id": "bccd1c9eaa53185a",
+   "stratum": 4,
+   "r1_median_chars": 29191.0,
+   "uuid": "e1412ae6-8491-5214-ba1b-6c33b886cc15",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 652,
+   "it_user_tokens": 35
+  },
+  {
+   "idx": 106,
+   "problem_id": "d9ee0c302005f104",
+   "stratum": 2,
+   "r1_median_chars": 10224.0,
+   "uuid": "4112466f-2f75-5f1e-af4d-bbfe0d8f4199",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 665,
+   "it_user_tokens": 48
+  },
+  {
+   "idx": 107,
+   "problem_id": "ce9f9915481228be",
+   "stratum": 1,
+   "r1_median_chars": 7030.5,
+   "uuid": "f5be45d3-ad58-5ede-a8c7-a9a0910f5f9a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 677,
+   "it_user_tokens": 62
+  },
+  {
+   "idx": 108,
+   "problem_id": "e091a036fef1aadf",
+   "stratum": 4,
+   "r1_median_chars": 33347.0,
+   "uuid": "9fc755ef-77c1-5715-a28d-bc75ce05cc96",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 717,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 109,
+   "problem_id": "f9eebabdeac0be38",
+   "stratum": 3,
+   "r1_median_chars": 12915.5,
+   "uuid": "a5459df5-70fc-5a92-8fa8-0d5fdfcf24e4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 674,
+   "it_user_tokens": 57
+  },
+  {
+   "idx": 110,
+   "problem_id": "fa167dc494ad6738",
+   "stratum": 2,
+   "r1_median_chars": 9742.0,
+   "uuid": "9cd20c47-e592-5d08-ba9e-b4146fb1aa50",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 111,
+   "problem_id": "98ecbf46257901a4",
+   "stratum": 4,
+   "r1_median_chars": 22741.5,
+   "uuid": "3fa90732-90df-58c6-b929-9c76b3cea6ee",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 769,
+   "it_user_tokens": 153
+  },
+  {
+   "idx": 112,
+   "problem_id": "16ff375d09d6dfa1",
+   "stratum": 1,
+   "r1_median_chars": 6245.5,
+   "uuid": "755efa6b-ae1a-552b-80b9-dfde69853318",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 671,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 113,
+   "problem_id": "627ace7d50493707",
+   "stratum": 1,
+   "r1_median_chars": 7330.0,
+   "uuid": "435ca8af-06b5-5ce3-b828-722c1ce8fb2c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 663,
+   "it_user_tokens": 47
+  },
+  {
+   "idx": 114,
+   "problem_id": "395b23153b78be0e",
+   "stratum": 3,
+   "r1_median_chars": 13862.5,
+   "uuid": "19ec7a68-0226-51ba-8613-177d7e6f683b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 704,
+   "it_user_tokens": 87
+  },
+  {
+   "idx": 115,
+   "problem_id": "cb7eac0710ddc6bf",
+   "stratum": 4,
+   "r1_median_chars": 24166.5,
+   "uuid": "2df1a02e-a7cc-5ee2-bd3f-bb5e94afc872",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 732,
+   "it_user_tokens": 115
+  },
+  {
+   "idx": 116,
+   "problem_id": "14fa5b7a814800cb",
+   "stratum": 4,
+   "r1_median_chars": 31004.0,
+   "uuid": "6ac24169-1f12-57e5-9ab7-d2e283ce9210",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 693,
+   "it_user_tokens": 76
+  },
+  {
+   "idx": 117,
+   "problem_id": "03a1c32a85f79f26",
+   "stratum": 2,
+   "r1_median_chars": 9560.5,
+   "uuid": "0891d897-e1b1-5b40-9fb7-c69ef39c7880",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 658,
+   "it_user_tokens": 41
+  },
+  {
+   "idx": 118,
+   "problem_id": "ecf51e148e7c1296",
+   "stratum": 2,
+   "r1_median_chars": 8834.5,
+   "uuid": "e031a479-c146-54bd-b9b2-846a92b59c18",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 119,
+   "problem_id": "a1bea713bfef9403",
+   "stratum": 1,
+   "r1_median_chars": 6365.5,
+   "uuid": "120aa750-be07-5ec2-955c-e0ce73252ddf",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 120,
+   "problem_id": "620492e1ac9b59e4",
+   "stratum": 3,
+   "r1_median_chars": 15072.0,
+   "uuid": "6dc7ce14-b2a8-5783-ae52-4ba7646cf2bd",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 658,
+   "it_user_tokens": 42
+  },
+  {
+   "idx": 121,
+   "problem_id": "b1b512cf37e281ab",
+   "stratum": 1,
+   "r1_median_chars": 4409.5,
+   "uuid": "33945739-7ae5-5aa3-9394-758dc0b53c5f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 122,
+   "problem_id": "db0078885a79a4d2",
+   "stratum": 3,
+   "r1_median_chars": 14040.0,
+   "uuid": "ad6422cf-6d11-5cb7-94f5-38a7f275f6ae",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 690,
+   "it_user_tokens": 73
+  },
+  {
+   "idx": 123,
+   "problem_id": "e7ee643ad1474451",
+   "stratum": 2,
+   "r1_median_chars": 9316.5,
+   "uuid": "4094ea05-5562-556f-9118-67101ee466d8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 677,
+   "it_user_tokens": 61
+  },
+  {
+   "idx": 124,
+   "problem_id": "aa5845fe743cc6b2",
+   "stratum": 2,
+   "r1_median_chars": 9590.0,
+   "uuid": "b0efb515-f68b-53c5-bf9e-5256fb4daf3d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 76
+  },
+  {
+   "idx": 125,
+   "problem_id": "091eff2d80c05dc3",
+   "stratum": 1,
+   "r1_median_chars": 6533.5,
+   "uuid": "85705db4-fe05-506a-8156-1fe6bb3df874",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 673,
+   "it_user_tokens": 57
+  },
+  {
+   "idx": 126,
+   "problem_id": "b9cc14481f10bac7",
+   "stratum": 4,
+   "r1_median_chars": 34526.0,
+   "uuid": "abe3a142-f29a-57e2-9d75-54aedca4de56",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 91
+  },
+  {
+   "idx": 127,
+   "problem_id": "d8a63fd3bd7de15d",
+   "stratum": 1,
+   "r1_median_chars": 6544.5,
+   "uuid": "37cb176c-8ed7-5639-a193-420c9dcef4cb",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 128,
+   "problem_id": "d245a06c5722b350",
+   "stratum": 4,
+   "r1_median_chars": 44626.0,
+   "uuid": "91c85650-7a68-5c23-800e-ed0b2244980b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 717,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 129,
+   "problem_id": "106749b90a713035",
+   "stratum": 4,
+   "r1_median_chars": 24486.0,
+   "uuid": "97950938-7332-5143-95a5-294210552502",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 750,
+   "it_user_tokens": 134
+  },
+  {
+   "idx": 130,
+   "problem_id": "4a8549f20e323d8d",
+   "stratum": 4,
+   "r1_median_chars": 42744.0,
+   "uuid": "b3b9ef57-49bd-5ac1-9dc8-5e8c0fad075f",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 873,
+   "it_user_tokens": 257
+  },
+  {
+   "idx": 131,
+   "problem_id": "364cedbb603db79d",
+   "stratum": 3,
+   "r1_median_chars": 15351.0,
+   "uuid": "9afb8330-2752-5a7a-b1b5-e66680ec7abb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 688,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 132,
+   "problem_id": "b02eea5eaa36d50d",
+   "stratum": 2,
+   "r1_median_chars": 7732.5,
+   "uuid": "3a527ba3-b70f-5fc8-92ef-6cbea7e1125d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 133,
+   "problem_id": "55825fc1040b8bba",
+   "stratum": 1,
+   "r1_median_chars": 2226.5,
+   "uuid": "ee9be24e-b245-5049-b114-aafd36c5b730",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 73
+  },
+  {
+   "idx": 134,
+   "problem_id": "aef6d8cea2f42853",
+   "stratum": 3,
+   "r1_median_chars": 17400.5,
+   "uuid": "a2ecd1ba-0247-5b27-bdfc-3df9f2366851",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 719,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 135,
+   "problem_id": "a8614e8ea35931a7",
+   "stratum": 3,
+   "r1_median_chars": 13857.0,
+   "uuid": "1e5ccf56-a61d-567d-a209-2b08f97ca539",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 909,
+   "it_user_tokens": 293
+  },
+  {
+   "idx": 136,
+   "problem_id": "c395920c70dee3d2",
+   "stratum": 1,
+   "r1_median_chars": 5891.5,
+   "uuid": "559e711a-1071-5938-bb4d-8c2b4cf078c4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 721,
+   "it_user_tokens": 104
+  },
+  {
+   "idx": 137,
+   "problem_id": "06ac75e787f36047",
+   "stratum": 2,
+   "r1_median_chars": 9709.0,
+   "uuid": "abb44675-5748-5d5d-ab88-ed8630516486",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 138,
+   "problem_id": "202a953571dcbbaa",
+   "stratum": 4,
+   "r1_median_chars": 38450.5,
+   "uuid": "ecfaed1e-adfb-5cb6-b5f1-d2d292394a9e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 723,
+   "it_user_tokens": 107
+  },
+  {
+   "idx": 139,
+   "problem_id": "73fa5dec6a8cef1a",
+   "stratum": 3,
+   "r1_median_chars": 19796.0,
+   "uuid": "0577941c-47b7-5f1c-b055-9772d5e9233c",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 140,
+   "problem_id": "8658b9d0e1832d0a",
+   "stratum": 4,
+   "r1_median_chars": 21761.5,
+   "uuid": "94b0010b-35d6-51c1-8c2d-a2047ad7eeff",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 702,
+   "it_user_tokens": 85
+  },
+  {
+   "idx": 141,
+   "problem_id": "2649f17705db7a9d",
+   "stratum": 3,
+   "r1_median_chars": 14468.0,
+   "uuid": "f76025bc-908b-507a-8619-9621746866b6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 142,
+   "problem_id": "609814633de90d9e",
+   "stratum": 3,
+   "r1_median_chars": 18312.5,
+   "uuid": "5f4964db-1f5b-57af-ad6e-0c2e23bce65a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 731,
+   "it_user_tokens": 114
+  },
+  {
+   "idx": 143,
+   "problem_id": "e7103600632f1cf0",
+   "stratum": 4,
+   "r1_median_chars": 56130.0,
+   "uuid": "d51ae1b3-1aca-570a-8e06-c06ccafd68d1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 785,
+   "it_user_tokens": 169
+  },
+  {
+   "idx": 144,
+   "problem_id": "b3f9f3bca1cd345f",
+   "stratum": 4,
+   "r1_median_chars": 24748.0,
+   "uuid": "a252357f-3b78-55e2-ac24-8746be36c0b7",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 145,
+   "problem_id": "9eaa8442d048f95e",
+   "stratum": 2,
+   "r1_median_chars": 9084.5,
+   "uuid": "77a76657-bde9-504f-868d-0f606d66a856",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 732,
+   "it_user_tokens": 115
+  },
+  {
+   "idx": 146,
+   "problem_id": "7d99aa89de693b74",
+   "stratum": 3,
+   "r1_median_chars": 18122.0,
+   "uuid": "5b2a8169-c2ad-5a85-9550-581891fe4e37",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 722,
+   "it_user_tokens": 106
+  },
+  {
+   "idx": 147,
+   "problem_id": "4345fbe45a1a5cea",
+   "stratum": 3,
+   "r1_median_chars": 13299.0,
+   "uuid": "717fdef9-01fc-5c2a-972b-b613acc7a4b8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 718,
+   "it_user_tokens": 101
+  },
+  {
+   "idx": 148,
+   "problem_id": "af4a9056fee56992",
+   "stratum": 3,
+   "r1_median_chars": 14858.5,
+   "uuid": "36e762bf-3d4b-5478-b71e-eded1da26db6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 747,
+   "it_user_tokens": 130
+  },
+  {
+   "idx": 149,
+   "problem_id": "4d79cedd9ab91971",
+   "stratum": 3,
+   "r1_median_chars": 13499.0,
+   "uuid": "b0bf4d89-5c10-5197-99e8-1f74848a51c9",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 83
+  },
+  {
+   "idx": 150,
+   "problem_id": "ab8f7149718a6818",
+   "stratum": 4,
+   "r1_median_chars": 24904.0,
+   "uuid": "8f8e0013-fe08-5d2c-a34b-ed0f16e83737",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 720,
+   "it_user_tokens": 104
+  },
+  {
+   "idx": 151,
+   "problem_id": "ecf696ce0015a3b5",
+   "stratum": 4,
+   "r1_median_chars": 26853.0,
+   "uuid": "2b695163-84ad-522a-860d-e3f0050f5b10",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 693,
+   "it_user_tokens": 76
+  },
+  {
+   "idx": 152,
+   "problem_id": "225305f8f94f6107",
+   "stratum": 4,
+   "r1_median_chars": 32680.5,
+   "uuid": "aa77a21c-b10e-5cb2-b794-0bea1f20e747",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 652,
+   "it_user_tokens": 35
+  },
+  {
+   "idx": 153,
+   "problem_id": "58924b8ad1e6680a",
+   "stratum": 3,
+   "r1_median_chars": 15391.5,
+   "uuid": "c45dd782-c251-52af-b5c8-7a24ff9218ec",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 728,
+   "it_user_tokens": 111
+  },
+  {
+   "idx": 154,
+   "problem_id": "66bb1fee7e060cd4",
+   "stratum": 4,
+   "r1_median_chars": 21751.0,
+   "uuid": "8d3d90f0-fae0-5388-b471-2ea90740ba1f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 693,
+   "it_user_tokens": 77
+  },
+  {
+   "idx": 155,
+   "problem_id": "a69767d8162e3bfa",
+   "stratum": 4,
+   "r1_median_chars": 30362.0,
+   "uuid": "aba78b7f-622e-56db-a2f5-92408a1a1887",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 725,
+   "it_user_tokens": 108
+  },
+  {
+   "idx": 156,
+   "problem_id": "314c1f7355f127cd",
+   "stratum": 2,
+   "r1_median_chars": 8133.0,
+   "uuid": "f7766494-ce68-59ae-8a28-6c2ce2e2fe55",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 86
+  },
+  {
+   "idx": 157,
+   "problem_id": "62fb336787e46723",
+   "stratum": 4,
+   "r1_median_chars": 30234.5,
+   "uuid": "4f552582-5322-5666-a033-179d11ce5aeb",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 727,
+   "it_user_tokens": 111
+  },
+  {
+   "idx": 158,
+   "problem_id": "c55cdb70d1924f26",
+   "stratum": 1,
+   "r1_median_chars": 4431.5,
+   "uuid": "b2d3506d-f4f8-5c8c-9b9c-d85743336f15",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 696,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 159,
+   "problem_id": "6878c1bb9f20e47d",
+   "stratum": 1,
+   "r1_median_chars": 5937.5,
+   "uuid": "5b328b46-2b51-575b-be8a-0fd52fcd00a7",
+   "openr1_source": "inequalities",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 160,
+   "problem_id": "82fb9d44936f740d",
+   "stratum": 3,
+   "r1_median_chars": 15828.0,
+   "uuid": "57329f47-b526-5814-bbeb-0fe5dff46fda",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 710,
+   "it_user_tokens": 93
+  },
+  {
+   "idx": 161,
+   "problem_id": "8752557bee103366",
+   "stratum": 4,
+   "r1_median_chars": 25392.0,
+   "uuid": "58398915-3ae8-5c83-81ba-eb91ba0aaad5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 759,
+   "it_user_tokens": 143
+  },
+  {
+   "idx": 162,
+   "problem_id": "479193f396d26987",
+   "stratum": 3,
+   "r1_median_chars": 12988.0,
+   "uuid": "a2284ab5-ea81-57fa-889f-dc3c7b252d2e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 163,
+   "problem_id": "98e2167e30844d08",
+   "stratum": 3,
+   "r1_median_chars": 15371.5,
+   "uuid": "15051b55-3070-5cd4-a9fe-82e2ee6fe510",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 910,
+   "it_user_tokens": 294
+  },
+  {
+   "idx": 164,
+   "problem_id": "6e3d48d2c6901509",
+   "stratum": 1,
+   "r1_median_chars": 6778.5,
+   "uuid": "244f92e2-fd06-5c0e-b899-7f6593295e50",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 165,
+   "problem_id": "872ab8629a13048d",
+   "stratum": 4,
+   "r1_median_chars": 57224.0,
+   "uuid": "67c899bb-5a71-5024-94c8-5e590ba6ff52",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 709,
+   "it_user_tokens": 93
+  },
+  {
+   "idx": 166,
+   "problem_id": "30accb6b5588d088",
+   "stratum": 1,
+   "r1_median_chars": 4894.0,
+   "uuid": "b418a505-d421-5fed-a61c-2b0c15301a7f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 708,
+   "it_user_tokens": 91
+  },
+  {
+   "idx": 167,
+   "problem_id": "0cbce15a34c43304",
+   "stratum": 3,
+   "r1_median_chars": 15643.0,
+   "uuid": "89a4cbfd-a2ac-5c2f-a99d-d3dd19adaf35",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 649,
+   "it_user_tokens": 33
+  },
+  {
+   "idx": 168,
+   "problem_id": "607521ced15ba98b",
+   "stratum": 1,
+   "r1_median_chars": 5313.5,
+   "uuid": "ec8e8373-1145-54f7-8652-78ec823a759e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 169,
+   "problem_id": "829edddf7385b4fd",
+   "stratum": 3,
+   "r1_median_chars": 15531.5,
+   "uuid": "c73305db-dd9e-5eaa-a4b1-57365124b43b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 86
+  },
+  {
+   "idx": 170,
+   "problem_id": "42f9ec2d1d8944de",
+   "stratum": 3,
+   "r1_median_chars": 14268.0,
+   "uuid": "ce4a370c-5905-579f-9a78-435ee196272b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 171,
+   "problem_id": "78bbd563a80fa941",
+   "stratum": 4,
+   "r1_median_chars": 23755.0,
+   "uuid": "a29a524d-06e5-5a0a-9ac1-aedc2c27f281",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 708,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 172,
+   "problem_id": "bc276c297bbd216f",
+   "stratum": 2,
+   "r1_median_chars": 8713.5,
+   "uuid": "abc9809a-87b6-56e5-b52c-94b1ba42bc79",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 173,
+   "problem_id": "42f984a39605323d",
+   "stratum": 4,
+   "r1_median_chars": 52417.0,
+   "uuid": "abe86e16-9b51-5583-888a-2b09b737a264",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 709,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 174,
+   "problem_id": "1e1256fba39693ac",
+   "stratum": 3,
+   "r1_median_chars": 17116.5,
+   "uuid": "c2a292d3-b632-5f23-b935-6de265d0f209",
+   "openr1_source": "inequalities",
+   "sft_prompt_tokens": 953,
+   "it_user_tokens": 336
+  },
+  {
+   "idx": 175,
+   "problem_id": "aa9244269d172bd5",
+   "stratum": 1,
+   "r1_median_chars": 6033.0,
+   "uuid": "6d5caaf1-d450-5ac1-8c4c-70e348c07664",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 678,
+   "it_user_tokens": 62
+  },
+  {
+   "idx": 176,
+   "problem_id": "5f0e0b586ff23b3d",
+   "stratum": 4,
+   "r1_median_chars": 40929.0,
+   "uuid": "694125f2-1097-568a-a9a8-51d48a65821b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 740,
+   "it_user_tokens": 123
+  },
+  {
+   "idx": 177,
+   "problem_id": "c549cd738b17be16",
+   "stratum": 1,
+   "r1_median_chars": 3313.0,
+   "uuid": "a34d99da-693e-5a14-9946-c599a183cb6a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 718,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 178,
+   "problem_id": "175cc6d66a1a6423",
+   "stratum": 4,
+   "r1_median_chars": 24226.0,
+   "uuid": "47990d5d-4108-594f-a07e-e4f0da7f07c2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 742,
+   "it_user_tokens": 126
+  },
+  {
+   "idx": 179,
+   "problem_id": "86399d21f5b089da",
+   "stratum": 4,
+   "r1_median_chars": 23926.0,
+   "uuid": "9fe6ba41-4912-5591-bb7d-56de088aebbd",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 180,
+   "problem_id": "d115d0f8634b3351",
+   "stratum": 1,
+   "r1_median_chars": 6454.0,
+   "uuid": "8f9ecf37-68f9-5764-a2b6-df3cfa5060a3",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 44
+  },
+  {
+   "idx": 181,
+   "problem_id": "458ba1a25c94cfdb",
+   "stratum": 4,
+   "r1_median_chars": 43246.5,
+   "uuid": "c3cc961a-9c93-5c7a-9165-c5afa545879d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 712,
+   "it_user_tokens": 96
+  },
+  {
+   "idx": 182,
+   "problem_id": "2649bdcdbc5970fd",
+   "stratum": 4,
+   "r1_median_chars": 22700.0,
+   "uuid": "ddd5c632-d82d-57ee-bc06-00fd332827b5",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 669,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 183,
+   "problem_id": "0bbeaa182a55205e",
+   "stratum": 4,
+   "r1_median_chars": 32264.0,
+   "uuid": "c579be52-72b0-5e6d-946b-06fddaba905e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 62
+  },
+  {
+   "idx": 184,
+   "problem_id": "1d73da839d02ae95",
+   "stratum": 1,
+   "r1_median_chars": 6717.0,
+   "uuid": "da75fd03-9a95-5aa1-82b4-f027e825ad96",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 185,
+   "problem_id": "3085d072b890102e",
+   "stratum": 1,
+   "r1_median_chars": 6650.5,
+   "uuid": "34925e5b-1c8b-51ac-bd9b-7e8d7f0322a6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 749,
+   "it_user_tokens": 132
+  },
+  {
+   "idx": 186,
+   "problem_id": "d6cbad8496db71c5",
+   "stratum": 3,
+   "r1_median_chars": 16688.5,
+   "uuid": "d54fea37-359a-5c71-838f-383f81de841e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 187,
+   "problem_id": "5717753c44f73258",
+   "stratum": 4,
+   "r1_median_chars": 32160.0,
+   "uuid": "c0de1926-1886-56b4-8f08-97e9e24a89b2",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 750,
+   "it_user_tokens": 134
+  },
+  {
+   "idx": 188,
+   "problem_id": "16c58c1675068e55",
+   "stratum": 1,
+   "r1_median_chars": 4722.0,
+   "uuid": "15793144-924a-5721-9f4f-1a66e71eb2ea",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 189,
+   "problem_id": "fee52f2f2d05b8d4",
+   "stratum": 4,
+   "r1_median_chars": 44066.5,
+   "uuid": "13dd5e77-b349-5546-be59-572a5f29abc7",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 724,
+   "it_user_tokens": 107
+  },
+  {
+   "idx": 190,
+   "problem_id": "ef581596fb555640",
+   "stratum": 1,
+   "r1_median_chars": 6558.5,
+   "uuid": "c4a4ad2e-48b8-5824-a666-423b5247f6a6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 704,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 191,
+   "problem_id": "1c5b6761aacb85d9",
+   "stratum": 3,
+   "r1_median_chars": 17072.0,
+   "uuid": "ad328f01-23ab-50f5-a85d-59edf16cfa6c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 192,
+   "problem_id": "770d48afb4079052",
+   "stratum": 1,
+   "r1_median_chars": 6387.0,
+   "uuid": "c3ad05b0-24ab-52a1-a6dc-b45c6bd2c7e4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 698,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 193,
+   "problem_id": "902060477bee5d4f",
+   "stratum": 4,
+   "r1_median_chars": 23396.5,
+   "uuid": "5074a0c3-cb50-5974-9894-5f0755a9212e",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 694,
+   "it_user_tokens": 77
+  },
+  {
+   "idx": 194,
+   "problem_id": "0051e54f785f0116",
+   "stratum": 3,
+   "r1_median_chars": 13022.5,
+   "uuid": "a40ce888-34e5-541d-a64c-5c9836c68a88",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 724,
+   "it_user_tokens": 108
+  },
+  {
+   "idx": 195,
+   "problem_id": "e9e610efcdd5820d",
+   "stratum": 2,
+   "r1_median_chars": 8505.0,
+   "uuid": "eea80548-5653-5702-9150-7a82e4b96f0e",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 56
+  },
+  {
+   "idx": 196,
+   "problem_id": "559458db09d6d36e",
+   "stratum": 4,
+   "r1_median_chars": 25880.5,
+   "uuid": "3c3c394d-d053-545e-945e-e0304d5e9fcb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 688,
+   "it_user_tokens": 71
+  },
+  {
+   "idx": 197,
+   "problem_id": "82e3af544e3caeb2",
+   "stratum": 1,
+   "r1_median_chars": 3791.0,
+   "uuid": "f195b33d-dcdd-5553-8d57-165c6d527075",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 764,
+   "it_user_tokens": 147
+  },
+  {
+   "idx": 198,
+   "problem_id": "9cdc62ad044d5624",
+   "stratum": 1,
+   "r1_median_chars": 5202.0,
+   "uuid": "b61f11ca-f7c8-5a11-be13-587c508d4949",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 710,
+   "it_user_tokens": 94
+  },
+  {
+   "idx": 199,
+   "problem_id": "8b9f57a0b6f334da",
+   "stratum": 3,
+   "r1_median_chars": 14010.0,
+   "uuid": "4574a339-0f51-5309-af1c-3b48af3a102a",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 739,
+   "it_user_tokens": 123
+  },
+  {
+   "idx": 200,
+   "problem_id": "84078b5eefaf0bf5",
+   "stratum": 2,
+   "r1_median_chars": 11937.0,
+   "uuid": "d1035f3c-0737-5331-a418-2550b5119bdc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 201,
+   "problem_id": "888cb22bb972ecbb",
+   "stratum": 3,
+   "r1_median_chars": 18639.5,
+   "uuid": "1fb136f7-71a5-57a4-a436-52c84e0b1d0d",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 662,
+   "it_user_tokens": 46
+  },
+  {
+   "idx": 202,
+   "problem_id": "5956a0b1b57fbc1e",
+   "stratum": 1,
+   "r1_median_chars": 6870.0,
+   "uuid": "290b44a2-14ab-503f-8e3e-337b50771433",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 693,
+   "it_user_tokens": 76
+  },
+  {
+   "idx": 203,
+   "problem_id": "5e7edbba75bb2791",
+   "stratum": 4,
+   "r1_median_chars": 32017.5,
+   "uuid": "4f791b70-1707-5752-8551-df122a7e85bc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 736,
+   "it_user_tokens": 120
+  },
+  {
+   "idx": 204,
+   "problem_id": "c7f373fdfb1f7de0",
+   "stratum": 4,
+   "r1_median_chars": 25834.0,
+   "uuid": "cd685338-5ff5-5d6b-8552-038bfa5a0e64",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 762,
+   "it_user_tokens": 145
+  },
+  {
+   "idx": 205,
+   "problem_id": "688fe49b3a3da38b",
+   "stratum": 2,
+   "r1_median_chars": 7553.5,
+   "uuid": "5166769d-1911-5119-ade7-c0750fde5439",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 83
+  },
+  {
+   "idx": 206,
+   "problem_id": "20d4ade3e32a3efd",
+   "stratum": 1,
+   "r1_median_chars": 5683.5,
+   "uuid": "82db857a-2b51-549c-807d-b15d3621c220",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 724,
+   "it_user_tokens": 107
+  },
+  {
+   "idx": 207,
+   "problem_id": "f52f10033485a0ec",
+   "stratum": 4,
+   "r1_median_chars": 30639.0,
+   "uuid": "c951f27b-183b-5459-ba1c-77aa6ae8dfc1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 681,
+   "it_user_tokens": 65
+  },
+  {
+   "idx": 208,
+   "problem_id": "f220f74e8bf50b9c",
+   "stratum": 2,
+   "r1_median_chars": 9543.0,
+   "uuid": "9ac98e92-01ad-575b-8d38-62b743ff9b35",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 664,
+   "it_user_tokens": 47
+  },
+  {
+   "idx": 209,
+   "problem_id": "a9972c18ed8bca5e",
+   "stratum": 4,
+   "r1_median_chars": 24081.0,
+   "uuid": "7ae86e6a-3d26-589f-9d4e-97144ff3e449",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 91
+  },
+  {
+   "idx": 210,
+   "problem_id": "c8a4ffbf7dc8e725",
+   "stratum": 1,
+   "r1_median_chars": 6964.5,
+   "uuid": "38343822-be49-5ffd-b04e-53efb7939adc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 86
+  },
+  {
+   "idx": 211,
+   "problem_id": "f7d90bb1b4d55bf9",
+   "stratum": 1,
+   "r1_median_chars": 5394.0,
+   "uuid": "7bbacbe2-afb4-53ce-8a37-5c07d633fd1a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 62
+  },
+  {
+   "idx": 212,
+   "problem_id": "f0f9144f25302a98",
+   "stratum": 4,
+   "r1_median_chars": 32935.5,
+   "uuid": "35f2e08c-c5f1-591f-9353-557f047bc0a2",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 737,
+   "it_user_tokens": 121
+  },
+  {
+   "idx": 213,
+   "problem_id": "07dd5dc934626ae3",
+   "stratum": 1,
+   "r1_median_chars": 6974.0,
+   "uuid": "37b0e827-c2b1-5752-866c-5796abf27cff",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 676,
+   "it_user_tokens": 59
+  },
+  {
+   "idx": 214,
+   "problem_id": "360cdc987783c390",
+   "stratum": 1,
+   "r1_median_chars": 5381.0,
+   "uuid": "c4007b01-278f-5ad4-85c1-0f2ea36710c2",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 688,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 215,
+   "problem_id": "03d32d4db32ab64b",
+   "stratum": 3,
+   "r1_median_chars": 18200.5,
+   "uuid": "a9ef5fc0-9d8a-5359-89d0-b2c4d7fde2f6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 86
+  },
+  {
+   "idx": 216,
+   "problem_id": "e63e561c7d76e149",
+   "stratum": 2,
+   "r1_median_chars": 7864.5,
+   "uuid": "b8c4fd65-e93b-534b-8396-c03a43e430d5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 217,
+   "problem_id": "e5d0dd5c4b79f398",
+   "stratum": 2,
+   "r1_median_chars": 10270.0,
+   "uuid": "018608ac-05bf-57cc-8eda-634e80a17248",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 712,
+   "it_user_tokens": 95
+  },
+  {
+   "idx": 218,
+   "problem_id": "3fefdfa462174357",
+   "stratum": 3,
+   "r1_median_chars": 18840.5,
+   "uuid": "fecdb8bc-0033-5ef9-9a59-2a2c0f6b6bd5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 737,
+   "it_user_tokens": 120
+  },
+  {
+   "idx": 219,
+   "problem_id": "38bec562a03c959b",
+   "stratum": 3,
+   "r1_median_chars": 16504.0,
+   "uuid": "2fb3245b-e737-5210-be37-d6c2053c7de1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 87
+  },
+  {
+   "idx": 220,
+   "problem_id": "5ab9603e69a20213",
+   "stratum": 2,
+   "r1_median_chars": 11078.0,
+   "uuid": "981057f8-f588-56da-8b33-5cb600591144",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 791,
+   "it_user_tokens": 174
+  },
+  {
+   "idx": 221,
+   "problem_id": "dace1762ece216e5",
+   "stratum": 3,
+   "r1_median_chars": 13002.5,
+   "uuid": "a61d80c3-7c59-58c6-af58-9deb4e61af23",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 71
+  },
+  {
+   "idx": 222,
+   "problem_id": "0b24e17a452b3197",
+   "stratum": 3,
+   "r1_median_chars": 15343.5,
+   "uuid": "e465e991-5d44-5382-867f-80936e91101d",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 682,
+   "it_user_tokens": 65
+  },
+  {
+   "idx": 223,
+   "problem_id": "ea73d2e9dd51735e",
+   "stratum": 4,
+   "r1_median_chars": 21319.5,
+   "uuid": "b07b3206-cd22-51e5-a67b-3d05ee6013f6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 793,
+   "it_user_tokens": 176
+  },
+  {
+   "idx": 224,
+   "problem_id": "fb9864c7f9b87168",
+   "stratum": 4,
+   "r1_median_chars": 31718.0,
+   "uuid": "68c6899f-eb62-5f64-8d0f-74683ff75297",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 839,
+   "it_user_tokens": 222
+  },
+  {
+   "idx": 225,
+   "problem_id": "23ca00be156b1490",
+   "stratum": 3,
+   "r1_median_chars": 14273.5,
+   "uuid": "6879e87b-f137-562c-900c-154910067fb2",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 99
+  },
+  {
+   "idx": 226,
+   "problem_id": "e601b6d846931a68",
+   "stratum": 1,
+   "r1_median_chars": 4113.0,
+   "uuid": "617fa497-0f5f-5b15-9ba8-fe95c2dd6b4c",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 676,
+   "it_user_tokens": 60
+  },
+  {
+   "idx": 227,
+   "problem_id": "cc37640eaf2c07f8",
+   "stratum": 4,
+   "r1_median_chars": 21610.5,
+   "uuid": "d63a30ac-f659-5ea6-a597-82736ad875e3",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 73
+  },
+  {
+   "idx": 228,
+   "problem_id": "b651f06e7ead5b07",
+   "stratum": 1,
+   "r1_median_chars": 2081.0,
+   "uuid": "f062f053-859c-5001-b36a-9394dac50478",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 229,
+   "problem_id": "ab0f8e0600297dab",
+   "stratum": 3,
+   "r1_median_chars": 14649.0,
+   "uuid": "a210057f-e8e2-53be-b9d8-00144cff03cb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 654,
+   "it_user_tokens": 37
+  },
+  {
+   "idx": 230,
+   "problem_id": "b8c56d30a5f751de",
+   "stratum": 4,
+   "r1_median_chars": 57299.0,
+   "uuid": "0a4af3f1-4eb2-588c-8403-4f11974a6624",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 721,
+   "it_user_tokens": 105
+  },
+  {
+   "idx": 231,
+   "problem_id": "16f16069483e5f4e",
+   "stratum": 4,
+   "r1_median_chars": 34370.5,
+   "uuid": "ab4c63e6-90d8-515c-a47b-b9390f8c75ff",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 735,
+   "it_user_tokens": 119
+  },
+  {
+   "idx": 232,
+   "problem_id": "7bcbb1acd3802592",
+   "stratum": 1,
+   "r1_median_chars": 5227.5,
+   "uuid": "28df2abe-597d-5f95-b820-7bf259323f16",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 734,
+   "it_user_tokens": 117
+  },
+  {
+   "idx": 233,
+   "problem_id": "363844f13ee90104",
+   "stratum": 1,
+   "r1_median_chars": 7224.0,
+   "uuid": "d69b48a6-1074-50e7-ac00-a3bc9c467a49",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 675,
+   "it_user_tokens": 58
+  },
+  {
+   "idx": 234,
+   "problem_id": "565ee5b6603c383e",
+   "stratum": 3,
+   "r1_median_chars": 15076.0,
+   "uuid": "eef218cf-2c5e-592c-8e0b-26816e3a526e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 762,
+   "it_user_tokens": 145
+  },
+  {
+   "idx": 235,
+   "problem_id": "1c7b1448cfcc9f5c",
+   "stratum": 3,
+   "r1_median_chars": 20204.0,
+   "uuid": "e98fd415-f473-53cb-81f6-3b00abf733f8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 659,
+   "it_user_tokens": 43
+  },
+  {
+   "idx": 236,
+   "problem_id": "b4d8c3471c541083",
+   "stratum": 3,
+   "r1_median_chars": 17045.5,
+   "uuid": "4c8096e4-840a-5e1c-a0ad-1c2fd4d5c6c6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 666,
+   "it_user_tokens": 50
+  },
+  {
+   "idx": 237,
+   "problem_id": "ba238d48bd25aebd",
+   "stratum": 3,
+   "r1_median_chars": 15757.5,
+   "uuid": "03c38f2e-a5f7-5fb3-bd69-3bf828f63e00",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 739,
+   "it_user_tokens": 123
+  },
+  {
+   "idx": 238,
+   "problem_id": "976d418434199888",
+   "stratum": 3,
+   "r1_median_chars": 21026.0,
+   "uuid": "ca5bf315-b697-5ffd-bc5f-cf924a082836",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 239,
+   "problem_id": "de52983aba17aefa",
+   "stratum": 3,
+   "r1_median_chars": 17034.0,
+   "uuid": "9317b218-e6c9-594b-bc40-c6b110fdd071",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 718,
+   "it_user_tokens": 102
+  },
+  {
+   "idx": 240,
+   "problem_id": "9195e541bcb09d9f",
+   "stratum": 2,
+   "r1_median_chars": 7452.5,
+   "uuid": "e15b2f4d-ce92-56d7-996f-9d889a683758",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 740,
+   "it_user_tokens": 124
+  },
+  {
+   "idx": 241,
+   "problem_id": "dc72977476235de1",
+   "stratum": 2,
+   "r1_median_chars": 11629.5,
+   "uuid": "203348f1-6876-5ec0-8d69-8d2a2d0ccec3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 752,
+   "it_user_tokens": 136
+  },
+  {
+   "idx": 242,
+   "problem_id": "4da225436546761c",
+   "stratum": 1,
+   "r1_median_chars": 6448.0,
+   "uuid": "8a109aeb-534c-5585-8656-f385197a8d80",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 670,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 243,
+   "problem_id": "81ac9c895e9c81e2",
+   "stratum": 1,
+   "r1_median_chars": 5401.0,
+   "uuid": "06dde92e-9e76-5ef4-ab2e-923a642dd601",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 702,
+   "it_user_tokens": 85
+  },
+  {
+   "idx": 244,
+   "problem_id": "221286ba44914e8b",
+   "stratum": 4,
+   "r1_median_chars": 30828.5,
+   "uuid": "3f5eacb3-f8eb-590f-8995-64b024a67ab3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 767,
+   "it_user_tokens": 151
+  },
+  {
+   "idx": 245,
+   "problem_id": "58059e6730617a41",
+   "stratum": 2,
+   "r1_median_chars": 11035.0,
+   "uuid": "22abf03c-07a9-58ce-a135-3ec2b67c609d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 688,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 246,
+   "problem_id": "7b34b85a08013469",
+   "stratum": 3,
+   "r1_median_chars": 15286.5,
+   "uuid": "5cf28c88-5fb9-5a1c-9087-ce6caeb9ab9b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 247,
+   "problem_id": "413857e715cac7c8",
+   "stratum": 1,
+   "r1_median_chars": 5597.0,
+   "uuid": "2362f394-e483-5c23-96b5-56a9d6aa2ba0",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 736,
+   "it_user_tokens": 119
+  },
+  {
+   "idx": 248,
+   "problem_id": "5db489755561e6be",
+   "stratum": 1,
+   "r1_median_chars": 5114.0,
+   "uuid": "213f18cf-8403-5825-958f-a68e6d90f376",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 697,
+   "it_user_tokens": 82
+  },
+  {
+   "idx": 249,
+   "problem_id": "02cba19a82e4c0ab",
+   "stratum": 2,
+   "r1_median_chars": 9640.0,
+   "uuid": "177949e5-2bce-5d3a-afcd-2f1504c0f824",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 83
+  },
+  {
+   "idx": 250,
+   "problem_id": "b0fc3f560d112f13",
+   "stratum": 2,
+   "r1_median_chars": 12089.5,
+   "uuid": "2e48cbb7-51b6-586b-9947-cf9ab5a3d377",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 712,
+   "it_user_tokens": 96
+  },
+  {
+   "idx": 251,
+   "problem_id": "6ee144ae3afd879a",
+   "stratum": 2,
+   "r1_median_chars": 9448.0,
+   "uuid": "72362801-44d5-5a6c-b4dd-f1c86a0151bc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 764,
+   "it_user_tokens": 147
+  },
+  {
+   "idx": 252,
+   "problem_id": "639a0e13d668d728",
+   "stratum": 1,
+   "r1_median_chars": 3520.5,
+   "uuid": "c852f907-da99-56e9-aea8-93aefaddc1c8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 696,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 253,
+   "problem_id": "16fa2eaf0d0bae61",
+   "stratum": 2,
+   "r1_median_chars": 11760.5,
+   "uuid": "c3294be6-8d4f-5fd6-b9e7-af7700c65f86",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 254,
+   "problem_id": "74ace6cbf3dbab74",
+   "stratum": 2,
+   "r1_median_chars": 9244.5,
+   "uuid": "c8c912ee-a068-51b9-b13d-f38a18bd2816",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 799,
+   "it_user_tokens": 183
+  },
+  {
+   "idx": 255,
+   "problem_id": "31c382c219d19752",
+   "stratum": 3,
+   "r1_median_chars": 12722.5,
+   "uuid": "098641e5-9ddd-5944-9894-bb62a9bd0903",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 677,
+   "it_user_tokens": 60
+  },
+  {
+   "idx": 256,
+   "problem_id": "cb7ebf98787d70b6",
+   "stratum": 2,
+   "r1_median_chars": 9701.0,
+   "uuid": "0a59fb72-6fc4-5635-a3c3-a71c97315832",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 662,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 257,
+   "problem_id": "47d3c9f596c8a952",
+   "stratum": 1,
+   "r1_median_chars": 4891.5,
+   "uuid": "bca3e41b-10dd-556f-9a8c-07db245fc6b1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 97
+  },
+  {
+   "idx": 258,
+   "problem_id": "d48082190bc695e8",
+   "stratum": 4,
+   "r1_median_chars": 35195.0,
+   "uuid": "a9ee0ab8-9c4c-5872-b583-8e3b006899e6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 713,
+   "it_user_tokens": 96
+  },
+  {
+   "idx": 259,
+   "problem_id": "cb1c599e2378349b",
+   "stratum": 1,
+   "r1_median_chars": 5305.0,
+   "uuid": "7d33653a-b92e-5e89-aaa9-de21caa8f7bb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 659,
+   "it_user_tokens": 42
+  },
+  {
+   "idx": 260,
+   "problem_id": "31541d4dfba9b2eb",
+   "stratum": 1,
+   "r1_median_chars": 5823.5,
+   "uuid": "c0560615-a9a9-5f83-a3b1-5ced60dde68c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 677,
+   "it_user_tokens": 61
+  },
+  {
+   "idx": 261,
+   "problem_id": "3137b3b27361c3ca",
+   "stratum": 2,
+   "r1_median_chars": 9857.5,
+   "uuid": "282d17d3-1c6e-5e2b-8d6c-26b88f887255",
+   "openr1_source": "inequalities",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 262,
+   "problem_id": "1f8ed9be500a7940",
+   "stratum": 2,
+   "r1_median_chars": 9898.0,
+   "uuid": "787766f4-9f88-5f4b-92a2-618a66eba651",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 879,
+   "it_user_tokens": 262
+  },
+  {
+   "idx": 263,
+   "problem_id": "a5ca1c43caf5eaa4",
+   "stratum": 4,
+   "r1_median_chars": 47483.0,
+   "uuid": "a3af4b55-103e-5f8a-a834-ef24c095d3c6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 695,
+   "it_user_tokens": 79
+  },
+  {
+   "idx": 264,
+   "problem_id": "ecf84dbf2fede2ee",
+   "stratum": 3,
+   "r1_median_chars": 13413.0,
+   "uuid": "ec3f1a43-b68c-5897-b8dc-ef84201a1ba0",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 695,
+   "it_user_tokens": 79
+  },
+  {
+   "idx": 265,
+   "problem_id": "41af46597528dbf1",
+   "stratum": 1,
+   "r1_median_chars": 5037.5,
+   "uuid": "532a9987-0a86-58f8-b5d8-631a66551e2d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 709,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 266,
+   "problem_id": "d6dd7385dc9740a2",
+   "stratum": 3,
+   "r1_median_chars": 17876.0,
+   "uuid": "f3f2201b-df7f-54b1-8223-a23355f5e224",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 795,
+   "it_user_tokens": 179
+  },
+  {
+   "idx": 267,
+   "problem_id": "88dcb6c4ebda7d4c",
+   "stratum": 1,
+   "r1_median_chars": 6334.0,
+   "uuid": "c3b3a56f-398f-56ab-bce3-2997e75defcf",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 97
+  },
+  {
+   "idx": 268,
+   "problem_id": "eaddf9bee297d98a",
+   "stratum": 2,
+   "r1_median_chars": 9884.0,
+   "uuid": "93f768be-cfee-59a0-a4c6-d595678c18b5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 650,
+   "it_user_tokens": 34
+  },
+  {
+   "idx": 269,
+   "problem_id": "6237be5cfc17b432",
+   "stratum": 2,
+   "r1_median_chars": 9232.5,
+   "uuid": "085d6aa4-0dd3-5f7f-b179-4f5f6a940bb0",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 704,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 270,
+   "problem_id": "88687b0b1b4bdedc",
+   "stratum": 1,
+   "r1_median_chars": 6498.0,
+   "uuid": "65b90116-f452-5768-b2e3-8157f8b6ec77",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 271,
+   "problem_id": "d283b9d7a2bbac85",
+   "stratum": 3,
+   "r1_median_chars": 16740.5,
+   "uuid": "6d0f5bb2-e53d-5a06-af6f-17e124e8aa2c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 807,
+   "it_user_tokens": 190
+  },
+  {
+   "idx": 272,
+   "problem_id": "0a2f79c9b88d84d7",
+   "stratum": 4,
+   "r1_median_chars": 40118.5,
+   "uuid": "3bf2a302-837b-5aaa-9ee0-1a76c84d8424",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 82
+  },
+  {
+   "idx": 273,
+   "problem_id": "3c97ed1e1d40cedd",
+   "stratum": 3,
+   "r1_median_chars": 15241.0,
+   "uuid": "f3b41837-94cf-5377-832b-b32680581da1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 274,
+   "problem_id": "7fa63f55b3aadefc",
+   "stratum": 4,
+   "r1_median_chars": 29338.0,
+   "uuid": "9b8a1de6-dfa8-503a-8591-383cf0a016b2",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 275,
+   "problem_id": "f553a6d1fda80c8c",
+   "stratum": 4,
+   "r1_median_chars": 26446.0,
+   "uuid": "3d9b1b6f-7063-568d-9e93-6bd9799cb107",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 710,
+   "it_user_tokens": 93
+  },
+  {
+   "idx": 276,
+   "problem_id": "4c0c6f0702631b62",
+   "stratum": 4,
+   "r1_median_chars": 39273.5,
+   "uuid": "c9d071f0-1fa9-53d4-aacb-841fe51755b6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 807,
+   "it_user_tokens": 191
+  },
+  {
+   "idx": 277,
+   "problem_id": "4cf7652b95fd72a8",
+   "stratum": 4,
+   "r1_median_chars": 23550.0,
+   "uuid": "0d24001f-dcce-5966-9cd3-b398c17b92d1",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 720,
+   "it_user_tokens": 104
+  },
+  {
+   "idx": 278,
+   "problem_id": "be2818e097c70035",
+   "stratum": 2,
+   "r1_median_chars": 8241.5,
+   "uuid": "ea6d7c37-951d-56e5-80f2-a51fc64d5407",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 659,
+   "it_user_tokens": 42
+  },
+  {
+   "idx": 279,
+   "problem_id": "115245cf5984de23",
+   "stratum": 3,
+   "r1_median_chars": 13819.5,
+   "uuid": "88379edd-48bc-5765-b91d-950189d36984",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 719,
+   "it_user_tokens": 103
+  },
+  {
+   "idx": 280,
+   "problem_id": "e816249cd1690826",
+   "stratum": 3,
+   "r1_median_chars": 18814.5,
+   "uuid": "c7185ee8-a01f-5a24-bc0f-3929bd537467",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 742,
+   "it_user_tokens": 126
+  },
+  {
+   "idx": 281,
+   "problem_id": "7c78483fa682e0de",
+   "stratum": 4,
+   "r1_median_chars": 28246.0,
+   "uuid": "4fe47d05-fc25-5150-8428-ed99906a45c0",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 282,
+   "problem_id": "b63b5cfb61c41071",
+   "stratum": 1,
+   "r1_median_chars": 4808.0,
+   "uuid": "fb8ea466-5339-528d-9d68-1c5bd5558cb4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 700,
+   "it_user_tokens": 83
+  },
+  {
+   "idx": 283,
+   "problem_id": "7b5ef4b4c71ab8e9",
+   "stratum": 2,
+   "r1_median_chars": 10133.0,
+   "uuid": "294b94ae-fd48-56a1-97e4-bc93a372ccba",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 681,
+   "it_user_tokens": 64
+  },
+  {
+   "idx": 284,
+   "problem_id": "a2b0090591302cf5",
+   "stratum": 3,
+   "r1_median_chars": 19882.0,
+   "uuid": "668291c6-9af6-5aa5-b82a-e23e62811770",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 722,
+   "it_user_tokens": 106
+  },
+  {
+   "idx": 285,
+   "problem_id": "19a0fb863e26b04f",
+   "stratum": 3,
+   "r1_median_chars": 12989.0,
+   "uuid": "04b856e7-f45f-5973-ab6d-bb78fc035d6a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 697,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 286,
+   "problem_id": "ee28fc7d6d052e69",
+   "stratum": 3,
+   "r1_median_chars": 12913.0,
+   "uuid": "1ab7983e-9bec-5c5f-ac9c-f6e90a3f3a21",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 681,
+   "it_user_tokens": 64
+  },
+  {
+   "idx": 287,
+   "problem_id": "f765c81e3184f25f",
+   "stratum": 3,
+   "r1_median_chars": 13378.0,
+   "uuid": "73237ab2-8abd-5a06-a79f-8fbfc5386042",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 728,
+   "it_user_tokens": 111
+  },
+  {
+   "idx": 288,
+   "problem_id": "8bd18c7954a50366",
+   "stratum": 2,
+   "r1_median_chars": 8068.0,
+   "uuid": "66f485ce-02f4-568f-923f-ae972c6681c6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 660,
+   "it_user_tokens": 44
+  },
+  {
+   "idx": 289,
+   "problem_id": "8d788f787989de6c",
+   "stratum": 4,
+   "r1_median_chars": 24296.5,
+   "uuid": "6d8eef57-bc57-585c-921e-101a3f97dfeb",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 772,
+   "it_user_tokens": 156
+  },
+  {
+   "idx": 290,
+   "problem_id": "d21ab2d6920dcc04",
+   "stratum": 4,
+   "r1_median_chars": 25533.5,
+   "uuid": "6d1e4139-90fe-53d9-b821-6068388c3e21",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 723,
+   "it_user_tokens": 107
+  },
+  {
+   "idx": 291,
+   "problem_id": "3a88e683d8a63a01",
+   "stratum": 1,
+   "r1_median_chars": 4359.5,
+   "uuid": "485f7b3e-3dbb-5eb2-9768-b0b651b6fe8e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 673,
+   "it_user_tokens": 57
+  },
+  {
+   "idx": 292,
+   "problem_id": "e5219bc81f4c19bd",
+   "stratum": 2,
+   "r1_median_chars": 8316.5,
+   "uuid": "caae8c21-a372-530e-ae85-d9a4f19d4927",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 678,
+   "it_user_tokens": 61
+  },
+  {
+   "idx": 293,
+   "problem_id": "c265db192d746ac4",
+   "stratum": 4,
+   "r1_median_chars": 39271.0,
+   "uuid": "16d14503-5129-5525-966d-b1991eb98b14",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 732,
+   "it_user_tokens": 116
+  },
+  {
+   "idx": 294,
+   "problem_id": "b20e95bde515f9e1",
+   "stratum": 2,
+   "r1_median_chars": 10057.5,
+   "uuid": "f5956494-6ff9-5bae-8eed-1e3f05630269",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 295,
+   "problem_id": "eaf7e886497435b8",
+   "stratum": 4,
+   "r1_median_chars": 31836.5,
+   "uuid": "42ee0cfb-1ebc-540c-9fdd-0df1a7b51923",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 741,
+   "it_user_tokens": 124
+  },
+  {
+   "idx": 296,
+   "problem_id": "7ef496d1c8cc43eb",
+   "stratum": 2,
+   "r1_median_chars": 9473.5,
+   "uuid": "b63049a1-a85e-5058-a799-dbaa03d513d4",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 744,
+   "it_user_tokens": 128
+  },
+  {
+   "idx": 297,
+   "problem_id": "f7b3621c55421007",
+   "stratum": 2,
+   "r1_median_chars": 7475.5,
+   "uuid": "080697e7-4c1c-5a14-9072-e3a140d57441",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 67
+  },
+  {
+   "idx": 298,
+   "problem_id": "9cc06e6a7b0169a4",
+   "stratum": 3,
+   "r1_median_chars": 14716.0,
+   "uuid": "554e2d26-ac7b-54e2-a42d-993944b6848d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 775,
+   "it_user_tokens": 158
+  },
+  {
+   "idx": 299,
+   "problem_id": "0764d394696a5b71",
+   "stratum": 4,
+   "r1_median_chars": 39809.0,
+   "uuid": "5d84a712-fcca-5ff2-ad93-471f0f759f4f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 882,
+   "it_user_tokens": 265
+  },
+  {
+   "idx": 300,
+   "problem_id": "996bbde3086a43b0",
+   "stratum": 2,
+   "r1_median_chars": 7635.0,
+   "uuid": "0324c8f6-10c9-52aa-8be5-3cf0cf0ae826",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 710,
+   "it_user_tokens": 93
+  },
+  {
+   "idx": 301,
+   "problem_id": "93e050832f61286b",
+   "stratum": 4,
+   "r1_median_chars": 24841.5,
+   "uuid": "1205b72b-c23f-5063-bceb-4a3cc5343eb3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 302,
+   "problem_id": "e6c740c82a2041e6",
+   "stratum": 4,
+   "r1_median_chars": 23466.5,
+   "uuid": "7894b89b-1b2a-5e03-87e9-517dcfeeaf34",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 682,
+   "it_user_tokens": 65
+  },
+  {
+   "idx": 303,
+   "problem_id": "7ca50121399bfdf7",
+   "stratum": 2,
+   "r1_median_chars": 10382.0,
+   "uuid": "2401fb5f-9764-5a83-b63a-0b5efe1ce22c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 653,
+   "it_user_tokens": 36
+  },
+  {
+   "idx": 304,
+   "problem_id": "a98514e8718bd71f",
+   "stratum": 1,
+   "r1_median_chars": 5587.0,
+   "uuid": "9cad088c-7076-58f2-9f40-02eac096f02e",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 710,
+   "it_user_tokens": 94
+  },
+  {
+   "idx": 305,
+   "problem_id": "81d2b63041e5214f",
+   "stratum": 4,
+   "r1_median_chars": 33626.0,
+   "uuid": "c45273d1-2edc-53c2-88de-43038d8f1794",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 676,
+   "it_user_tokens": 60
+  },
+  {
+   "idx": 306,
+   "problem_id": "5253750fd69bf706",
+   "stratum": 4,
+   "r1_median_chars": 31333.0,
+   "uuid": "99a6953a-779b-51a5-ac31-ae61e117184d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 83
+  },
+  {
+   "idx": 307,
+   "problem_id": "b934a1e5771d0e8a",
+   "stratum": 4,
+   "r1_median_chars": 33407.5,
+   "uuid": "861b9c12-4d55-5c11-ba09-183f7b263668",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 697,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 308,
+   "problem_id": "9384f22a550a00aa",
+   "stratum": 2,
+   "r1_median_chars": 10012.0,
+   "uuid": "438159e9-7560-5459-b87a-d0fec955ad02",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 675,
+   "it_user_tokens": 58
+  },
+  {
+   "idx": 309,
+   "problem_id": "8dd29c87716abd12",
+   "stratum": 1,
+   "r1_median_chars": 7321.0,
+   "uuid": "bd9180fd-e737-56de-a2d1-f3c53320b3a4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 662,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 310,
+   "problem_id": "cf3e7a060eb40939",
+   "stratum": 1,
+   "r1_median_chars": 6546.5,
+   "uuid": "9883ccbf-0307-58c7-9aa6-6015f613afce",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 311,
+   "problem_id": "0b5bee0af75880ee",
+   "stratum": 4,
+   "r1_median_chars": 30117.0,
+   "uuid": "8e9279e0-89f0-5598-aa95-dfca7d059d58",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 658,
+   "it_user_tokens": 41
+  },
+  {
+   "idx": 312,
+   "problem_id": "8ff146f514c0c4d6",
+   "stratum": 4,
+   "r1_median_chars": 38536.5,
+   "uuid": "964848ed-dc0d-5fcd-8e32-7e8e662a330c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 313,
+   "problem_id": "6ad24fde4a64e2a6",
+   "stratum": 3,
+   "r1_median_chars": 16429.5,
+   "uuid": "b9e7a0d3-df3d-5f89-ad3e-daa9daa7ad99",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 655,
+   "it_user_tokens": 39
+  },
+  {
+   "idx": 314,
+   "problem_id": "3eedabc90fde89ba",
+   "stratum": 3,
+   "r1_median_chars": 13027.0,
+   "uuid": "745791df-6e04-5a4b-9316-c28ebe59440c",
+   "openr1_source": "amc_aime",
+   "sft_prompt_tokens": 725,
+   "it_user_tokens": 109
+  },
+  {
+   "idx": 315,
+   "problem_id": "d980e2ef1d29c186",
+   "stratum": 3,
+   "r1_median_chars": 19918.0,
+   "uuid": "328fb6e7-d03f-5000-8775-4a9a73cd14e9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 694,
+   "it_user_tokens": 77
+  },
+  {
+   "idx": 316,
+   "problem_id": "570c199253f34a3e",
+   "stratum": 3,
+   "r1_median_chars": 20879.5,
+   "uuid": "a2ed9888-97a4-5a5c-81ab-dda54c285166",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 694,
+   "it_user_tokens": 78
+  },
+  {
+   "idx": 317,
+   "problem_id": "bfbf44b16e08d69d",
+   "stratum": 1,
+   "r1_median_chars": 7053.0,
+   "uuid": "c46e199d-3267-5e27-89d1-d2dbdda4edde",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 728,
+   "it_user_tokens": 112
+  },
+  {
+   "idx": 318,
+   "problem_id": "1c659db86a7bfcb5",
+   "stratum": 4,
+   "r1_median_chars": 32657.5,
+   "uuid": "3cd7b2be-7971-574d-aca0-af24cd388423",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 1041,
+   "it_user_tokens": 425
+  },
+  {
+   "idx": 319,
+   "problem_id": "652ccdf8a9fd541c",
+   "stratum": 4,
+   "r1_median_chars": 29923.0,
+   "uuid": "5f74b62d-e889-598d-a971-b6b70aa46e90",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 753,
+   "it_user_tokens": 136
+  },
+  {
+   "idx": 320,
+   "problem_id": "45cbc0cc61c2746e",
+   "stratum": 2,
+   "r1_median_chars": 8203.0,
+   "uuid": "e857f8f7-c91a-51df-bc4e-5c97860c760d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 668,
+   "it_user_tokens": 51
+  },
+  {
+   "idx": 321,
+   "problem_id": "191993bc38ed8ce3",
+   "stratum": 1,
+   "r1_median_chars": 4007.0,
+   "uuid": "fe3e34ac-b789-5e75-8244-43cf2c024d40",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 322,
+   "problem_id": "d51598eee3f6e4c0",
+   "stratum": 3,
+   "r1_median_chars": 14295.0,
+   "uuid": "e60e0785-b1fd-5a4a-b3bb-f58431c6d6c8",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 729,
+   "it_user_tokens": 113
+  },
+  {
+   "idx": 323,
+   "problem_id": "f6f27ba470bd1283",
+   "stratum": 4,
+   "r1_median_chars": 22184.0,
+   "uuid": "91fd8aba-2a8c-53c4-a546-bce6caba690c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 698,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 324,
+   "problem_id": "18bb5ff7140b3957",
+   "stratum": 3,
+   "r1_median_chars": 16472.0,
+   "uuid": "cf257292-799d-51ba-8e2c-7f395b32faa2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 742,
+   "it_user_tokens": 125
+  },
+  {
+   "idx": 325,
+   "problem_id": "d7799fc8a8369eab",
+   "stratum": 4,
+   "r1_median_chars": 23921.0,
+   "uuid": "d8f4d122-6337-5548-9411-84eaf37052fc",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 326,
+   "problem_id": "1ca9a54a5995c9ea",
+   "stratum": 4,
+   "r1_median_chars": 38372.0,
+   "uuid": "6cb92773-3eb6-5f73-8f0c-68607dca4fa8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 696,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 327,
+   "problem_id": "54cd186656fd490e",
+   "stratum": 3,
+   "r1_median_chars": 17790.5,
+   "uuid": "e993a15b-feeb-5270-96c7-56c831afe18e",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 677,
+   "it_user_tokens": 60
+  },
+  {
+   "idx": 328,
+   "problem_id": "ec35b03f1f1371f4",
+   "stratum": 2,
+   "r1_median_chars": 8666.0,
+   "uuid": "fa0d74b3-c9df-5db4-b44e-6139b79db872",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 669,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 329,
+   "problem_id": "f4ee8a5c1d2e2026",
+   "stratum": 3,
+   "r1_median_chars": 16416.0,
+   "uuid": "ef2b7619-aa29-5036-9814-cb72c88b895a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 67
+  },
+  {
+   "idx": 330,
+   "problem_id": "1c76d164e007de04",
+   "stratum": 2,
+   "r1_median_chars": 10404.0,
+   "uuid": "5fd0decf-e7e7-5127-a7aa-4bc180076bfa",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 331,
+   "problem_id": "f0554df7381a6c28",
+   "stratum": 3,
+   "r1_median_chars": 14677.5,
+   "uuid": "3a4408e7-1f96-54c8-a323-d712a626e53d",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 754,
+   "it_user_tokens": 137
+  },
+  {
+   "idx": 332,
+   "problem_id": "c0baa24a2f56cfb9",
+   "stratum": 3,
+   "r1_median_chars": 14307.5,
+   "uuid": "6134838c-3ea1-5181-8a21-13c2aae4406b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 671,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 333,
+   "problem_id": "6254ebd3700de199",
+   "stratum": 1,
+   "r1_median_chars": 6087.5,
+   "uuid": "375c5f9d-2632-5ca0-a590-e71d92f4f4f8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 709,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 334,
+   "problem_id": "346702ce85e96939",
+   "stratum": 4,
+   "r1_median_chars": 29330.0,
+   "uuid": "dc04fe3c-06fb-5986-93ca-ef00a96e7aa6",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 335,
+   "problem_id": "0fee6deb6701fd1d",
+   "stratum": 2,
+   "r1_median_chars": 8176.0,
+   "uuid": "eb98c43f-db0e-53b8-a413-c458db4a62fd",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 731,
+   "it_user_tokens": 114
+  },
+  {
+   "idx": 336,
+   "problem_id": "463e0e8dddd8ce68",
+   "stratum": 2,
+   "r1_median_chars": 8439.5,
+   "uuid": "57046872-b677-5d95-a9c6-79ad178a55b4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 678,
+   "it_user_tokens": 62
+  },
+  {
+   "idx": 337,
+   "problem_id": "f97a9a756996f80d",
+   "stratum": 3,
+   "r1_median_chars": 17893.0,
+   "uuid": "cafbfa42-4a2a-5b3e-9434-83951d4c59fe",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 338,
+   "problem_id": "a5d6d189547c19a1",
+   "stratum": 2,
+   "r1_median_chars": 10009.5,
+   "uuid": "8c3114a7-b1a6-5f83-a0b8-aee90c601ade",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 339,
+   "problem_id": "365d970196db75d1",
+   "stratum": 1,
+   "r1_median_chars": 4924.0,
+   "uuid": "f7fc9fe4-dbf9-50eb-b9e0-cb664311f8d8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 676,
+   "it_user_tokens": 59
+  },
+  {
+   "idx": 340,
+   "problem_id": "b5f0e3796a0fc03b",
+   "stratum": 1,
+   "r1_median_chars": 7066.0,
+   "uuid": "c0f70201-c68c-54b0-8b66-7ce784779938",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 655,
+   "it_user_tokens": 39
+  },
+  {
+   "idx": 341,
+   "problem_id": "2e78569dc1e2b6d2",
+   "stratum": 3,
+   "r1_median_chars": 13495.5,
+   "uuid": "fb78381e-a74c-5b20-aa82-8b26da333633",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 769,
+   "it_user_tokens": 153
+  },
+  {
+   "idx": 342,
+   "problem_id": "8aa907bbbdb586c0",
+   "stratum": 1,
+   "r1_median_chars": 4097.5,
+   "uuid": "a34136b1-55ac-5254-b51e-8e62ddaa654c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 71
+  },
+  {
+   "idx": 343,
+   "problem_id": "b6488338c0465ad4",
+   "stratum": 2,
+   "r1_median_chars": 9702.0,
+   "uuid": "aec027e8-00ea-52be-b90b-1bbfb86f288d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 668,
+   "it_user_tokens": 51
+  },
+  {
+   "idx": 344,
+   "problem_id": "783ee71ac67d59c6",
+   "stratum": 4,
+   "r1_median_chars": 42281.0,
+   "uuid": "e9931219-a69f-5b9c-9e56-2d2af0ad6153",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 747,
+   "it_user_tokens": 130
+  },
+  {
+   "idx": 345,
+   "problem_id": "6d4e7f918ff1848b",
+   "stratum": 1,
+   "r1_median_chars": 4375.0,
+   "uuid": "aae29244-1559-5a56-89b3-8ca30fd30d56",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 681,
+   "it_user_tokens": 65
+  },
+  {
+   "idx": 346,
+   "problem_id": "59d4157b801eac3a",
+   "stratum": 3,
+   "r1_median_chars": 14636.0,
+   "uuid": "e7ca9347-fa9d-568f-9653-4add61633847",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 347,
+   "problem_id": "371a3db9b25383c2",
+   "stratum": 4,
+   "r1_median_chars": 29217.0,
+   "uuid": "c14fbc97-794f-57a1-9f70-788d440e3ef8",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 659,
+   "it_user_tokens": 43
+  },
+  {
+   "idx": 348,
+   "problem_id": "3bf68b0008c37ea0",
+   "stratum": 1,
+   "r1_median_chars": 5182.5,
+   "uuid": "0290f607-5ef9-50f4-a9ea-7f74e75c4b07",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 703,
+   "it_user_tokens": 87
+  },
+  {
+   "idx": 349,
+   "problem_id": "9784cd90cf757fea",
+   "stratum": 4,
+   "r1_median_chars": 33529.0,
+   "uuid": "04ad5433-2bc9-5439-aa79-86c1b9b993f2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 704,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 350,
+   "problem_id": "e84d2d8927c499ed",
+   "stratum": 4,
+   "r1_median_chars": 46526.0,
+   "uuid": "eb875e82-a8a1-5235-a836-b389c15cce16",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 799,
+   "it_user_tokens": 182
+  },
+  {
+   "idx": 351,
+   "problem_id": "adec07c679a68078",
+   "stratum": 3,
+   "r1_median_chars": 12623.5,
+   "uuid": "23c891a7-7328-52a6-bb23-5ad93c105bd1",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 666,
+   "it_user_tokens": 49
+  },
+  {
+   "idx": 352,
+   "problem_id": "865569ad0929189e",
+   "stratum": 2,
+   "r1_median_chars": 10165.5,
+   "uuid": "2532f796-5209-5b27-b828-30cf0f33ee8f",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 67
+  },
+  {
+   "idx": 353,
+   "problem_id": "083c84f1929a374a",
+   "stratum": 1,
+   "r1_median_chars": 6715.5,
+   "uuid": "f20887b2-0d75-5052-bee2-5ecb8e4c3e0f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 730,
+   "it_user_tokens": 115
+  },
+  {
+   "idx": 354,
+   "problem_id": "4bfd34de64e0ad77",
+   "stratum": 3,
+   "r1_median_chars": 21218.5,
+   "uuid": "c3257b5b-3ec3-5d3c-bae3-078d290eee2c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 702,
+   "it_user_tokens": 85
+  },
+  {
+   "idx": 355,
+   "problem_id": "cb19fa525a2050c8",
+   "stratum": 4,
+   "r1_median_chars": 28514.0,
+   "uuid": "dbcd7825-1a8d-5de6-b145-5c8fd06b419c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 732,
+   "it_user_tokens": 115
+  },
+  {
+   "idx": 356,
+   "problem_id": "dec3c3a0c5351feb",
+   "stratum": 2,
+   "r1_median_chars": 7736.5,
+   "uuid": "cbe92677-3b4f-534d-959d-259c0f7e1bf9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 697,
+   "it_user_tokens": 80
+  },
+  {
+   "idx": 357,
+   "problem_id": "efca18d77fe0923b",
+   "stratum": 1,
+   "r1_median_chars": 5082.0,
+   "uuid": "b68fe6e4-4195-547d-92b6-9b8f429d4048",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 682,
+   "it_user_tokens": 66
+  },
+  {
+   "idx": 358,
+   "problem_id": "863653cc52e3bbba",
+   "stratum": 4,
+   "r1_median_chars": 37036.0,
+   "uuid": "c2331e89-210c-543d-b128-483f4545fb3f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 659,
+   "it_user_tokens": 42
+  },
+  {
+   "idx": 359,
+   "problem_id": "79a6554e28380f5b",
+   "stratum": 1,
+   "r1_median_chars": 4994.5,
+   "uuid": "8f2e0dd6-6f61-53b6-b99e-cf66ce2109a8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 708,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 360,
+   "problem_id": "a4c89bec135af744",
+   "stratum": 2,
+   "r1_median_chars": 8304.0,
+   "uuid": "595f53c0-394b-5631-ae1e-dafedfeda59a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 661,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 361,
+   "problem_id": "bf1946b02ee40844",
+   "stratum": 2,
+   "r1_median_chars": 9968.5,
+   "uuid": "f728f571-3e57-5fb8-9e9f-b84feeab134c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 97
+  },
+  {
+   "idx": 362,
+   "problem_id": "07714d96c470d0a5",
+   "stratum": 2,
+   "r1_median_chars": 10132.0,
+   "uuid": "9c3393d1-3e66-5aa3-8e84-29ecec066823",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 363,
+   "problem_id": "4d670358fc79ba8f",
+   "stratum": 3,
+   "r1_median_chars": 12638.5,
+   "uuid": "5c5e7d83-99b6-51b9-8b6a-4bb14c745800",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 697,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 364,
+   "problem_id": "1c93524e0e9fb078",
+   "stratum": 1,
+   "r1_median_chars": 4007.0,
+   "uuid": "bcbc66f8-08a8-5c79-b70b-3cb333fe4f83",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 748,
+   "it_user_tokens": 131
+  },
+  {
+   "idx": 365,
+   "problem_id": "c772289f53682e40",
+   "stratum": 4,
+   "r1_median_chars": 25769.0,
+   "uuid": "3a81b7a7-b839-59ca-86f4-995d77280956",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 366,
+   "problem_id": "15310b5a42b5b26b",
+   "stratum": 4,
+   "r1_median_chars": 24084.0,
+   "uuid": "0da78963-4b34-5c6f-9620-454568cff380",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 367,
+   "problem_id": "e0c055683212b223",
+   "stratum": 2,
+   "r1_median_chars": 11910.0,
+   "uuid": "3444891c-e8b3-55b1-a092-3d21ec75e1ea",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 700,
+   "it_user_tokens": 84
+  },
+  {
+   "idx": 368,
+   "problem_id": "2569d74976bad846",
+   "stratum": 3,
+   "r1_median_chars": 13629.5,
+   "uuid": "26fe2590-bbcf-57c3-9878-b91d08fec1f9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 645,
+   "it_user_tokens": 28
+  },
+  {
+   "idx": 369,
+   "problem_id": "fa543f72af16e364",
+   "stratum": 2,
+   "r1_median_chars": 11394.0,
+   "uuid": "7a1e3f51-ad9e-5aa6-ae6a-fb9558a00fc7",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 56
+  },
+  {
+   "idx": 370,
+   "problem_id": "f979b781ab31ba3d",
+   "stratum": 3,
+   "r1_median_chars": 13143.0,
+   "uuid": "7151abc8-34af-506d-adc2-66d688d46198",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 654,
+   "it_user_tokens": 37
+  },
+  {
+   "idx": 371,
+   "problem_id": "88bf885429a35c33",
+   "stratum": 4,
+   "r1_median_chars": 41401.0,
+   "uuid": "19f583ee-fb83-544e-8bc1-98f2a2f223b6",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 729,
+   "it_user_tokens": 113
+  },
+  {
+   "idx": 372,
+   "problem_id": "848b25a4765a80eb",
+   "stratum": 3,
+   "r1_median_chars": 15152.5,
+   "uuid": "caec1407-9c82-548a-b4e5-f7d766a76dae",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 668,
+   "it_user_tokens": 52
+  },
+  {
+   "idx": 373,
+   "problem_id": "8ed9b416b5686b77",
+   "stratum": 2,
+   "r1_median_chars": 9883.5,
+   "uuid": "7764c38a-959b-594e-96b6-247cc6a5a752",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 731,
+   "it_user_tokens": 114
+  },
+  {
+   "idx": 374,
+   "problem_id": "7ce8a35e2763da09",
+   "stratum": 3,
+   "r1_median_chars": 12791.0,
+   "uuid": "16f07638-5c5b-512d-bdef-cb088f36eac7",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 765,
+   "it_user_tokens": 148
+  },
+  {
+   "idx": 375,
+   "problem_id": "0dde069fd48225a0",
+   "stratum": 3,
+   "r1_median_chars": 20029.5,
+   "uuid": "ba5ea675-7cbe-5dd6-bb37-1f1825aed519",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 720,
+   "it_user_tokens": 104
+  },
+  {
+   "idx": 376,
+   "problem_id": "e86364926bcb3073",
+   "stratum": 4,
+   "r1_median_chars": 36356.5,
+   "uuid": "0d75cee3-d701-552f-ad96-409fd1f43839",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 377,
+   "problem_id": "1bbbc486159e26bd",
+   "stratum": 1,
+   "r1_median_chars": 5266.5,
+   "uuid": "5e97a7a0-13fb-52e8-95b0-545c080ab99b",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 708,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 378,
+   "problem_id": "bfa49fd58ff2e985",
+   "stratum": 2,
+   "r1_median_chars": 10404.5,
+   "uuid": "b619e2fe-9f73-5b62-abd9-f25fd3acb91f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 730,
+   "it_user_tokens": 113
+  },
+  {
+   "idx": 379,
+   "problem_id": "60fc8581126a6e8c",
+   "stratum": 2,
+   "r1_median_chars": 9961.0,
+   "uuid": "47999174-f733-5647-9ad0-2696bb9139b3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 380,
+   "problem_id": "1b20c909527b6c5c",
+   "stratum": 4,
+   "r1_median_chars": 24489.5,
+   "uuid": "f8139ba4-4d1f-552c-a0b2-638f97a17f06",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 381,
+   "problem_id": "f35a6e2115dcb092",
+   "stratum": 2,
+   "r1_median_chars": 8854.5,
+   "uuid": "d7641b38-1b18-530c-aec1-c975a3b33f27",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 655,
+   "it_user_tokens": 38
+  },
+  {
+   "idx": 382,
+   "problem_id": "b2cc01228d6b22bd",
+   "stratum": 1,
+   "r1_median_chars": 6503.0,
+   "uuid": "ae0e9785-e92c-59c3-bed3-cf789e116156",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 749,
+   "it_user_tokens": 132
+  },
+  {
+   "idx": 383,
+   "problem_id": "28797bfe749e2ff2",
+   "stratum": 3,
+   "r1_median_chars": 16348.5,
+   "uuid": "aa315cbf-18e7-59a7-825b-483be36335a6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 763,
+   "it_user_tokens": 146
+  },
+  {
+   "idx": 384,
+   "problem_id": "4d16fbdd978a23f6",
+   "stratum": 3,
+   "r1_median_chars": 17348.0,
+   "uuid": "da5bc503-e968-5c74-ae71-0f5e830ca8ef",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 645,
+   "it_user_tokens": 28
+  },
+  {
+   "idx": 385,
+   "problem_id": "3050333a7f9858a2",
+   "stratum": 4,
+   "r1_median_chars": 22138.0,
+   "uuid": "760080a2-39a2-5180-84c6-754f53807784",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 386,
+   "problem_id": "d609cecb80117b6b",
+   "stratum": 1,
+   "r1_median_chars": 6215.5,
+   "uuid": "0535ad98-7f01-5d0a-9be1-9c96cf8909a1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 82
+  },
+  {
+   "idx": 387,
+   "problem_id": "64ee2e92594fe430",
+   "stratum": 1,
+   "r1_median_chars": 6524.0,
+   "uuid": "1e5ce890-4c76-5c8b-9d87-ab87e8e9da1e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 660,
+   "it_user_tokens": 44
+  },
+  {
+   "idx": 388,
+   "problem_id": "d61afad65677732b",
+   "stratum": 1,
+   "r1_median_chars": 4957.0,
+   "uuid": "e84f0bcc-85ea-5e3d-ba1b-449fe3963653",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 662,
+   "it_user_tokens": 45
+  },
+  {
+   "idx": 389,
+   "problem_id": "cbcabf03e33309eb",
+   "stratum": 2,
+   "r1_median_chars": 8747.0,
+   "uuid": "cb1be30e-4e84-56d0-a8ce-36ffdceab437",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 713,
+   "it_user_tokens": 96
+  },
+  {
+   "idx": 390,
+   "problem_id": "7605063838e85af4",
+   "stratum": 3,
+   "r1_median_chars": 19350.5,
+   "uuid": "558107cd-33cc-5eee-adc6-143bef759abb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 391,
+   "problem_id": "8a0261afd3cc5009",
+   "stratum": 1,
+   "r1_median_chars": 1992.0,
+   "uuid": "63cdfd89-97fe-57b9-bac1-b61e82fae413",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 392,
+   "problem_id": "a9301b0dd93cc960",
+   "stratum": 1,
+   "r1_median_chars": 3582.0,
+   "uuid": "34ef0426-d8cc-5578-a0f7-5c95a553892f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 688,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 393,
+   "problem_id": "faf88a4aceac00af",
+   "stratum": 4,
+   "r1_median_chars": 31176.0,
+   "uuid": "50c5ac93-dc4a-539a-90c3-2503d9ee08b1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 676,
+   "it_user_tokens": 60
+  },
+  {
+   "idx": 394,
+   "problem_id": "0d9d6ce8fd845f6b",
+   "stratum": 2,
+   "r1_median_chars": 11333.5,
+   "uuid": "cd547085-bdb1-5b52-a12f-a72ddaef69aa",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 724,
+   "it_user_tokens": 107
+  },
+  {
+   "idx": 395,
+   "problem_id": "c89a56d92c563143",
+   "stratum": 3,
+   "r1_median_chars": 16487.0,
+   "uuid": "1f8e0eeb-72e5-56f6-b397-668d0c28b685",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 818,
+   "it_user_tokens": 202
+  },
+  {
+   "idx": 396,
+   "problem_id": "292d1630334a2014",
+   "stratum": 1,
+   "r1_median_chars": 5292.5,
+   "uuid": "28d24069-74f3-5649-83d1-893ac44d9ae8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 698,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 397,
+   "problem_id": "df4e55e7485a962b",
+   "stratum": 2,
+   "r1_median_chars": 8708.5,
+   "uuid": "841b60ac-5a85-5041-8fda-65685a5efa0f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 773,
+   "it_user_tokens": 156
+  },
+  {
+   "idx": 398,
+   "problem_id": "d9f232da563b91cd",
+   "stratum": 2,
+   "r1_median_chars": 10784.0,
+   "uuid": "fc8537f6-f1d9-5759-b683-43aab01f4e39",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 399,
+   "problem_id": "89c6e25e052d05ce",
+   "stratum": 1,
+   "r1_median_chars": 3664.0,
+   "uuid": "6d12b691-bdfb-510b-82f1-a635ad28b12a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 794,
+   "it_user_tokens": 178
+  },
+  {
+   "idx": 400,
+   "problem_id": "800e4999b4483307",
+   "stratum": 4,
+   "r1_median_chars": 23034.0,
+   "uuid": "d9d81dd2-8d06-5bb6-a7bc-5036f6026ebe",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 798,
+   "it_user_tokens": 181
+  },
+  {
+   "idx": 401,
+   "problem_id": "6168ff0261e0ff7a",
+   "stratum": 4,
+   "r1_median_chars": 21860.0,
+   "uuid": "5cbac12d-ba06-5694-914c-4ce75b67eb1c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 782,
+   "it_user_tokens": 166
+  },
+  {
+   "idx": 402,
+   "problem_id": "8d08b08738c21a99",
+   "stratum": 4,
+   "r1_median_chars": 40313.0,
+   "uuid": "87748748-31e8-53ef-99fa-a5a8fc1cf161",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 403,
+   "problem_id": "dfc842204a35e32f",
+   "stratum": 2,
+   "r1_median_chars": 7912.5,
+   "uuid": "0c7bec49-4fdb-5fdf-b84f-957861c8c80d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 74
+  },
+  {
+   "idx": 404,
+   "problem_id": "bf592ed0e8a0950b",
+   "stratum": 3,
+   "r1_median_chars": 12800.5,
+   "uuid": "fd8b9518-ef95-566f-9e6a-f442f9745e1d",
+   "openr1_source": "inequalities",
+   "sft_prompt_tokens": 682,
+   "it_user_tokens": 66
+  },
+  {
+   "idx": 405,
+   "problem_id": "42de198bc0b9f2a0",
+   "stratum": 1,
+   "r1_median_chars": 6469.0,
+   "uuid": "92dac340-d567-59fb-8dcd-7e882797408c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 768,
+   "it_user_tokens": 152
+  },
+  {
+   "idx": 406,
+   "problem_id": "9a16ec040763478a",
+   "stratum": 1,
+   "r1_median_chars": 3520.0,
+   "uuid": "2bb11821-fde2-5ad8-8556-59b54dd80641",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 652,
+   "it_user_tokens": 36
+  },
+  {
+   "idx": 407,
+   "problem_id": "418183ac6e06e37f",
+   "stratum": 3,
+   "r1_median_chars": 17159.5,
+   "uuid": "272a4a86-8565-565d-bb32-7f4b868ef2d2",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 82
+  },
+  {
+   "idx": 408,
+   "problem_id": "b47f0d7e35b055da",
+   "stratum": 3,
+   "r1_median_chars": 13280.5,
+   "uuid": "7030e91b-fbe5-5e2f-a482-cb9abe920010",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 670,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 409,
+   "problem_id": "653f67e178fab55f",
+   "stratum": 1,
+   "r1_median_chars": 3962.0,
+   "uuid": "36c6352b-5ae0-5727-8279-a2e1bc4ea410",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 64
+  },
+  {
+   "idx": 410,
+   "problem_id": "e3e80bdb64d4d146",
+   "stratum": 1,
+   "r1_median_chars": 5690.0,
+   "uuid": "bbc4e19c-7ce3-5722-ab8b-9804fb4fcb92",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 62
+  },
+  {
+   "idx": 411,
+   "problem_id": "0e2e019d65cbf082",
+   "stratum": 4,
+   "r1_median_chars": 24157.0,
+   "uuid": "26a5db51-53c0-5049-8b42-33e967716ddf",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 760,
+   "it_user_tokens": 143
+  },
+  {
+   "idx": 412,
+   "problem_id": "45a49c6cc8a1cbdb",
+   "stratum": 1,
+   "r1_median_chars": 5654.5,
+   "uuid": "4d9adbb4-22cc-5b52-9bb4-2de9d2fd678c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 683,
+   "it_user_tokens": 66
+  },
+  {
+   "idx": 413,
+   "problem_id": "535aea515e2001cb",
+   "stratum": 1,
+   "r1_median_chars": 3698.5,
+   "uuid": "388edb11-a68e-5492-b3ef-6bc9d4746679",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 414,
+   "problem_id": "63175dc80f508cfe",
+   "stratum": 4,
+   "r1_median_chars": 36659.0,
+   "uuid": "ef3acbdb-bef5-5ae1-853e-2ac08b8c3a27",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 803,
+   "it_user_tokens": 187
+  },
+  {
+   "idx": 415,
+   "problem_id": "caeb75b163633393",
+   "stratum": 2,
+   "r1_median_chars": 12166.0,
+   "uuid": "535aa9de-c0e9-53e0-8d0e-680aff143c7d",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 686,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 416,
+   "problem_id": "06aa18c66bfe6b99",
+   "stratum": 1,
+   "r1_median_chars": 6940.5,
+   "uuid": "8ca9e7f5-2664-5f69-93d8-d364e945900e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 668,
+   "it_user_tokens": 52
+  },
+  {
+   "idx": 417,
+   "problem_id": "301646c7fe17fb6c",
+   "stratum": 3,
+   "r1_median_chars": 14592.5,
+   "uuid": "4b07b767-70a7-5c94-95ce-b6193ffa3eee",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 91
+  },
+  {
+   "idx": 418,
+   "problem_id": "4a3c3ff11a965fd3",
+   "stratum": 2,
+   "r1_median_chars": 8785.0,
+   "uuid": "60132a40-c8c7-5b33-86c0-f61d69f4cd0d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 723,
+   "it_user_tokens": 106
+  },
+  {
+   "idx": 419,
+   "problem_id": "9afbd47115034978",
+   "stratum": 3,
+   "r1_median_chars": 14112.5,
+   "uuid": "13da2220-e2be-5daa-a3bb-ea94d06c5536",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 648,
+   "it_user_tokens": 32
+  },
+  {
+   "idx": 420,
+   "problem_id": "c5ade8997c04ad6c",
+   "stratum": 2,
+   "r1_median_chars": 11701.5,
+   "uuid": "8e521cf2-e91e-5a2a-9417-671dcb6a97a6",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 664,
+   "it_user_tokens": 48
+  },
+  {
+   "idx": 421,
+   "problem_id": "c778f0ba18069058",
+   "stratum": 1,
+   "r1_median_chars": 5805.5,
+   "uuid": "afe0ac90-a529-5095-aeaf-e9983bd8505a",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 671,
+   "it_user_tokens": 54
+  },
+  {
+   "idx": 422,
+   "problem_id": "5836dccd1b6a34df",
+   "stratum": 4,
+   "r1_median_chars": 27658.5,
+   "uuid": "248b0d5b-57ce-5978-baa4-8b05e5514025",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 731,
+   "it_user_tokens": 114
+  },
+  {
+   "idx": 423,
+   "problem_id": "1f58ee89cd016c21",
+   "stratum": 2,
+   "r1_median_chars": 10752.0,
+   "uuid": "0c02bdef-897f-5004-a059-a27da17a3f8c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 664,
+   "it_user_tokens": 47
+  },
+  {
+   "idx": 424,
+   "problem_id": "0d33c1bdf64aaa30",
+   "stratum": 2,
+   "r1_median_chars": 9674.0,
+   "uuid": "6c1b85ae-6786-5c47-bed5-124194108125",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 717,
+   "it_user_tokens": 100
+  },
+  {
+   "idx": 425,
+   "problem_id": "4ab7dedeb73792ff",
+   "stratum": 1,
+   "r1_median_chars": 3639.0,
+   "uuid": "9f7989fa-fdb7-5cc0-b457-04d086d56535",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 426,
+   "problem_id": "3c043674d3781214",
+   "stratum": 4,
+   "r1_median_chars": 38428.5,
+   "uuid": "f00923b1-8811-5569-8184-084a4bd6ecb4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 670,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 427,
+   "problem_id": "88c9e555ae74cd8b",
+   "stratum": 3,
+   "r1_median_chars": 20694.5,
+   "uuid": "4923946b-250f-5377-ae90-c2f5f6c68d2b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 428,
+   "problem_id": "e008a48e7c62d5a2",
+   "stratum": 2,
+   "r1_median_chars": 11534.5,
+   "uuid": "39573bae-4972-5ace-99db-72548535fff5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 665,
+   "it_user_tokens": 49
+  },
+  {
+   "idx": 429,
+   "problem_id": "3a21b84f650f744c",
+   "stratum": 3,
+   "r1_median_chars": 20834.5,
+   "uuid": "f2efc036-eef2-5178-87d9-306d069d1012",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 682,
+   "it_user_tokens": 66
+  },
+  {
+   "idx": 430,
+   "problem_id": "074aa5916a9e75a2",
+   "stratum": 1,
+   "r1_median_chars": 3652.0,
+   "uuid": "7151c8cc-f55d-57ca-b957-568b54d34714",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 704,
+   "it_user_tokens": 88
+  },
+  {
+   "idx": 431,
+   "problem_id": "3248900537837e30",
+   "stratum": 2,
+   "r1_median_chars": 7630.5,
+   "uuid": "1f0a8301-7fc3-5e5f-93fc-8fb27635ad2c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 734,
+   "it_user_tokens": 118
+  },
+  {
+   "idx": 432,
+   "problem_id": "7217d8b5b039a938",
+   "stratum": 4,
+   "r1_median_chars": 33213.0,
+   "uuid": "43e4bb3c-3f04-5b64-9c7c-b26f470dc7e2",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 755,
+   "it_user_tokens": 138
+  },
+  {
+   "idx": 433,
+   "problem_id": "24511e7594eccca8",
+   "stratum": 1,
+   "r1_median_chars": 6583.0,
+   "uuid": "a82b3dc3-db0e-578e-af90-1fa90223f176",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 709,
+   "it_user_tokens": 93
+  },
+  {
+   "idx": 434,
+   "problem_id": "d90d082747de832d",
+   "stratum": 2,
+   "r1_median_chars": 8719.5,
+   "uuid": "7b36052a-33c7-5495-850e-d0cb84e9ca9a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 714,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 435,
+   "problem_id": "81001eb9949fa988",
+   "stratum": 4,
+   "r1_median_chars": 21678.0,
+   "uuid": "bc5c6d6c-7492-5fad-90ae-3d7b244f3bf1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 70
+  },
+  {
+   "idx": 436,
+   "problem_id": "457f9e914b9644ca",
+   "stratum": 1,
+   "r1_median_chars": 3656.5,
+   "uuid": "3d34d9d0-040d-5663-b860-c0b6e2290d0b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 702,
+   "it_user_tokens": 86
+  },
+  {
+   "idx": 437,
+   "problem_id": "2a7ca739543b5b7f",
+   "stratum": 3,
+   "r1_median_chars": 15447.5,
+   "uuid": "3e9a05f3-2230-5c7a-ae29-de3f3b2787fd",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 665,
+   "it_user_tokens": 49
+  },
+  {
+   "idx": 438,
+   "problem_id": "f589333f455ddf57",
+   "stratum": 2,
+   "r1_median_chars": 10189.0,
+   "uuid": "af7c1f91-cbd5-5812-bcae-7ad290c119f7",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 690,
+   "it_user_tokens": 74
+  },
+  {
+   "idx": 439,
+   "problem_id": "eda1396e297e2084",
+   "stratum": 3,
+   "r1_median_chars": 13649.0,
+   "uuid": "6d8df967-e579-5c18-a98a-abe48fbea26b",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 782,
+   "it_user_tokens": 166
+  },
+  {
+   "idx": 440,
+   "problem_id": "a0f45d6d5f582311",
+   "stratum": 2,
+   "r1_median_chars": 7762.5,
+   "uuid": "80f7d506-2c57-5bc2-925e-08ff4a07cb08",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 441,
+   "problem_id": "5fe1cd171510faf1",
+   "stratum": 1,
+   "r1_median_chars": 5124.5,
+   "uuid": "817b0360-d27d-5291-b90b-87e5b81e5ce8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 667,
+   "it_user_tokens": 50
+  },
+  {
+   "idx": 442,
+   "problem_id": "b2567ecf39b86617",
+   "stratum": 2,
+   "r1_median_chars": 11272.0,
+   "uuid": "14a521b0-70bf-55b4-962f-7e8971b2ca70",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 729,
+   "it_user_tokens": 112
+  },
+  {
+   "idx": 443,
+   "problem_id": "a62024e666b1cdbe",
+   "stratum": 4,
+   "r1_median_chars": 29809.0,
+   "uuid": "207196fe-453e-5154-9c4d-4a21972f2e0d",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 690,
+   "it_user_tokens": 74
+  },
+  {
+   "idx": 444,
+   "problem_id": "1e5bb400562ef547",
+   "stratum": 4,
+   "r1_median_chars": 29598.0,
+   "uuid": "03c8f3f0-81af-54de-a301-f80ca04a391c",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 716,
+   "it_user_tokens": 99
+  },
+  {
+   "idx": 445,
+   "problem_id": "3d847147372f107d",
+   "stratum": 2,
+   "r1_median_chars": 8235.0,
+   "uuid": "67d91e5b-612d-56b9-b8f2-d6b0c6ab6e0f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 446,
+   "problem_id": "9ed225c6601558cb",
+   "stratum": 2,
+   "r1_median_chars": 9275.0,
+   "uuid": "48a78bca-2192-5eb7-a6b8-cba94546656d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 447,
+   "problem_id": "4ed86dd0db74f0c6",
+   "stratum": 2,
+   "r1_median_chars": 10866.5,
+   "uuid": "e9cca288-1102-5743-9f64-41db54e28b57",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 448,
+   "problem_id": "58cb946780924cff",
+   "stratum": 1,
+   "r1_median_chars": 4725.0,
+   "uuid": "077ee0a3-a702-52b2-8fbd-56134d68c7a3",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 449,
+   "problem_id": "397e9d01525d2119",
+   "stratum": 2,
+   "r1_median_chars": 7963.5,
+   "uuid": "5d549056-fb0f-56e1-ba7c-94efbe92196b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 450,
+   "problem_id": "991260c00a94434a",
+   "stratum": 3,
+   "r1_median_chars": 17296.0,
+   "uuid": "a08ea86a-479c-5c04-806b-3dd513fe73d1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 652,
+   "it_user_tokens": 35
+  },
+  {
+   "idx": 451,
+   "problem_id": "9f5d7eb263534664",
+   "stratum": 2,
+   "r1_median_chars": 8982.5,
+   "uuid": "54f9cca9-cf7d-5cc3-a820-d16d75f27be5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 754,
+   "it_user_tokens": 137
+  },
+  {
+   "idx": 452,
+   "problem_id": "b9fa1736f09125e0",
+   "stratum": 1,
+   "r1_median_chars": 7275.5,
+   "uuid": "cca8ae7c-8da7-5381-9e5d-a5e83729b31b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 739,
+   "it_user_tokens": 123
+  },
+  {
+   "idx": 453,
+   "problem_id": "30715cf7e012e6e2",
+   "stratum": 1,
+   "r1_median_chars": 6687.0,
+   "uuid": "88acc006-fc89-55c1-9cc4-a47e4c58e8f5",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 659,
+   "it_user_tokens": 42
+  },
+  {
+   "idx": 454,
+   "problem_id": "c9a77044add05777",
+   "stratum": 1,
+   "r1_median_chars": 4634.0,
+   "uuid": "962073ef-1d36-583a-919d-a870103279c9",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 683,
+   "it_user_tokens": 67
+  },
+  {
+   "idx": 455,
+   "problem_id": "57078c8a2d535c09",
+   "stratum": 4,
+   "r1_median_chars": 21687.5,
+   "uuid": "bbe8b68c-e38e-573f-96cc-512a3cb0ff9b",
+   "openr1_source": "inequalities",
+   "sft_prompt_tokens": 745,
+   "it_user_tokens": 128
+  },
+  {
+   "idx": 456,
+   "problem_id": "3322f321a66f61d7",
+   "stratum": 3,
+   "r1_median_chars": 13118.0,
+   "uuid": "13ff29d0-adb0-5c11-a883-87bfe391ddee",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 731,
+   "it_user_tokens": 114
+  },
+  {
+   "idx": 457,
+   "problem_id": "a5b5893aff2b1691",
+   "stratum": 3,
+   "r1_median_chars": 17249.5,
+   "uuid": "6111685c-1ea8-5e4f-9617-57da01da8425",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 458,
+   "problem_id": "618dc0370de0bb96",
+   "stratum": 3,
+   "r1_median_chars": 15209.0,
+   "uuid": "40a517b9-233e-58c5-a114-d4d544f324b7",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 75
+  },
+  {
+   "idx": 459,
+   "problem_id": "4ff1d41b41eb0724",
+   "stratum": 1,
+   "r1_median_chars": 7437.0,
+   "uuid": "90a674fe-891c-5e80-809d-f698e89b9baf",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 460,
+   "problem_id": "761134e4f3c8c8e5",
+   "stratum": 2,
+   "r1_median_chars": 10695.0,
+   "uuid": "2cdc8ae3-e67c-54ec-9bf1-4ee1d5e58b1b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 647,
+   "it_user_tokens": 30
+  },
+  {
+   "idx": 461,
+   "problem_id": "67d9af0f995d5648",
+   "stratum": 2,
+   "r1_median_chars": 10113.5,
+   "uuid": "82720da1-65df-5716-9e86-dc5b83d219f3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 656,
+   "it_user_tokens": 40
+  },
+  {
+   "idx": 462,
+   "problem_id": "a0d2e672c98ce433",
+   "stratum": 3,
+   "r1_median_chars": 20464.0,
+   "uuid": "38051fd2-c12b-5817-a861-29fca1521450",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 463,
+   "problem_id": "7defa366648a2c9b",
+   "stratum": 2,
+   "r1_median_chars": 11934.5,
+   "uuid": "c8a6178c-e74a-5a3d-a899-590ea913cc0e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 464,
+   "problem_id": "92e15d3250a0b5eb",
+   "stratum": 3,
+   "r1_median_chars": 15717.5,
+   "uuid": "2017e1e9-2e68-5a44-94b3-c5b163dc4fa3",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 741,
+   "it_user_tokens": 125
+  },
+  {
+   "idx": 465,
+   "problem_id": "f68ab190cd7b03d3",
+   "stratum": 3,
+   "r1_median_chars": 17023.0,
+   "uuid": "3d136c7a-2f80-54dc-bb7c-f9a70d7186b4",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 787,
+   "it_user_tokens": 170
+  },
+  {
+   "idx": 466,
+   "problem_id": "c77dd647b518e934",
+   "stratum": 1,
+   "r1_median_chars": 7376.0,
+   "uuid": "69dc18ec-4a5a-5a62-b28f-f478d62585d5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 698,
+   "it_user_tokens": 81
+  },
+  {
+   "idx": 467,
+   "problem_id": "5673bf84f38a57c3",
+   "stratum": 1,
+   "r1_median_chars": 6083.5,
+   "uuid": "0f7ecbf4-600d-5f6d-8fd7-ddc050583fde",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 691,
+   "it_user_tokens": 74
+  },
+  {
+   "idx": 468,
+   "problem_id": "b568c16581246836",
+   "stratum": 3,
+   "r1_median_chars": 16023.0,
+   "uuid": "25ce75d4-594a-5225-b803-eea20feb6f7f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 678,
+   "it_user_tokens": 61
+  },
+  {
+   "idx": 469,
+   "problem_id": "1b20ad987bd6f127",
+   "stratum": 2,
+   "r1_median_chars": 10675.0,
+   "uuid": "a13b029b-fac2-5108-adc5-38080692b3cb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 707,
+   "it_user_tokens": 91
+  },
+  {
+   "idx": 470,
+   "problem_id": "d8a8838c6a9a3bd9",
+   "stratum": 1,
+   "r1_median_chars": 5952.5,
+   "uuid": "65e250f9-ff94-5ec9-b5e5-5e436e3135b1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 471,
+   "problem_id": "23a4b57f61fc5597",
+   "stratum": 3,
+   "r1_median_chars": 12525.0,
+   "uuid": "cf4e49d8-40ad-545a-b420-c5da8aa75a8b",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 732,
+   "it_user_tokens": 115
+  },
+  {
+   "idx": 472,
+   "problem_id": "afe30108cf94c5fa",
+   "stratum": 2,
+   "r1_median_chars": 11725.5,
+   "uuid": "ab975ce8-af7d-5865-a655-130f466f0c91",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 72
+  },
+  {
+   "idx": 473,
+   "problem_id": "aafb59a10adaac82",
+   "stratum": 2,
+   "r1_median_chars": 12234.5,
+   "uuid": "762c7450-1616-516b-ab73-c6a43b95c79d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 713,
+   "it_user_tokens": 97
+  },
+  {
+   "idx": 474,
+   "problem_id": "74ffe591aa40a687",
+   "stratum": 3,
+   "r1_median_chars": 13513.5,
+   "uuid": "45605d37-ad5e-52ab-9d12-c183374797c1",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 699,
+   "it_user_tokens": 83
+  },
+  {
+   "idx": 475,
+   "problem_id": "75277a5bfd958577",
+   "stratum": 1,
+   "r1_median_chars": 6718.5,
+   "uuid": "2fa2e9f6-da26-5b83-b426-b88d08d69c36",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 649,
+   "it_user_tokens": 33
+  },
+  {
+   "idx": 476,
+   "problem_id": "2fee273cbb630fce",
+   "stratum": 3,
+   "r1_median_chars": 13718.0,
+   "uuid": "c14fc882-41e2-5d14-8532-92ddcdefae55",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 687,
+   "it_user_tokens": 71
+  },
+  {
+   "idx": 477,
+   "problem_id": "703e79ae91ae8e7a",
+   "stratum": 1,
+   "r1_median_chars": 4463.0,
+   "uuid": "26045d9b-3f2e-508e-93a0-2ed61531ad8a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 806,
+   "it_user_tokens": 190
+  },
+  {
+   "idx": 478,
+   "problem_id": "9dcd2002aee35e4b",
+   "stratum": 2,
+   "r1_median_chars": 8812.0,
+   "uuid": "b5f9f719-225d-5b92-8366-6288d7643ef5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 705,
+   "it_user_tokens": 89
+  },
+  {
+   "idx": 479,
+   "problem_id": "251aec744376b4f3",
+   "stratum": 2,
+   "r1_median_chars": 10120.5,
+   "uuid": "ad785d7c-5e55-51ce-a6cc-667707d7b822",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 696,
+   "it_user_tokens": 79
+  },
+  {
+   "idx": 480,
+   "problem_id": "a1b839e6278ba103",
+   "stratum": 2,
+   "r1_median_chars": 12042.0,
+   "uuid": "63d21b19-1b55-5ca8-a95f-fe4f58cfe08d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 56
+  },
+  {
+   "idx": 481,
+   "problem_id": "8281cb024ffd62e4",
+   "stratum": 2,
+   "r1_median_chars": 9818.0,
+   "uuid": "463b751a-789f-5384-8899-36b30ea12985",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 669,
+   "it_user_tokens": 53
+  },
+  {
+   "idx": 482,
+   "problem_id": "cfcac834d8a05595",
+   "stratum": 3,
+   "r1_median_chars": 12810.0,
+   "uuid": "86ef3a58-37c8-56dc-83b7-46fbc8536bac",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 749,
+   "it_user_tokens": 133
+  },
+  {
+   "idx": 483,
+   "problem_id": "654f199ffcc03361",
+   "stratum": 2,
+   "r1_median_chars": 10651.5,
+   "uuid": "3dfb0464-0fea-5710-8a8b-d6ff4996da4c",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 689,
+   "it_user_tokens": 73
+  },
+  {
+   "idx": 484,
+   "problem_id": "77af0bdf86c23af5",
+   "stratum": 2,
+   "r1_median_chars": 9873.0,
+   "uuid": "c9326da1-c7ed-59bb-93f2-d92be82be01a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 706,
+   "it_user_tokens": 90
+  },
+  {
+   "idx": 485,
+   "problem_id": "94d26af4aded2c6f",
+   "stratum": 1,
+   "r1_median_chars": 1356.0,
+   "uuid": "44fba123-936b-543b-9dac-7f6110030f3b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 658,
+   "it_user_tokens": 42
+  },
+  {
+   "idx": 486,
+   "problem_id": "2fe828a3cca76803",
+   "stratum": 2,
+   "r1_median_chars": 8785.5,
+   "uuid": "c730710e-ff18-5281-877d-1b5152e3f7fd",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 685,
+   "it_user_tokens": 69
+  },
+  {
+   "idx": 487,
+   "problem_id": "ef3171fc0767dd97",
+   "stratum": 3,
+   "r1_median_chars": 19983.0,
+   "uuid": "087388f8-253f-585f-8f1d-96356006de6f",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 799,
+   "it_user_tokens": 182
+  },
+  {
+   "idx": 488,
+   "problem_id": "46410ca6437d267a",
+   "stratum": 1,
+   "r1_median_chars": 4018.0,
+   "uuid": "ecc3f602-bc9b-5fb6-91a4-fbf5ab4bd6d5",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 680,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 489,
+   "problem_id": "08f1bc55e3ef9beb",
+   "stratum": 1,
+   "r1_median_chars": 6149.5,
+   "uuid": "fd1a397e-c7c4-55f2-a2f3-c9f93d757aa4",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 490,
+   "problem_id": "dd493f23ad756713",
+   "stratum": 1,
+   "r1_median_chars": 6011.0,
+   "uuid": "424f4588-b2dc-515f-b056-649c3f5628e8",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 664,
+   "it_user_tokens": 47
+  },
+  {
+   "idx": 491,
+   "problem_id": "cd04d8ed065739bf",
+   "stratum": 2,
+   "r1_median_chars": 12176.5,
+   "uuid": "f3da1a18-a745-5215-a1c7-2b9da09f3054",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 655,
+   "it_user_tokens": 39
+  },
+  {
+   "idx": 492,
+   "problem_id": "46f9fd1e08f08bfe",
+   "stratum": 2,
+   "r1_median_chars": 8175.0,
+   "uuid": "94228c91-a3f9-5831-906c-ceeb70fa137d",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 822,
+   "it_user_tokens": 206
+  },
+  {
+   "idx": 493,
+   "problem_id": "6a46d55930ebdbcc",
+   "stratum": 1,
+   "r1_median_chars": 6310.0,
+   "uuid": "cc798af7-2c9d-562f-9903-fb9a529d748e",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 494,
+   "problem_id": "f63be7517f04a61d",
+   "stratum": 1,
+   "r1_median_chars": 4177.0,
+   "uuid": "7061b588-407b-5dce-8670-b45b105436bb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 694,
+   "it_user_tokens": 77
+  },
+  {
+   "idx": 495,
+   "problem_id": "28a803d4df7116b3",
+   "stratum": 2,
+   "r1_median_chars": 12143.0,
+   "uuid": "00dae79f-0c20-51f7-9849-7ff377bbd30a",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 746,
+   "it_user_tokens": 130
+  },
+  {
+   "idx": 496,
+   "problem_id": "7b27ac94e1577daf",
+   "stratum": 2,
+   "r1_median_chars": 7596.0,
+   "uuid": "452a4467-3c30-5497-b789-c77491aa066f",
+   "openr1_source": "cn_contest",
+   "sft_prompt_tokens": 669,
+   "it_user_tokens": 52
+  },
+  {
+   "idx": 497,
+   "problem_id": "b63875d6a5698a96",
+   "stratum": 1,
+   "r1_median_chars": 4471.0,
+   "uuid": "488150a7-1f09-52ae-9bec-b385382e1e36",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 692,
+   "it_user_tokens": 76
+  },
+  {
+   "idx": 498,
+   "problem_id": "c20d8fa26218e9c7",
+   "stratum": 3,
+   "r1_median_chars": 13075.0,
+   "uuid": "72559818-8db4-5544-90db-9bfee95fc106",
+   "openr1_source": "aops_forum",
+   "sft_prompt_tokens": 690,
+   "it_user_tokens": 74
+  },
+  {
+   "idx": 499,
+   "problem_id": "2c8dfe8cd03f58ff",
+   "stratum": 1,
+   "r1_median_chars": 4601.5,
+   "uuid": "4e5dd6d2-788f-5c81-b159-1c11ff1cbc61",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 684,
+   "it_user_tokens": 68
+  },
+  {
+   "idx": 500,
+   "problem_id": "0804f575920fe3da",
+   "stratum": 1,
+   "r1_median_chars": 4967.0,
+   "uuid": "c3ba1e6a-15e9-539e-bb46-b37c15640ce7",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 708,
+   "it_user_tokens": 92
+  },
+  {
+   "idx": 501,
+   "problem_id": "a09a01501a5a9c0a",
+   "stratum": 3,
+   "r1_median_chars": 13442.5,
+   "uuid": "d8f5045a-2e07-55e0-85a0-99f1a2e9a0bd",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 737,
+   "it_user_tokens": 120
+  },
+  {
+   "idx": 502,
+   "problem_id": "8460bc06b2beff1a",
+   "stratum": 1,
+   "r1_median_chars": 5444.0,
+   "uuid": "20e49380-1e99-5a3e-8bc4-7b1e9796537b",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 723,
+   "it_user_tokens": 106
+  },
+  {
+   "idx": 503,
+   "problem_id": "69c213a6d1481184",
+   "stratum": 2,
+   "r1_median_chars": 11294.0,
+   "uuid": "24d35f25-e5ae-539f-89d9-aa593fded29d",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 702,
+   "it_user_tokens": 85
+  },
+  {
+   "idx": 504,
+   "problem_id": "95f376acdd255341",
+   "stratum": 1,
+   "r1_median_chars": 5708.0,
+   "uuid": "44ea8418-b0f4-521d-b345-8ba770777d61",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 679,
+   "it_user_tokens": 63
+  },
+  {
+   "idx": 505,
+   "problem_id": "fac87a80c2548390",
+   "stratum": 2,
+   "r1_median_chars": 9923.0,
+   "uuid": "3caeef7d-7e37-590c-b73e-ca07891a6373",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 670,
+   "it_user_tokens": 54
+  },
+  {
+   "idx": 506,
+   "problem_id": "a488d8d3dfc0f12e",
+   "stratum": 2,
+   "r1_median_chars": 9822.0,
+   "uuid": "f9b17fbf-e7bb-5c5e-933c-a3658a115dbb",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 715,
+   "it_user_tokens": 98
+  },
+  {
+   "idx": 507,
+   "problem_id": "6ca8c79257422920",
+   "stratum": 2,
+   "r1_median_chars": 7769.0,
+   "uuid": "83e1f019-54b4-5413-b288-3905d4ee52b6",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 760,
+   "it_user_tokens": 143
+  },
+  {
+   "idx": 508,
+   "problem_id": "8d0313aeef4eb3fc",
+   "stratum": 2,
+   "r1_median_chars": 8368.0,
+   "uuid": "bc75a07e-2416-530f-b3a7-006dffd66715",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 672,
+   "it_user_tokens": 55
+  },
+  {
+   "idx": 509,
+   "problem_id": "616aa5c2ed8b49ce",
+   "stratum": 2,
+   "r1_median_chars": 11375.0,
+   "uuid": "2a8c813f-0e6c-56a7-9440-9f42755b9505",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 704,
+   "it_user_tokens": 87
+  },
+  {
+   "idx": 510,
+   "problem_id": "84d473eddb4be13e",
+   "stratum": 2,
+   "r1_median_chars": 10290.5,
+   "uuid": "5d28be2f-11dd-5c2c-bc34-708962bd6907",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 722,
+   "it_user_tokens": 105
+  },
+  {
+   "idx": 511,
+   "problem_id": "c9fdac2110b6320f",
+   "stratum": 2,
+   "r1_median_chars": 12340.0,
+   "uuid": "5ee62ede-087a-50f1-a026-b4fd6ef661c9",
+   "openr1_source": "olympiads",
+   "sft_prompt_tokens": 650,
+   "it_user_tokens": 34
+  }
+ ]
+}
