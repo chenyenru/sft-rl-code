@@ -257,14 +257,21 @@ case $op in
     lb=$repo/experiments/olmicro/label-budget
     files=("$lb/rl/entry.py" "$lb/rl/layouts.py" "$repo/src/sftrl/hw/layouts/olmicro-2.7b-rl.json" "$lb/rl/recipe.yml" "$lb/rl/process_data.py" "$lb/rl/reward.py"
            "$lb/rl/rl_host.sh" "$lb/runtime/prepare_base.sh" "$lb/runtime/convert_base.py")
+    pkg=("$repo/src/sftrl/__init__.py")
+    hw=("$repo/src/sftrl/hw/__init__.py" "$repo/src/sftrl/hw/accelerators.py" "$repo/src/sftrl/hw/layout.py"
+        "$repo/src/sftrl/hw/maxtext.py" "$repo/src/sftrl/hw/models.py" "$repo/src/sftrl/hw/rl_view.py"
+        "$repo/src/sftrl/hw/store.py" "$repo/src/sftrl/hw/validate.py")   # sftrl.hw for layouts.py (SWITCH_PLAN step 3)
     prompts=("$repo/data/prompts/shared_format.py" "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt")
-    h=$(cat "${files[@]}" "${prompts[@]}" "$data" | sha256sum | cut -c1-16)
+    h=$(cat "${files[@]}" "${pkg[@]}" "${hw[@]}" "${prompts[@]}" "$data" | sha256sum | cut -c1-16)
     d=$B/rl-data/$h
-    gssh "mkdir -p $d/prompts $d/data $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }
+    gssh "mkdir -p $d/prompts $d/data $d/sftrl/hw $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }
     gscp "${files[@]}" "$U@$TPU:$d/" || { echo STAGE_FAIL files; exit 1; }
+    gscp "${pkg[@]}" "$U@$TPU:$d/sftrl/" || { echo STAGE_FAIL sftrl; exit 1; }
+    gscp "${hw[@]}" "$U@$TPU:$d/sftrl/hw/" || { echo STAGE_FAIL sftrl/hw; exit 1; }
     gscp "${prompts[@]}" "$U@$TPU:$d/prompts/" || { echo STAGE_FAIL prompts; exit 1; }
     gscp "$data" "$U@$TPU:$d/data/train.parquet" || { echo STAGE_FAIL data; exit 1; }
-    names="entry.py layouts.py olmicro-2.7b-rl.json recipe.yml process_data.py reward.py rl_host.sh prepare_base.sh convert_base.py"
+    names="entry.py layouts.py olmicro-2.7b-rl.json recipe.yml process_data.py reward.py rl_host.sh prepare_base.sh convert_base.py \
+      sftrl/__init__.py sftrl/hw/__init__.py sftrl/hw/accelerators.py sftrl/hw/layout.py sftrl/hw/maxtext.py sftrl/hw/models.py sftrl/hw/rl_view.py sftrl/hw/store.py sftrl/hw/validate.py"
     cmd="cd $d || exit 1; got=\$(cat $names prompts/shared_format.py prompts/chat_template.jinja prompts/shared_system_prompt.txt \
       data/train.parquet | sha256sum | cut -c1-16); [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; cd $B || exit 1; \
       pgrep -f '^bash [^ ]*rl_host.sh' > /dev/null && { echo ALREADY_RUNNING; exit 1; }; \

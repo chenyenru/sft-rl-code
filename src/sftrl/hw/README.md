@@ -12,6 +12,7 @@ TPU slice, and it is the only part that changes from slice to slice.
 | `maxtext.py` | `maxtext_args(layout)` and `vllm_engine_overrides(layout)`, replacing each experiment's `command_args()` |
 | `layouts/*.json` | The layout files, one per model and kind (`gemma4-e4b-sft`, `gemma4-e4b-rl`, `olmicro-2.7b-rl`, `gemma4-26b-a4b-rl`) |
 | `store.py` | Strict loader for the layout files (schema in its docstring) |
+| `rl_view.py` | What the RL launchers read: `Layout` objects and the old-format `LAYOUTS` dicts (step 3) |
 | `legacy.py` | Read-only loaders for today's tables (E4B `sft/sweep.json`, the three RL `layouts.py` + `recipe.yml`) |
 | `convert_legacy.py` | Regenerates `layouts/*.json` from today's tables; `--check` reports drift |
 | `report.py` | `PYTHONPATH=src python3 -m sftrl.hw.report [-v] [--legacy]` validates every layout file |

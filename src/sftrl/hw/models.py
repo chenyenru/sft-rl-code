@@ -3,6 +3,8 @@
 Sources are noted per model. Head counts gate vLLM tensor parallelism (TP must divide the query heads) and decide how
 tpu-inference splits TP into attention data parallelism (TP beyond the KV head count becomes attention DP).
 """
+from __future__ import annotations   # TPU workers import this under their system python3
+
 from dataclasses import dataclass
 import json
 
