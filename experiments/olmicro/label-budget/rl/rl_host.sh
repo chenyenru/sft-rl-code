@@ -8,6 +8,7 @@
 # another worker waits for it instead of failing.
 #   rl_host.sh STAGED_DIR    env: BUCKET RUN_NAME NUM_BATCHES REVISION LAYOUT MAX_TARGET [HOSTS, default 1]
 set -Euo pipefail
+unset WANDB_API_KEY wk   # no inherited W&B key reaches any step; the W&B block below sets one for the trainer only
 d=${1:?staged dir}
 B=${OLMICRO_BASE:-$HOME/olmicro-parity}
 py=$B/rt/venv/bin/python
@@ -50,8 +51,33 @@ if test -e /tmp/libtpu_lockfile && ! sudo -n fuser $f >/dev/null 2>&1; then sudo
 # one compile cache in this region's bucket for MaxText (M_JAX_CACHE_DIR) and vLLM (VLLM_XLA_CACHE_PATH): both set the same
 # process-wide JAX option, so they share one path; a new spot slice of the same layout skips recompiling (user 2026-12-06)
 xla_cache=gs://$bucket/olmicro-label-budget/xla-cache/rl
-OLMICRO_RL_RECIPE=$d/recipe.yml OLMICRO_RL_VALUES=$values OLMICRO_RL_LAYOUT=$layout OLMICRO_RL_RUN_DIR=$work/$run \
-OLMICRO_PROMPTS_DIR=$d/prompts OLMICRO_MAXTEXT=$B/src/maxtext WANDB_MODE=offline WANDB_DIR=$work/$run \
+# W&B online when this host can read the key object (user 2026-12-12 'in the future i want wandb logging'; Secret Manager
+# cannot be enabled on vision-mix, so 'Key file in each bucket'): olmicro-secrets/wandb-api-key in this run's own regional
+# bucket, uploaded by the user (this script never writes it). The key stays in an unexported shell variable and is passed
+# to the trainer's environment only (not to other commands, not to a file, a command line or the log); tracing and gcloud
+# HTTP logging are off for the read, and any inherited key (or wk) is cleared so offline mode carries none. Console
+# capture, system stats, host metadata and the package list are off, so W&B gets the metrics plus the run's identity (it
+# still sends the hostname). W&B init waits at most ~60 s for the server, ~90 s in all (tunix then runs without its W&B
+# backend). One W&B run per experiment run (WANDB_RUN_ID from the run name, resume allow): relaunches continue it, and
+# steps replayed after a resume appear twice there (entry.py DurableMetrics keeps one object per launch and step).
+# Without the object (not uploaded, no access, timeout), offline as before. Only this region's bucket is read (no
+# override, so never across regions). Codex c20261212-050251, -050801, -051538.
+{ set +x; } 2> /dev/null
+unset WANDB_API_KEY wk
+wandb_mode=offline wk=''
+wandb_key_uri=gs://$bucket/olmicro-secrets/wandb-api-key
+if wk=$(CLOUDSDK_CORE_LOG_HTTP=false timeout -k 10 60 gcloud storage cat "$wandb_key_uri" 2> /dev/null < /dev/null \
+          | tr -d '[:space:]') && [ -n "$wk" ]; then
+  wandb_mode=online
+else
+  wk=''
+fi
+export WANDB_RUN_ID=$(printf %s "$run" | tr -c 'A-Za-z0-9_-' '-' | cut -c1-120) WANDB_RESUME=allow WANDB_INIT_TIMEOUT=60
+export WANDB_CONSOLE=off WANDB_X_DISABLE_STATS=true WANDB__DISABLE_STATS=true WANDB__DISABLE_META=true \
+  WANDB__SAVE_REQUIREMENTS=false
+echo "OLMICRO_RL wandb $wandb_mode run_id=$WANDB_RUN_ID"
+WANDB_API_KEY="$wk" OLMICRO_RL_RECIPE=$d/recipe.yml OLMICRO_RL_VALUES=$values OLMICRO_RL_LAYOUT=$layout OLMICRO_RL_RUN_DIR=$work/$run \
+OLMICRO_PROMPTS_DIR=$d/prompts OLMICRO_MAXTEXT=$B/src/maxtext WANDB_MODE=$wandb_mode WANDB_DIR=$work/$run \
 M_JAX_CACHE_DIR=$xla_cache VLLM_XLA_CACHE_PATH=$xla_cache \
 TOKENIZERS_PARALLELISM=false JAX_PLATFORMS=tpu PYTHONUNBUFFERED=1 \
   "$py" -u "$d/entry.py" > "$work/$run.log" 2>&1 || {

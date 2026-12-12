@@ -268,6 +268,283 @@ def install_gdn_cache_placement():
   tpu_kvm.KVCacheManager.initialize_kv_cache = initialize_kv_cache
 
 
+# Durable per-step metrics (user 2026-12-12 'Yes, save them', then 'we want to do minute check'). W&B on the spot hosts
+# can be lost: offline runs (rl_host.sh without the W&B key) live only on each launch's host and go with a deleted slice,
+# and an online run misses whatever its host never uploaded. DurableMetrics is one more jax.monitoring scalar listener,
+# the channel tunix's MetricsLogger already feeds its W&B backend. On process 0 it keeps every scalar per (axis, step),
+# with tunix's axes: actor_step for actor/*, rollout_step otherwise. A daemon thread writes every step that changed,
+# whole, every flush_s (30) seconds, the step in progress too, as one JSON object per launch and step:
+# OUTPUT/RUN_NAME/metrics/<axis>/<step>.<launch>.json, beside the checkpoints in the run's own bucket. A lost host costs
+# what arrived since the last pass took its snapshot: up to flush_s plus the uploads of that pass and the next (each
+# bounded by write_timeout; a hung upload holds later ones back), plus whatever tunix itself still buffers (it logs an
+# update's actor metrics during the next update). A step replayed by a later launch gets its own object and never
+# overwrites an earlier launch's. A failed write stays pending and is retried on the next pass. Only the latest KEEP_STEPS
+# steps per axis stay in memory once written; a late event for a step already dropped is counted and skipped, never
+# written over the fuller object. Non-finite values are written as the strings "nan", "inf", "-inf" (strict JSON).
+# Nothing raises into training.
+# A write the client gave up on can still land on the server after a newer one and overwrite it (rare; W&B holds the same numbers when it is online).
+# Codex c20261212-045213 .. -061746. Revert: drop the install_durable_metrics call in main().
+class DurableMetrics:
+  """jax.monitoring scalar listener; process 0 writes ROOT/<axis>/<step>.<launch>.json every flush_s seconds."""
+  KEEP_STEPS = 8
+
+  def __init__(self, root, run, write=None, is_lead=None, flush_s=30, launch=None, write_timeout=60):
+    import os as os_lib  # pylint: disable=import-outside-toplevel
+    import threading  # pylint: disable=import-outside-toplevel
+    import time  # pylint: disable=import-outside-toplevel
+    self.root, self.run = root.rstrip('/'), run
+    self.launch = launch or f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{os_lib.getpid()}-{os_lib.urandom(3).hex()}"
+    self._write = write or self._gcs_write
+    self._client = None
+    self._init_lock = threading.Lock()   # the first event's setup runs once even if events race
+    self._is_lead = is_lead
+    self.flush_s, self.write_timeout = flush_s, write_timeout
+    self.hung = None   # a write thread that outlived write_timeout (Codex c20261212-052535)
+    self.active = None
+    self.data, self.dirty, self.dropped, self.late = {}, set(), set(), 0
+    self.lock = threading.Lock()
+    self.flush_lock = threading.Lock()   # one flush at a time: an older snapshot never lands last
+    self.stop = threading.Event()
+    self.thread = None
+    self.failures = 0
+    self.listener_errors, self.listener_errors_reported, self.listener_error = 0, 0, ''
+
+  @staticmethod
+  def axis(event):
+    return 'actor_step' if event.startswith('actor/') else 'rollout_step'
+
+  @staticmethod
+  def scalar(value):
+    import numpy as np  # pylint: disable=import-outside-toplevel
+    try:
+      a = np.asarray(value)
+      return float(a.reshape(())) if a.size == 1 and a.dtype.kind in 'biuf' else None
+    except (TypeError, ValueError):
+      return None
+
+  @staticmethod
+  def finite(v):
+    import math  # pylint: disable=import-outside-toplevel
+    return v if math.isfinite(v) else ('nan' if math.isnan(v) else ('inf' if v > 0 else '-inf'))
+
+  def _gcs_write(self, path, text):
+    """google-cloud-storage, pure Python with a per-request timeout; not etils/TensorFlow's GCS file system, whose native
+    retries can hold the GIL and stall training (Codex c20261212-053534)."""
+    from google.cloud import storage  # pylint: disable=import-outside-toplevel
+    if not path.startswith('gs://'):
+      raise ValueError(f'not a gs:// path: {path}')
+    bucket, _, name = path[len('gs://'):].partition('/')
+    if self._client is None:
+      self._client = storage.Client()
+    blob = self._client.bucket(bucket).blob(name)
+    blob.upload_from_string(text, content_type='application/json', timeout=min(30, self.write_timeout))
+
+  def _lead(self):
+    if self._is_lead is not None:
+      return self._is_lead()
+    import jax  # pylint: disable=import-outside-toplevel
+    return jax.process_index() == 0
+
+  def listener(self, event, value, **kwargs):
+    try:
+      if kwargs.get('step') is None:
+        return
+      if self.active is None:   # first event with a step: the JAX backend is up by now
+        with self._init_lock:   # one writer and one exit handler even if first events race (Codex c20261212-053534)
+          if self.active is None:
+            if not self._lead():
+              self.active = False
+            else:
+              import atexit  # pylint: disable=import-outside-toplevel
+              import threading  # pylint: disable=import-outside-toplevel
+              thread = threading.Thread(target=self._loop, name='olmicro-metrics', daemon=True)
+              thread.start()   # a failure leaves active None: the next event tries again (Codex c20261212-053325)
+              self.thread, self.active = thread, True
+              atexit.register(self.close)
+      if not self.active:
+        return
+      v = self.scalar(value)
+      if v is None:
+        return
+      event, step = str(event).lstrip('/'), int(kwargs['step'])
+      key = (self.axis(event), step)
+      with self.lock:
+        if key in self.dropped:   # its object holds more than this event: leave it
+          self.late += 1
+          kept = [k for k in self.data if k[0] == key[0]]
+          if kept:   # the newest step of the axis is rewritten, so late_skipped reaches the bucket
+            self.dirty.add(max(kept))
+          return
+        self.data.setdefault(key, {}).setdefault(event, []).append(v)
+        self.dirty.add(key)
+    except Exception as e:  # pylint: disable=broad-except
+      try:   # no print on the training thread (a blocked log write would stall it): the writer thread reports it
+        self.listener_errors += 1
+        self.listener_error = f'{type(e).__name__}: {e}'[:200]
+      except Exception:  # pylint: disable=broad-except
+        pass
+
+  def _loop(self):
+    while not self.stop.wait(self.flush_s):
+      self.flush()
+
+  def flush(self):
+    """Writes every changed step whole; a failed write stays pending. Never raises."""
+    with self.flush_lock:
+      if self.listener_errors != self.listener_errors_reported:
+        self.listener_errors_reported = self.listener_errors
+        self._fail(f'listener errors so far {self.listener_errors}, last {self.listener_error}')
+      try:
+        self._flush()
+      except Exception as e:  # pylint: disable=broad-except
+        self._fail(f'flush {type(e).__name__}: {e}')
+
+  def _flush(self):
+    if self.hung is not None:
+      t, hkey, box = self.hung
+      if t.is_alive():   # storage still stuck: keep everything pending, start no more writes
+        return
+      self.hung = None
+      if not box.get('ok'):   # the late write failed after all: that step is written again (Codex c20261212-052941)
+        with self.lock:
+          self.dirty.add(hkey)
+    with self.lock:
+      keys = sorted(self.dirty)
+      self.dirty.clear()
+      snap = {k: {name: list(vals) for name, vals in self.data[k].items()} for k in keys}
+    done = 0
+    try:
+      for key in keys:
+        err = self._write_step(key, snap[key])
+        done += 1
+        if err == 'timeout':   # this step is in flight (self.hung); the rest wait for it
+          break
+        if err is not None:
+          with self.lock:
+            self.dirty.add(key)   # its data is still held: retried on the next pass
+    finally:
+      with self.lock:   # whatever was not attempted (a timeout, or an error such as a failed thread start) stays pending
+        self.dirty.update(keys[done:])
+        hung_key = self.hung[1] if self.hung is not None else None
+        for ax in {k[0] for k in self.data}:   # memory: once written, keep only the latest KEEP_STEPS steps per axis
+          steps = sorted(k[1] for k in self.data if k[0] == ax)
+          for old in steps[:-self.KEEP_STEPS]:
+            if (ax, old) not in self.dirty and (ax, old) != hung_key:
+              del self.data[(ax, old)]
+              self.dropped.add((ax, old))
+
+  def _write_step(self, key, snap):
+    """Writes one step's object: None, 'timeout' (left in flight as self.hung), or the error text (reported)."""
+    import json as json_lib  # pylint: disable=import-outside-toplevel
+    import math  # pylint: disable=import-outside-toplevel
+    import socket  # pylint: disable=import-outside-toplevel
+    import threading  # pylint: disable=import-outside-toplevel
+    import time  # pylint: disable=import-outside-toplevel
+    metrics = {}
+    for name, vals in snap.items():
+      try:   # one bad metric never stops the step (Codex c20261212-054003, -054903)
+        f = [self.finite(x) for x in vals]
+        if len(vals) == 1:
+          metrics[name] = f[0]
+          continue
+        ok = [x for x in vals if x == x and abs(x) != float('inf')]
+        if not ok:
+          mean = 'nan'
+        else:
+          try:
+            mean = math.fsum(ok) / len(ok)
+          except OverflowError:   # sums past the float range: a running mean stays in range
+            mean = 0.0
+            for i, x in enumerate(ok):
+              mean += x / (i + 1) - mean / (i + 1)
+          mean = self.finite(mean)
+        metrics[name] = dict(n=len(vals), last=f[-1], mean=mean, min=min(ok) if ok else 'nan',
+                             max=max(ok) if ok else 'nan', nonfinite=len(vals) - len(ok))
+      except Exception as e:  # pylint: disable=broad-except
+        metrics[name] = dict(error=f'{type(e).__name__}', n=len(vals))
+    payload = dict(run=self.run, launch=self.launch, axis=key[0], step=key[1], metrics=metrics,
+                   written_at=time.time(), host=socket.gethostname(), late_skipped=self.late)
+    path = f'{self.root}/{key[0]}/{key[1]:07d}.{self.launch}.json'
+    try:
+      text = json_lib.dumps(payload, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError) as e:   # would fail on every pass: dropped, so later steps are not held up
+      self._fail(f'step {key} not serializable, dropped: {type(e).__name__}: {e}')
+      return None
+    box = {}
+
+    def run():
+      try:
+        self._write(path, text)
+        box['ok'] = True
+      except Exception as e:  # pylint: disable=broad-except
+        box['err'] = f'{type(e).__name__}: {e}'
+    t = threading.Thread(target=run, name='olmicro-metrics-write', daemon=True)
+    t.start()
+    t.join(self.write_timeout)
+    if t.is_alive():
+      self.hung = (t, key, box)
+      self._fail(f'write {path}: still running after {self.write_timeout} s; later steps wait for it')
+      return 'timeout'
+    if box.get('ok'):
+      return None
+    self._fail(f'write {path}: {box.get("err", "no result")}')
+    return box.get('err', 'no result')
+
+  def _fail(self, msg):
+    try:
+      self.failures += 1
+      if self.failures <= 5 or self.failures % 100 == 0:
+        print(f'OLMICRO_METRICS ({self.failures}) {msg}'[:400], flush=True)
+    except Exception:  # pylint: disable=broad-except
+      pass
+
+  def close(self, timeout=60):
+    """Stops the thread and flushes what is pending (one retry), all within `timeout` seconds even if a write hangs: the
+    final flush runs on its own daemon thread (Codex c20261212-052153). A SIGTERM'd process skips this (atexit): it
+    loses what arrived since the last pass took its snapshot: up to flush_s plus that pass's writes plus the
+    next pass's, each write bounded by write_timeout."""
+    if not self.active:
+      return
+    import threading  # pylint: disable=import-outside-toplevel
+    import time  # pylint: disable=import-outside-toplevel
+    deadline = time.monotonic() + timeout
+    self.stop.set()
+
+    def final():   # until nothing is pending or the budget is spent (Codex c20261212-052941, -053325)
+      while time.monotonic() < deadline:
+        hung = self.hung
+        if hung is not None:   # let an in-flight write finish if the budget allows
+          hung[0].join(max(0.0, deadline - time.monotonic()))
+        self.flush()
+        with self.lock:
+          if not self.dirty and self.hung is None:
+            return
+        time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+
+    try:
+      if self.thread is not None:
+        self.thread.join(max(0.0, deadline - time.monotonic()))
+      t = threading.Thread(target=final, name='olmicro-metrics-final', daemon=True)
+      t.start()
+      t.join(max(0.0, deadline - time.monotonic()))
+      # past the deadline: no report (a blocked log write must not hold exit; Codex c20261212-053534)
+    except Exception:  # pylint: disable=broad-except
+      pass
+
+
+def install_durable_metrics(values):
+  """Registers a DurableMetrics listener for this run (see above); returns it, or None without OUTPUT and RUN_NAME."""
+  import jax  # pylint: disable=import-outside-toplevel
+  out, run = values.get('OUTPUT'), values.get('RUN_NAME')
+  if not out or not run:
+    print('OLMICRO_METRICS off: no OUTPUT or RUN_NAME in the values', flush=True)
+    return None
+  dm = DurableMetrics(f'{out.rstrip("/")}/{run}/metrics', run)
+  jax.monitoring.register_scalar_listener(dm.listener)
+  print(f'OLMICRO_METRICS per-step scalars -> {dm.root}/<axis>/<step>.<launch>.json (process 0)', flush=True)
+  return dm
+
+
 def main():
   import layouts  # pylint: disable=import-outside-toplevel
   values = json.loads(os.environ['OLMICRO_RL_VALUES'])
@@ -285,6 +562,7 @@ def main():
   resolved.write_text(fill(Path(os.environ['OLMICRO_RL_RECIPE']).read_text(), values))
   os.environ.setdefault('NEW_MODEL_DESIGN', '1')
   os.environ.setdefault('VLLM_ENABLE_V1_MULTIPROCESSING', '0')
+  install_durable_metrics(values)   # each step's scalars to the run's bucket (W&B on spot hosts can be lost)
 
   import transformers_plugin  # pylint: disable=import-outside-toplevel
   transformers_plugin.register_config()
