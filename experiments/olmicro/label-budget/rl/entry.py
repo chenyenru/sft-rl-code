@@ -81,6 +81,193 @@ def check(config, layout, values):
     raise ValueError(f'resolved config differs from the recipe: {bad}')
 
 
+# GDN cache placement (user 2026-12-12 'Yes fix it', after the decode profile of 2026-12-12 00:03Z on a v6e-8: ~44 ms of
+# TPU time per decode step, ~35 ms of it in two all-to-alls per Gated DeltaNet layer, 24 + 24 per step whatever the batch
+# or context). tpu-inference's run_model jit (models/common/model_loader.py) gives every KV-cache leaf one out_sharding,
+# P(BATCH, KV_CONTEXT, KV_HEAD). A GDN layer's cache is a (conv_state, recurrent_state) tuple that kv_cache_manager
+# allocates as P(ATTN_DATA, None, ATTN_HEAD) and P(ATTN_DATA, ATTN_HEAD, None, None), the GDN kernel's in/out specs. For
+# the recurrent state (slots, heads, d_k, d_v) the single out_sharding splits d_k instead of the heads, so each step moves
+# the layer's whole state pool into the kernel's layout and back out (8 emulated CPU devices: 2 all-to-alls per GDN layer
+# in the steady state, 0 with per-leaf out_shardings). install_gdn_cache_placement re-jits run_model (same function,
+# donation, static args and compiler options) with out_shardings that keep each GDN state on its allocation sharding;
+# attention caches keep tpu-inference's. It moves data only: the same values reach the same kernel.
+# GDN_PLACEMENT_RUNS: the runs that get it. Revert: GDN_PLACEMENT_RUNS = ().
+# On (user 2026-12-12 'Yes, if it passes'): profile olmicro27b-rlzero-profile-gdn-v5p16-e5-20261212 (v5p-16, 2 hosts,
+# rollout TP 8) gave equal greedy tokens with and without it (1024/1024, B=4, 256 new), 0 all-to-alls in the decode
+# trace, and a 30.3 -> 6.9 ms decode step on the same slice. The live layouts (TP 16 with dp_attention) were not profiled.
+GDN_PLACEMENT_RUNS = ('olmicro27b-rlzero-science-e5-16k-20261208', 'olmicro27b-rlzero-full-e5-16k-20261208',
+                      'olmicro27b-rlzero-b20k-e5-16k-20261208')
+# the tpu-inference 0.0.0.post2 source this relies on: run_model's jit, and the wrapped_model_fn the runner holds as
+# model_fn (it drops two keywords, then calls run_model). A loader that lacks either text: the placement stays off.
+RUN_MODEL_JIT_SOURCE = '''    @jax.jit(
+        out_shardings=(
+            kv_cache_sharding,
+            hidden_states_sharding,
+            hidden_states_sharding,  # aux hidden states
+            None,  # expert ids
+        ),
+        donate_argnums=1,  # 0 is state_leaves, 1 is kv_cache
+        static_argnums=(
+            6, 9, 10
+        ),  # 6 is layer_name_to_kvcache_index, 9 is is_first_rank, 10 is is_last_rank
+        compiler_options=get_step_fn_compiler_options(),
+    )
+    def run_model(state_leaves, *args):
+'''
+MODEL_FN_WRAPPER_SOURCE = '''    def wrapped_model_fn(*args, **kwargs):
+        if not model_supports_spec_step:
+            kwargs.pop("spec_step_idx", None)
+        kwargs.pop("shared_attention_metadata", None)
+        return jitted_model_fn(*args, **kwargs)
+'''
+
+
+def gdn_cache_out_shardings(kv_caches, default):
+  """run_model's out_shardings entry for the KV caches: `default` for each attention cache (an array), each GDN
+  (conv_state, recurrent_state) tuple's own shardings for that tuple. None (leave run_model alone) when the list holds
+  no GDN tuple or some GDN leaf has no sharding."""
+  if not isinstance(kv_caches, list) or not any(isinstance(c, tuple) for c in kv_caches):
+    return None
+  tree = []
+  for c in kv_caches:
+    if isinstance(c, tuple):
+      shardings = tuple(getattr(x, 'sharding', None) for x in c)
+      if not shardings or any(s is None for s in shardings):
+        return None
+      tree.append(shardings)
+    else:
+      tree.append(default)
+  return tree
+
+
+class GdnPlacementMismatch(RuntimeError):
+  """Raised while the placed run_model is traced, so before any KV buffer is donated: the model's KV output is not shaped
+  like the allocated caches (an array for each attention cache, a pair for each GDN cache)."""
+
+
+def _normalized(py, pairs):
+  """run_model's Python function, its KV output rebuilt as the allocation's containers (a list; a tuple per GDN cache),
+  so the per-leaf out_shardings always match it; anything else raises GdnPlacementMismatch while tracing. pairs[i]:
+  the leaf count of cache i's tuple, 0 for an array."""
+  @functools.wraps(py)
+  def run_model(state_leaves, *args):
+    res = py(state_leaves, *args)
+    if not isinstance(res, tuple) or len(res) != 4 or not isinstance(res[0], (list, tuple)) or len(res[0]) != len(pairs):
+      raise GdnPlacementMismatch(f'run_model returned {type(res).__name__} of {len(res) if hasattr(res, "__len__") else "?"}'
+                                 f', caches {len(res[0]) if isinstance(res, tuple) and res and hasattr(res[0], "__len__") else "?"}'
+                                 f' for {len(pairs)} allocated')
+    kv = []
+    for i, (c, n) in enumerate(zip(res[0], pairs)):
+      if n and (not isinstance(c, (tuple, list)) or len(c) != n or not all(hasattr(x, 'shape') for x in c)):
+        raise GdnPlacementMismatch(f'cache {i}: {type(c).__name__}, not a GDN pair of {n} arrays')
+      if not n and not hasattr(c, 'shape'):
+        raise GdnPlacementMismatch(f'cache {i}: {type(c).__name__}, not an attention cache array')
+      kv.append(tuple(c) if n else c)
+    return (kv,) + tuple(res[1:])
+  return run_model
+
+
+def _placed_model_fn(runner, st, model_loader):
+  """(model_fn, '') with run_model re-jitted for this runner's caches, or (None, why not). Made once per (mesh, sharding
+  tree) and kept in st['fns'], so a reallocation reuses its compiled programs."""
+  import jax  # pylint: disable=import-outside-toplevel
+  from jax.sharding import NamedSharding, PartitionSpec  # pylint: disable=import-outside-toplevel
+  from tpu_inference.layers.common.sharding import ShardingAxisName as axis  # pylint: disable=import-outside-toplevel
+  wrapper = st['orig']
+  code = getattr(wrapper, '__code__', None)
+  if code is None or code.co_name != 'wrapped_model_fn' or not getattr(wrapper, '__closure__', None):
+    return None, f'model_fn is {wrapper!r}, not tpu-inference\'s wrapped_model_fn'
+  cells = dict(zip(code.co_freevars, (c.cell_contents for c in wrapper.__closure__)))
+  run_model, spec_step = cells.get('jitted_model_fn'), cells.get('model_supports_spec_step')
+  py = getattr(run_model, '__wrapped__', None)
+  if getattr(py, '__name__', None) != 'run_model' or not isinstance(spec_step, bool):
+    return None, f'wrapped_model_fn calls {py!r}, not run_model'
+  mesh = runner.mesh
+  default = NamedSharding(mesh, PartitionSpec(axis.BATCH, axis.KV_CONTEXT, axis.KV_HEAD))
+  hidden = NamedSharding(mesh, PartitionSpec(axis.ATTN_DATA, None))
+  tree = gdn_cache_out_shardings(runner.kv_caches, default)
+  if tree is None:
+    return None, 'no GDN cache tuples'
+  key = (id(mesh), tuple(t if isinstance(t, tuple) else None for t in tree))
+  if key in st['fns']:
+    return st['fns'][key], ''
+  pairs = tuple(len(t) if isinstance(t, tuple) else 0 for t in tree)
+  jitted = jax.jit(_normalized(py, pairs), out_shardings=(tree, hidden, hidden, None), donate_argnums=1,
+                   static_argnums=(6, 9, 10), compiler_options=model_loader.get_step_fn_compiler_options())
+
+  def placed_model_fn(*args, **kwargs):   # wrapped_model_fn's keyword handling around the re-jitted run_model
+    if not spec_step:
+      kwargs.pop('spec_step_idx', None)
+    kwargs.pop('shared_attention_metadata', None)
+    try:
+      return jitted(*args, **kwargs)
+    except GdnPlacementMismatch as e:   # raised while tracing: no buffer donated yet
+      if jax.process_count() > 1:   # a host-local switch could split the controllers' programs: fail instead
+        raise
+      st['broken'] = True
+      runner.model_fn = st['orig']
+      print(f'OLMICRO_RL gdn cache placement dropped, back to tpu-inference run_model: {e}'[:400], flush=True)
+      return st['orig'](*args, **kwargs)
+  placed_model_fn.jitted = jitted
+  st['fns'][key] = placed_model_fn
+  gdn = [t for t in tree if isinstance(t, tuple)]
+  print(f'OLMICRO_RL gdn cache placement: run_model re-jitted; {len(gdn)} GDN caches keep '
+        f'{[s.spec for s in gdn[0]]}, {len(tree) - len(gdn)} attention caches keep {default.spec}', flush=True)
+  return placed_model_fn, ''
+
+
+def install_gdn_cache_placement():
+  """After every KVCacheManager.initialize_kv_cache (engine start, before tpu-inference's warmup compiles the model, and
+  each reallocation after a weight sync or a KV free), point the runner's model_fn at _placed_model_fn's. The original
+  stays on runner._olmicro_gdn['orig'] (a caller may put it back for a while). The hook goes in whatever the source check says, so on
+  several hosts every host joins the same vote (one allgather per allocation) and all use the placement or none does.
+  A failed source check or vote keeps tpu-inference's model_fn. A trace-time GdnPlacementMismatch puts it back on one
+  host, and is raised on several (a host-local switch could split the controllers' programs)."""
+  from tpu_inference.runner import kv_cache_manager as tpu_kvm  # pylint: disable=import-outside-toplevel
+  model_loader, off = None, ''
+  try:
+    import inspect  # pylint: disable=import-outside-toplevel
+    from tpu_inference.models.common import model_loader  # pylint: disable=import-outside-toplevel
+    src = inspect.getsource(model_loader)
+    if RUN_MODEL_JIT_SOURCE not in src or MODEL_FN_WRAPPER_SOURCE not in src:
+      off = 'tpu-inference model_loader is not the expected source'
+  except Exception as e:  # pylint: disable=broad-except
+    off = f'source check failed: {e!r}'
+  if off:
+    print(f'OLMICRO_RL gdn cache placement off: {off}'[:300], flush=True)
+  init = tpu_kvm.KVCacheManager.initialize_kv_cache
+
+  @functools.wraps(init)
+  def initialize_kv_cache(self, *a, **k):
+    out = init(self, *a, **k)
+    runner = self.runner
+    st = runner.__dict__.get('_olmicro_gdn')
+    fn, why = None, off
+    if not off:
+      try:
+        if st is None or (runner.model_fn is not st['orig']
+                          and all(runner.model_fn is not f for f in st['fns'].values())):
+          st = runner._olmicro_gdn = {'orig': runner.model_fn, 'fns': {}}   # first call, or the model was reloaded
+        fn, why = (None, 'dropped earlier') if st.get('broken') else _placed_model_fn(runner, st, model_loader)
+      except Exception as e:  # pylint: disable=broad-except
+        fn, why = None, f'failed: {e!r}'
+    import jax  # pylint: disable=import-outside-toplevel
+    if jax.process_count() > 1:   # every host takes the same program, or none switches
+      import numpy as np  # pylint: disable=import-outside-toplevel
+      from jax.experimental import multihost_utils  # pylint: disable=import-outside-toplevel
+      every = np.asarray(multihost_utils.process_allgather(np.array([0 if fn is None else 1], dtype=np.int32)))
+      if fn is not None and not every.all():
+        fn, why = None, f'not on every host ({int(every.sum())} of {every.size})'
+    if fn is None:
+      if st is not None:
+        runner.model_fn = st['orig']
+      print(f'OLMICRO_RL gdn cache placement: run_model unchanged ({why})'[:400], flush=True)
+    else:
+      runner.model_fn = fn
+    return out
+  tpu_kvm.KVCacheManager.initialize_kv_cache = initialize_kv_cache
+
+
 def main():
   import layouts  # pylint: disable=import-outside-toplevel
   values = json.loads(os.environ['OLMICRO_RL_VALUES'])
@@ -374,6 +561,8 @@ def main():
             f'mamba_blocks={self.actual_mamba_num_blocks}', flush=True)
     return out
   tpu_kvm.KVCacheManager.reinitialize_kv_cache = reinit_with_mamba_pools
+  if values.get('RUN_NAME') in GDN_PLACEMENT_RUNS:   # GDN states keep their layout across decode steps
+    install_gdn_cache_placement()
 
   # vLLM is built from the base actor before the trainer restores an RL checkpoint, and train_rl resyncs the rollout
   # engine only inside its pre-training eval (num_test_batches > 0, 0 here): after a resume the first rollout would sample
