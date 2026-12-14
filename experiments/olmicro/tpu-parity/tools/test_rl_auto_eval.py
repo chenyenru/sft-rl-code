@@ -438,6 +438,29 @@ def test_fill_v6e8_backend_binds_its_own_prefix(sandbox, monkeypatch):
   assert len(got) == 1   # one fill launch per region per poll over both backends
 
 
+def test_a_manual_label_is_never_relaunched(sandbox, monkeypatch):
+  """A label launched by hand on a user-named slot (manual): the watcher's fill path, where that slot is not allowed,
+  leaves it alone after its driver ends, also with a claim left open (a recovery driver would go on to claim another
+  slot; Codex c20261213-215623, -215923)."""
+  _, launched, running = sandbox
+  monkeypatch.setattr(ra, 'FILL_BACKENDS', ra.ALL_FILL_BACKENDS)
+  run = ra.RUNS['sciencefull-c1'][0]
+  got = []
+  monkeypatch.setattr(ra, 'launch', lambda key, step, ckpt, dry=False, **kw: got.append((key, step)) or 77)
+  led = {}
+  spare = lambda r, acc='v6e-32': 1 if (r, acc) == ('us-central1', 'v6e-8') else 0
+  ra.poll_once(led, pins_fn=lambda r: {(run, 20)} if r == 'us-central1' else set(), spare_fn=spare, dry=True)
+  e = led['rl-sciencefull-c1-s20']
+  ra.bind(e, 'v6e8')
+  e.update(status='retry', launches=1, manual='user test, slot x')
+  got.clear()   # the dry setup poll above records its would-be launch too
+  ra.poll_once(led, pins_fn=lambda r: set(), spare_fn=spare)
+  assert got == [] and e['status'] == 'retry'
+  monkeypatch.setattr(ra, 'claim_open', lambda key, step: True)   # a claim left open: still not relaunched
+  ra.poll_once(led, pins_fn=lambda r: set(), spare_fn=spare)
+  assert got == []
+
+
 def test_v6e8_launch_command(tmp_path, monkeypatch):
   seen = {}
   monkeypatch.setattr(ra, 'ROOT', tmp_path)

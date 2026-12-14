@@ -555,6 +555,11 @@ def _fill_backend(ledger, region, queued, backend, acc, dry, save, spare_fn, bud
       break
     if e['status'] not in ('pending', 'retry') or e.get('backend', backend if 'sha' not in e else 'v6e32') != backend:
       continue
+    # manual: launched by hand on a slot the user named (its driver alone carried OLMICRO_CLAIM_ALLOW): never relaunched
+    # here, not even to recover a claim, since a recovery driver goes on to claim any spare slot (Codex c20261213-215623,
+    # -215923); a claim it leaves open makes it stuck (reconcile), for a person
+    if e.get('manual'):
+      continue
     if backend == 'v6e8' and 'sftinit' in lab:
       continue
     try:
