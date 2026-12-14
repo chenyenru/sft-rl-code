@@ -932,6 +932,72 @@ def install_pad_trim(min_width=2048):
   print(f'OLMICRO_RL padtrim installed (min width {min_width})', flush=True)
 
 
+CORRECT_MIN = 0.8 - 1e-6   # every OLMicro reward is 0.8 x correct + 0.2 x format: correct iff base reward >= 0.8
+
+
+def group_outcomes(base, g):
+  """(all_correct, all_wrong) group counts of one dynamic-sampling round: BASE holds the round's unshaped rewards in group
+  order (G rollouts per prompt, as dapo_learner groups them), a rollout is correct when its reward is at least 0.8."""
+  import numpy as np  # pylint: disable=import-outside-toplevel,redefined-outer-name
+  base = np.asarray(base, np.float64)
+  if g <= 0 or base.size % g:
+    raise ValueError(f'{base.size} rewards are not whole groups of {g}')
+  correct = (base >= CORRECT_MIN).reshape(-1, g).sum(axis=1)
+  return int((correct == g).sum()), int((correct == 0).sum())
+
+
+def _note(msg):
+  try:
+    print(msg, flush=True)
+  except Exception:  # pylint: disable=broad-except
+    pass   # a closed stdout must not stop the run
+
+
+def install_group_outcomes():
+  """Fail-open wrapper of _install_group_outcomes: any error skips the metrics and returns False (Codex
+  c20261213-235759)."""
+  try:
+    return _install_group_outcomes()
+  except Exception as e:  # pylint: disable=broad-except
+    _note(f'OLMICRO_RL group outcomes not installed: {type(e).__name__}: {e}')
+    return False
+
+
+def _install_group_outcomes():
+  """Logging only (user 2026-12-14 'Yes, add logging'): per step, the generated groups whose rollouts are all correct and
+  all wrong, as dapo/groups_all_correct and dapo/groups_all_wrong (summed over the step's dynamic-sampling rounds, like
+  dapo/groups_generated, so the fractions are these over that). frac_groups_mixed alone cannot tell the constant groups
+  apart (a group can also be non-constant on format alone). Wraps DAPOLearner._score_round, which returns each round's
+  host-agreed base rewards and lengths; the return value is passed through unchanged, so training is unaffected. TRAIN
+  mode only."""
+  import inspect as inspect_lib  # pylint: disable=import-outside-toplevel
+  import numpy as np  # pylint: disable=import-outside-toplevel,redefined-outer-name
+  from tunix.rl.grpo import dapo_learner  # pylint: disable=import-outside-toplevel
+
+  original = dapo_learner.DAPOLearner._score_round  # pylint: disable=protected-access
+  if list(inspect_lib.signature(original).parameters) != ['self', 'training_input', 'rollout_output', 'mode'] or \
+      'return agreed[0], agreed[1]' not in inspect_lib.getsource(original):
+    # logging only: another tunix version skips the metrics and never stops the run
+    _note('OLMICRO_RL group outcomes not installed: tunix DAPOLearner._score_round is not the wrapped version')
+    return False
+  train = dapo_learner.rl_engine_lib.Mode.TRAIN
+
+  def wrapped(self, training_input, rollout_output, mode):
+    base, lengths = original(self, training_input, rollout_output, mode)
+    if mode == train:
+      try:
+        correct, wrong = group_outcomes(base, int(self.algo_config.num_generations))
+        self.rl_engine.buffer_metrics({'dapo/groups_all_correct': (correct, np.sum),
+                                       'dapo/groups_all_wrong': (wrong, np.sum)}, mode=mode)
+      except Exception as e:  # pylint: disable=broad-except
+        _note(f'OLMICRO_RL group outcomes not logged: {type(e).__name__}: {e}')   # never stops training
+    return base, lengths
+  dapo_learner.DAPOLearner._score_round = wrapped  # pylint: disable=protected-access
+  _note('OLMICRO_RL group outcomes logged (dapo/groups_all_correct, dapo/groups_all_wrong); known limit: a W&B logger '
+        'error at the step flush would hit these as it would the existing dapo metrics')
+  return True
+
+
 def install_overlong_filter():
   """Overlong filtering for OVERLONG_FILTER_RUNS (see there): truncated completions get no loss.
 
@@ -1513,6 +1579,7 @@ def main():
     install_pad_trim()
   if values.get('RUN_NAME') in OVERLONG_FILTER_RUNS:   # truncated completions get no loss
     install_overlong_filter()
+  install_group_outcomes()   # logging only: all-correct / all-wrong groups per step
   # resume from an RL checkpoint (DuplicateSpecError in tunix's restore target); single host: the training placement
   patch_restore_shardings(training_placement=layout['hosts'] == 1)
 
