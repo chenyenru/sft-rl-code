@@ -233,9 +233,11 @@ def is_done(key, step):
 
 
 def claim_open(key, step):
+  """An open claim, or a claim attempt whose helper had started (it may hold a claim: probe_driver.reconcile_claim_attempt)."""
   try:
-    return bool(json.loads((out_dir(key, step) / 'state.json').read_text()).get('open'))
-  except (OSError, ValueError):
+    st = json.loads((out_dir(key, step) / 'state.json').read_text())
+    return bool(st.get('open') or (st.get('claiming') or {}).get('nonce'))
+  except (OSError, ValueError, AttributeError):
     return False
 
 

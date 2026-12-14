@@ -39,7 +39,8 @@ RELEASE_TRIES = 10
 RELEASE_S = 610 + RELEASE_TRIES * (120 + 40) + 3 * 120 + 120   # age wait, release tries, kill tries, slack
 KILL = ("pkill -f '[s]tep0_probe.py'; pkill -f '[p]ipeline.sh'; pkill -f '[h]ost_setup.sh'; "
         "pkill -f '[u]v pip install'; sleep 2; pgrep -f '[s]tep0_probe.py|[p]ipeline.sh|[h]ost_setup.sh|[u]v pip install' > /dev/null "
-        "&& echo STILL_RUNNING || echo KILLED")
+        "; r=$?; if [ $r -eq 1 ]; then echo KILLED; else echo STILL_RUNNING; fi")   # a pgrep error (2, 3) is no KILLED
+PROBE_WORKLOAD = 'probe'   # the open record's workload: which kill stops its work (rl_driver.workload_of for the others)
 GONE_STATES = {'GONE', 'PREEMPTED', 'TERMINATED', 'DELETING', 'STOPPED', 'STOPPING'}
 LIVE_STATES = {'READY'}
 OUT = None
@@ -84,14 +85,24 @@ class State:
     o = self.s['open']
     return self.s['chip_hours'] + (o['chips'] * ((now or time.time()) - o['t0']) / 3600 if o else 0.0)
 
-  def open(self, name, chips, t0, fp=None):
-    """fp: the claim's fingerprint (claim_fp), saved with the record in the same write."""
-    self.s.update(open=dict(name=name, chips=chips, t0=t0, **({'fp': fp} if fp else {})), claims=self.s['claims'] + 1)
+  def open(self, name, chips, t0, fp=None, **extra):
+    """fp: the claim's fingerprint (claim_fp), saved with the record in the same write. extra: more fields of the record
+    (workload: which driver's kill stops this claim's work). The write also ends a recorded claim attempt (begin_claim)."""
+    self.s.pop('claiming', None)
+    self.s.update(open=dict(name=name, chips=chips, t0=t0, **({'fp': fp} if fp else {}), **extra),
+                  claims=self.s['claims'] + 1)
     self.save()
 
   def close(self):
     self.s.update(chip_hours=self.used(), open=None)
     self.save()
+
+
+def kill_confirmed(rc, out):
+  """A kill is confirmed only by ssh exit 0 and a last line of exactly KILLED (Codex c20261213-210347: 'NOT_KILLED' or
+  an ssh failure that printed KILLED earlier must not count)."""
+  lines = [l.strip() for l in (out or '').splitlines() if l.strip()]
+  return rc == 0 and bool(lines) and lines[-1] == 'KILLED'
 
 
 def remote(op, claim_json, *args, timeout=600):
@@ -166,6 +177,7 @@ def claim_one(name, region, accs):
   cmd = [sys.executable, str(AN / 'claim_slot.py'), 'claim2', nonce, region, name, accs]
   if CLAIM_EXPERIMENT:
     cmd += ['--experiment', CLAIM_EXPERIMENT]
+  _note_nonce(name, nonce)   # in the attempt record before the helper can claim anything
   rc, out, err = run(cmd, 600)
   if rc == 4:   # refused before any claim; a receipt of this name, if one exists now, is someone else's
     raise ClaimConfigError(f'claim refused, nothing claimed: {err[-300:]}')
@@ -196,6 +208,201 @@ def claim_fp(claim):
     return claim_fingerprint(claim)
   except (KeyError, TypeError):
     return None
+
+
+# Signals held while a claim is made: Jobman can accept a claim before claim_one returns and before state.json records it,
+# so a TERM there (sys.exit in the driver, which also kills the claim helper) left a claim no restart could see (Codex
+# c20261213-202836). Held, a TERM or INT arrives once the outcome is recorded. HUP is not held: the drivers run under
+# nohup, and a default-disposition HUP released from the mask would end the process with no cleanup at all.
+HELD = (signal.SIGTERM, signal.SIGINT)
+_ATTEMPT = {}   # the attempt being made: st, name and the signal mask to restore (begin_claim)
+
+
+def release_signals(deliver=True):
+  """Restores the signal mask begin_claim found (idempotent); a held signal is delivered here. deliver=False drops it
+  instead (ignored while the mask is restored): for a driver about to exit 6 with a claim left open, whose exit code a
+  TERM would otherwise turn into 143 (Codex c20261213-211251)."""
+  mask = _ATTEMPT.pop('mask', None)
+  if mask is None:
+    return
+  if deliver:
+    signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    return
+  handlers = {s: signal.signal(s, signal.SIG_IGN) for s in HELD}
+  try:
+    signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+  finally:
+    for s, h in handlers.items():
+      signal.signal(s, h)
+
+
+def signals_pending():
+  """A held TERM or INT with a live handler is waiting: it came while the claim was made, so the driver stops before
+  any work starts. A signal whose handler is SIG_IGN (an INT inherited ignored) is dropped when the mask is restored,
+  so it is no stop request (Codex c20261213-212127)."""
+  live = {s for s in HELD if signal.getsignal(s) not in (signal.SIG_IGN, None)}
+  return bool(live & signal.sigpending())
+
+
+def work_starting(st, name):
+  """Right before this run's work can first reach the slice: the open record loses its stopped mark (saved), so a later
+  recovery kills that work. Idempotent."""
+  o = st.s.get('open') or {}
+  if o.get('name') == name and o.pop('stopped', None) is not None:
+    st.save()
+
+
+def no_work_on(st, name):
+  """The open record for NAME is still marked stopped: nothing of this run reached the slice, so cleanup sends no kill."""
+  o = st.s.get('open') or {}
+  return o.get('name') == name and o.get('stopped') is True
+
+
+def mark_stopped(st, name):
+  """Cleanup of a claim nothing of this run reached: its open record says so (stopped), so a later recovery (after a
+  failed release) releases it without a kill. Best effort: a failed save leaves the record as it was."""
+  o = st.s.get('open') or {}
+  if o.get('name') == name and o.get('stopped') is not True:
+    o['stopped'] = True
+    try:
+      st.save()
+    except OSError:
+      pass
+
+
+def begin_claim(st, name, t0, **extra):
+  """Before claim_one: holds HELD and records the attempt (claim name, t0, extra) in state.json, so a driver killed
+  outright (SIGKILL, a crash) leaves a record that the next start reconciles (reconcile_claim_attempt) before it claims
+  again or acts on RETIRE. claim_one adds the call's nonce to the record right before it starts the claim helper. The
+  attempt ends with st.open (claimed) or end_claim (nothing claimed); after an unknown outcome it stays recorded. The
+  signals stay held until release_signals, also when the save fails (the mask is restored then)."""
+  _ATTEMPT.clear()
+  _ATTEMPT.update(mask=signal.pthread_sigmask(signal.SIG_BLOCK, HELD), st=st, name=name)
+  try:
+    st.s['claiming'] = dict(name=name, t0=t0, **extra)
+    st.save()
+  except BaseException:
+    release_signals()
+    raise
+
+
+def end_claim(st):
+  """Nothing was claimed: drop the attempt record, then let held signals in (also when the save fails)."""
+  try:
+    if st.s.pop('claiming', None) is not None:
+      st.save()
+  finally:
+    release_signals()
+
+
+def _note_nonce(name, nonce):
+  """claim_one, right before it starts the helper: the attempt's record gets the call's nonce, which the receipt will
+  carry. A record without one: the helper never ran, so nothing can have been claimed under it."""
+  st = _ATTEMPT.get('st')
+  if st is not None and _ATTEMPT.get('name') == name and (st.s.get('claiming') or {}).get('name') == name:
+    st.s['claiming']['nonce'] = nonce
+    st.save()
+
+
+def _claim_helper_running(name):
+  """Whether a claim_slot.py process for this claim name still runs (it outlives a driver killed with SIGKILL)."""
+  key = os.fsencode(name)
+  for d in pathlib.Path('/proc').iterdir():
+    if not d.name.isdigit():
+      continue
+    try:
+      args = (d / 'cmdline').read_bytes().split(b'\0')
+    except OSError:
+      continue
+    if any(a.endswith(b'claim_slot.py') for a in args) and key in args:
+      return True
+  return False
+
+
+def _jobman_call_running():
+  """Whether any jobman_ops.py process runs: a claim helper's Jobman child outlives a killed helper and may still commit
+  a claim; its command line does not name the claim, so any one counts (calls take seconds)."""
+  for d in pathlib.Path('/proc').iterdir():
+    if not d.name.isdigit():
+      continue
+    try:
+      args = (d / 'cmdline').read_bytes().split(b'\0')
+    except OSError:
+      continue
+    if any(a.endswith(b'jobman_ops.py') for a in args):
+      return True
+  return False
+
+
+CLAIM_HELPER_WAIT_S = 900   # claim2's own steps are bounded (Jobman 180 s calls, gcloud 120 s lists)
+
+
+def reconcile_claim_attempt(st, chips_of):
+  """At start, before any recovery, claim or RETIRE: a claim attempt left recorded in state.json by an earlier driver
+  (begin_claim). chips_of(accelerator) -> chips metered. True when the caller may go on:
+  - no nonce in the record: the claim helper never started, so nothing was claimed; the record is dropped;
+  - the helper of the attempt still runs: waited for (CLAIM_HELPER_WAIT_S at most, then False);
+  - a receipt under the attempt's name with the attempt's nonce (claim2 creates it whole, only after Jobman claimed):
+    it becomes the open record, marked stopped (no work was started on it), so the caller's recovery asks Jobman and
+    releases it without sending anything to the slice.
+  False after a STOP line, record kept, nothing sent: a receipt that is not the attempt's (another nonce, unreadable),
+  a spare receipt (claim-NAME-dup-*.json: claimed, but the receipt could not take its name), or no receipt at all once
+  the helper started: Jobman may hold a claim whose receipt was never written (the helper killed between the two, or it
+  failed after the claim), and only a person can tell (Codex c20261213-210347). Unknown claim outcomes have never been
+  logged here, so this stop is rare: check Jobman, then probe_driver.py --clear-claim-attempt NAME OUT_DIR."""
+  c = st.s.get('claiming')
+  if not c:
+    return True
+  name = c['name']
+  if not c.get('nonce'):
+    st.s.pop('claiming', None)
+    st.save()
+    log(f'claim attempt {name} never started its claim helper: nothing was claimed; record dropped')
+    return True
+  t_end = time.time() + CLAIM_HELPER_WAIT_S
+  while _claim_helper_running(name):
+    if time.time() > t_end:
+      log(f'STOP: the claim helper of attempt {name} still runs after {CLAIM_HELPER_WAIT_S} s; attempt left recorded')
+      return False
+    time.sleep(15)
+  f = AN / f'claim-{name}.json'
+  spares = sorted(p.name for p in AN.glob(f'claim-{name}-dup-*.json'))
+  rec = _own_receipt(f, c['nonce']) if f.exists() else None
+  if rec is not None and not spares and claim_fp(rec) is not None:
+    extra = {k: v for k, v in c.items() if k not in ('name', 't0', 'nonce')}
+    st.open(name, chips_of(rec.get('accelerator')), c['t0'], fp=claim_fp(rec), stopped=True, **extra)
+    log(f"claim attempt {name}: Jobman claimed {rec.get('resource_id')} ({rec.get('tpu')}) before the driver recorded "
+        'it; no work was started on it; recovering it as an open claim')
+    return True
+  what = (', '.join(spares) if spares else f'{f.name}, which is not this attempt\'s receipt' if f.exists()
+          else 'no receipt')
+  log(f'STOP: claim attempt {name} left {what}, and its claim helper had started: Jobman may hold a claim this driver '
+      f'cannot see (its shard name starts {name}-). Nothing sent. Check Jobman by hand (release a claim with '
+      f'claim_slot.py release NAME), then: python3 {HERE / "probe_driver.py"} --clear-claim-attempt {name} {OUT}')
+  return False
+
+
+def clear_claim_attempt(name, out_dir):
+  """After a check by hand: drops OUT_DIR/state.json's record of claim attempt NAME. Nothing is sent or released."""
+  global OUT  # pylint: disable=global-statement
+  OUT = pathlib.Path(out_dir)
+  path = OUT / 'state.json'
+  if not OUT.is_dir() or not lock_out_dir(OUT):
+    print(f'not cleared: {OUT} is missing or a driver holds {OUT / "claims.lock"}', file=sys.stderr)
+    return 2
+  st = State(path) if path.exists() else None
+  if st is None or (st.s.get('claiming') or {}).get('name') != name:
+    print(f'no claim attempt named {name} in {path}', file=sys.stderr)
+    return 2
+  if _claim_helper_running(name) or _jobman_call_running():   # it may still claim (Codex c20261213-211251, -212127)
+    print(f'not cleared: the claim helper of attempt {name}, or a Jobman call (whose caller cannot be told), still '
+          'runs; check again once it has ended', file=sys.stderr)
+    return 6
+  st.s.pop('claiming')
+  st.save()
+  log(f'cleared the record of claim attempt {name} after a check by hand')
+  print(f'cleared claim attempt {name}')
+  return 0
 
 
 _LOCKS = {}
@@ -486,17 +693,37 @@ def main():
     return 2
   st = State(OUT / 'state.json')
   signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+  if not reconcile_claim_attempt(st, lambda acc: CHIPS.get(acc, 8)):   # a claim made but never recorded
+    return 6
   if st.s['open']:            # a crashed earlier driver: stop its work, release, account
     o = st.s['open']
     log(f"recovering open claim {o['name']}")
+    if o.get('workload', PROBE_WORKLOAD) != PROBE_WORKLOAD:   # another driver's work: this kill would not stop it
+      log(f"STOP: open claim {o['name']} runs {o['workload']} work, which this driver's kill does not stop; nothing "
+          'sent, claim left open')
+      return 6
+    if 'workload' not in o and not o['name'].startswith('olmicro-probe-'):   # a record before workload tags: by name
+      log(f"STOP: open claim {o['name']} predates workload tags and is not a probe's; nothing sent, claim left open")
+      return 6
     if not open_claim_ours(o):   # asks Jobman first: nothing goes to a slice that is no longer this run's
       return 6
     cj = AN / f"claim-{o['name']}.json"
-    if cj.exists():
-      for _ in range(3):
-        _, out, _ = remote('sh', cj, KILL, timeout=120)
-        if out.endswith('KILLED'):
-          break
+    ok, out = o.get('stopped') is True, ''   # stopped: nothing of this run runs on it, so nothing is sent
+    for _ in range(0 if ok else 3):
+      rc, out, _ = remote('sh', cj, KILL, timeout=120)
+      if kill_confirmed(rc, out):
+        ok = True
+        break
+    # released only after a confirmed kill or with the TPU gone (Codex c20261213-202836): a slice whose work may still
+    # run must not go back to the pool
+    if not ok:
+      try:
+        gone = tpu_state(json.loads(cj.read_text())) in GONE_STATES
+      except (OSError, ValueError, KeyError, TypeError):
+        gone = False
+      if not gone:
+        log(f"STOP: work on {o['name']} not confirmed stopped ({out[-120:] or 'no reply'}); claim left open")
+        return 6
     if not release(o['name'], o['t0']):
       log('STOP: earlier claim not released; check Jobman')
       return 6
@@ -512,45 +739,82 @@ def main():
       return 5
     name = unique_name(f"olmicro-probe-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
     t0 = time.time()        # counted from before the claim call, so the claim's whole life is charged
+    begin_claim(st, name, t0, workload=PROBE_WORKLOAD)   # signals held until the outcome is recorded
     try:
       claim = claim_one(name, a.region, a.accs)
     except ClaimConfigError as e:
+      end_claim(st)
       log(f'STOP {e}')
       return 2
-    except RuntimeError as e:
+    except RuntimeError as e:   # unknown outcome: the attempt stays recorded for the next start
+      release_signals()
       log(f'STOP {e}; check Jobman for a claim named {name}')
       return 3
+    except BaseException:   # anything else: outcome unknown too, the attempt stays recorded
+      release_signals()
+      raise
     if claim is None:
+      end_claim(st)
       time.sleep(NO_SLOT_SLEEP_S)
       continue
     chips = CHIPS.get(claim['accelerator'], 8)
-    result, released = 'fail', False
-    try:
-      st.open(name, chips, t0, fp=claim_fp(claim))
-      log(f"claimed {name} {claim['accelerator']} {claim['tpu']}; used {st.used():.2f}")
-      if claim['accelerator'] in CHIPS:
-        result = drive(pathlib.Path(a.stage), st, a.cap, claim, name, t0)
-      else:
-        log(f"{name} unexpected accelerator {claim['accelerator']}")
-    finally:
-      closed_under = False
+    # started: set right before drive(); until then cleanup sends no kill (rl_driver.main does the same)
+    result, released, started = 'fail', False, False
+    try:   # the outer finally restores the signal mask after cleanup, also when st.open failed (a held TERM
+           # then lands after the release; Codex c20261213-210347)
       try:
-        if result != 'done' and tpu_state(claim) not in GONE_STATES:
-          closed_under = not cleanup_allowed(name)
-        if result != 'done' and not closed_under and tpu_state(claim) not in GONE_STATES:
-          out = ''
-          for _ in range(3):
-            rc, out, _ = remote('sh', AN / f'claim-{name}.json', KILL, timeout=120)
-            if out.endswith('KILLED') or tpu_state(claim) in GONE_STATES:
-              break
-          log(f'{name} stop remote work: {out[-60:] or "no reply"}' + ('' if out.endswith('KILLED') else ' (ALERT: not confirmed)'))
+        st.open(name, chips, t0, fp=claim_fp(claim), workload=PROBE_WORKLOAD, stopped=True)   # until right before drive()
+        stop = signals_pending()   # a TERM or INT (with a live handler) came during the claim
+        release_signals()          # it is delivered here, inside the try: the cleanup below runs, nothing started
+        if stop:
+          raise SystemExit(143)
+        log(f"claimed {name} {claim['accelerator']} {claim['tpu']}; used {st.used():.2f}")
+        if claim['accelerator'] in CHIPS:
+          work_starting(st, name)   # from here on work may run on the slice: recovery must kill it
+          started = True
+          result = drive(pathlib.Path(a.stage), st, a.cap, claim, name, t0)
+        else:
+          log(f"{name} unexpected accelerator {claim['accelerator']}")
       finally:
-        if closed_under:   # exit 6 wins over an interrupting exception, as in rl_driver.py
-          return 6
-        released = release(name, t0)
-        if released:
-          st.close()
-        log(f'{name} ended: {result}; released={released}; total {st.used():.2f} chip-hours')
+        closed_under = False
+        # the claim stays open until its work is confirmed stopped or the TPU is gone, also when this cleanup is itself
+        # interrupted (Codex c20261213-202836: a single host was released after three STILL_RUNNING replies)
+        keep_open = result != 'done'
+        try:
+          if not started or no_work_on(st, name):   # nothing of this run reached the slice: release it, no kill
+            keep_open = False
+            mark_stopped(st, name)
+          elif result == 'done' or tpu_state(claim) in GONE_STATES:
+            keep_open = False
+          elif not cleanup_allowed(name):
+            closed_under = True
+          else:
+            out, ok, gone = '', False, False
+            for _ in range(3):
+              rc, out, _ = remote('sh', AN / f'claim-{name}.json', KILL, timeout=120)
+              ok = kill_confirmed(rc, out)
+              gone = not ok and tpu_state(claim) in GONE_STATES
+              if ok or gone:
+                break
+            log(f'{name} stop remote work: {out[-60:] or "no reply"}' + ('' if ok else ' (ALERT: not confirmed)'))
+            keep_open = not ok and not gone
+        finally:
+          if closed_under:   # exit 6 wins over an interrupting exception, as in rl_driver.py
+            return 6
+          if keep_open:
+            why = sys.exc_info()[1]
+            log(f'STOP: {name} left claimed (open in state.json) until its work is checked; then rerun to release'
+                + (f'; interrupted by {why!r}' if why is not None else ''))
+            return 6
+          released = release(name, t0)
+          if released:
+            st.close()
+          log(f'{name} ended: {result}; released={released}; total {st.used():.2f} chip-hours')
+          if not released:   # exit 6 (claim still held) wins over an interrupting exception (Codex c20261213-212127)
+            log('STOP: claim not released; check Jobman')
+            return 6
+    finally:
+      release_signals(deliver=released)   # a claim left open exits 6, not 143
     if not released:
       log('STOP: claim not released; check Jobman')
       return 6
@@ -567,4 +831,6 @@ if __name__ == '__main__':
   # probe_driver.py --clear-closed-claim NAME OUT_DIR: for any driver built on this file (clear_closed_claim)
   if len(sys.argv) == 4 and sys.argv[1] == '--clear-closed-claim':
     sys.exit(clear_closed_claim(sys.argv[2], sys.argv[3]))
+  if len(sys.argv) == 4 and sys.argv[1] == '--clear-claim-attempt':
+    sys.exit(clear_claim_attempt(sys.argv[2], sys.argv[3]))
   sys.exit(main())

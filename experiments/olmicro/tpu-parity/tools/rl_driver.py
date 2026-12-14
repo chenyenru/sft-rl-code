@@ -350,12 +350,37 @@ def started(out, what, hosts):
   return bool(out) and out.splitlines()[-1].startswith(what)
 
 
+def workload_of(kill, script=None):
+  """The kind of work a kill command stops, saved in each open record so recovery never sends one kind's kill to a claim
+  running another (Codex c20261213-202836: an eval driver on an RL OUT_DIR saw KILLED while rl_host.sh ran). The eval
+  family's kills each name their own session file (logs/eval.sid, evalsplit.sid, evalmh.sid, score.sid). The RL kill
+  names none: 'rl' for rl_driver.py itself, 'rl@<folder>' for a wrapper script (SCRIPT, default the running one), whose
+  kill and recovery rules differ (gemma4-e4b rl/zero: 'rl@zero'; OLMicro 1.4B: 'rl@rlzero-1.4b'; Codex c20261213-212127)."""
+  m = re.search(r'logs/([A-Za-z0-9_-]+)\.sid', kill)
+  if m:
+    return m.group(1)
+  path = pathlib.Path(script or sys.argv[0])
+  return 'rl' if path.name == 'rl_driver.py' else f'rl@{path.resolve().parent.name}'
+
+
+_EVAL_NAME = re.compile(r'-\d{8}T\d{6}Z-e[0-9a-f]{6}(?:-|$)')   # eval_driver.UniqueNames' mark after the timestamp
+
+
+def legacy_claim_ok(name, prefix, eval_family):
+  """For an open record without a workload (written before 2026-12-14): whether its claim name says this driver family
+  made it, so this driver's kill stops its work. Every family claims under its own prefix (olmicro-rl, olmicro-probe,
+  olmicro-evalmh, olmicro-score, e4b-rlzero, olmicro14b-rlzero), and the eval family (eval_driver, split_driver,
+  mh_eval_driver, score_driver) adds '-e<hex>' after the timestamp; RL never does. eval and split share both, which is
+  why eval_driver sends both kills for such a record (Codex c20261213-213559)."""
+  return name.startswith(prefix + '-') and bool(_EVAL_NAME.search(name)) == eval_family
+
+
 def kill_remote(claim_json, hosts, cmd):
   """Run a kill command ending in KILLED / STILL_RUNNING on every worker; (confirmed, last output). Several hosts:
   confirmed only when every distinct worker's last line says KILLED."""
   if hosts == 1:
-    _, out, _ = pd.remote('sh', claim_json, cmd, timeout=120)
-    return out.endswith('KILLED'), out
+    rc, out, _ = pd.remote('sh', claim_json, cmd, timeout=120)
+    return pd.kill_confirmed(rc, out), out
   rc, out, _ = remote('shall', claim_json, cmd, hosts=hosts, timeout=150)
   if rc != 0:   # a failed ssh to any worker leaves that worker unconfirmed
     return False, out
@@ -364,7 +389,7 @@ def kill_remote(claim_json, hosts, cmd):
     f = l.split(None, 2)
     if len(f) == 3 and f[0] == '@@W':
       last[f[1]] = f[2].strip()
-  return len(last) == hosts and all(v.endswith('KILLED') for v in last.values()), out
+  return len(last) == hosts and all(v == 'KILLED' for v in last.values()), out   # exactly KILLED, as on one host
 
 
 # TERM first, then KILL whatever is left: entry.py on a multi-host slice can ignore TERM while its peers are gone
@@ -386,6 +411,7 @@ PRESTAGE_S = 420    # remote.sh rl-stage deadline: the run's files to every work
 
 
 def drive(stage, st, cap, claim, name, a, t_claim):
+  pd.work_starting(st, name)   # the first step that reaches the slice: wrappers call this after their own idle probe
   chips = pd.CHIPS[claim['accelerator']]
   hosts = HOSTS[claim['accelerator']]
   stage_s = 1200 if hosts == 1 else 1800   # the bundle goes to every worker
@@ -596,15 +622,35 @@ def main():
       st.s['init_ckpt'] = a.init_ckpt
       st.save()
   signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+  workload = workload_of(KILL)   # read here: wrappers (eval_driver, mh_eval_driver, ...) set KILL before calling main()
+  # a claim Jobman made that no record names (the driver died mid-claim): it becomes the open record recovered below
+  if not pd.reconcile_claim_attempt(st, lambda acc: pd.CHIPS.get(acc, 8)):
+    return 6
   if st.s['open']:
     o = st.s['open']
     pd.log(f"recovering open claim {o['name']}")
+    # this driver's kill must be the one that stops the claim's work (records without the key: before 2026-12-14)
+    if o.get('workload', workload) != workload:
+      pd.log(f"STOP: open claim {o['name']} runs {o['workload']} work, which this driver's kill ({workload}) does not "
+             'stop; nothing sent, claim left open. Recover it with the driver that started it')
+      return 6
+    eval_family = workload != 'rl' and not workload.startswith('rl@')
+    if 'workload' not in o and not legacy_claim_ok(o['name'], claim_prefix, eval_family):
+      pd.log(f"STOP: open claim {o['name']} predates workload tags and its name is not this driver's "
+             f"({claim_prefix}, {'eval' if eval_family else 'rl'} family); nothing sent, claim left open. Recover it with "
+             'the driver that started it')
+      return 6
     # Jobman first: the kill below goes to the slice the receipt names, which is another experiment's once Jobman has
     # released this claim (Codex c20261206-005943). Not this run's claim, or no answer: exit 6, nothing sent or released.
     if not pd.open_claim_ours(o):
       return 6
     cj = pd.AN / f"claim-{o['name']}.json"
-    if cj.exists():
+    # stopped: no work runs on it (a claim recovered from an attempt never started any; eval_driver's own recovery
+    # confirmed its kill), so nothing more is sent before the release (Codex c20261213-210347: a second kill could
+    # strand a stopped claim, and a wrapper's own recovery guards never saw an adopted attempt)
+    if o.get('stopped'):
+      pd.log(f"{o['name']}: no work runs on it; releasing without a kill")
+    elif cj.exists():
       try:
         oc = json.loads(cj.read_text())
       except (ValueError, OSError):   # unreadable claim record
@@ -645,7 +691,8 @@ def main():
     if time.time() - t_start > a.max_wait_h * 3600:
       pd.log(f'STOP waited {a.max_wait_h} h')
       return 5
-    token = None if st.s['open'] else retire_token()   # holds no claim here: safe to stop (RETIRE above)
+    # holds no claim and no claim attempt here: safe to stop (RETIRE above)
+    token = None if (st.s['open'] or st.s.get('claiming')) else retire_token()
     if token is not None:
       pd.log(f'STOP retire: {token} ({pd.OUT / RETIRE} asks this driver to stop; no claim open)')
       return RETIRED
@@ -661,60 +708,94 @@ def main():
     # prefix + UTC second + pid + random: two drivers with one prefix in one second must not share a receipt file
     name = pd.unique_name(f"{claim_prefix}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
     t0 = time.time()
+    # the attempt is recorded and TERM/INT/HUP held until its outcome is: a claim Jobman made is never left unrecorded
+    # by a signal (Codex c20261213-202836), and a driver killed outright leaves the attempt for the next start
+    pd.begin_claim(st, name, t0, workload=workload)
     try:
       claim = pd.claim_one(name, a.region, a.accs)
     except pd.ClaimConfigError as e:   # refused before anything was claimed (experiment not ACTIVE, name in use)
+      pd.end_claim(st)
       pd.log(f'STOP {e}')
       return 2
-    except RuntimeError as e:
+    except RuntimeError as e:   # unknown outcome: the attempt stays recorded, and the next start reconciles it
+      pd.release_signals()
       pd.log(f'STOP {e}; check Jobman for a claim named {name}')
       return 3
+    except BaseException:   # anything else: outcome unknown too, the attempt stays recorded
+      pd.release_signals()
+      raise
     if claim is None:
+      pd.end_claim(st)
       wait_for_slot(a.region, a.accs, seen, t_attempt)
       continue
-    result, released = 'fail', False
-    try:
-      st.open(name, pd.CHIPS.get(claim['accelerator'], 8), t0, fp=pd.claim_fp(claim))   # which claim, not only its name
-      pd.log(f"claimed {name} {claim['accelerator']} {claim['tpu']}; used {st.used():.2f}")
-      if claim['accelerator'] in RL_ACCS:
-        result = drive(pathlib.Path(a.stage), st, a.cap, claim, name, a, t0)
-      else:
-        pd.log(f"{name} accelerator {claim['accelerator']} has no RL layout")
-    finally:
-      # multi-host: the claim stays open until every worker confirms the kill or the slice is gone, so a SIGTERM during
-      # cleanup cannot release a slice whose workers may still train (Codex 2026-12-03)
-      multi = HOSTS.get(claim['accelerator'], 1) > 1
-      keep_open = multi and result != 'done'
-      closed_under = False
+    # started: set right before drive(), the first point where this run's work can reach the slice. Until then cleanup
+    # sends no kill at all (a wrapper's broad kill, e.g. E4B's before its idle probe, must not reach a slice nothing of
+    # this run touched; Codex c20261213-212127), and the record is marked stopped for any later recovery.
+    result, released, started = 'fail', False, False
+    try:   # the outer finally restores the signal mask after cleanup, also when st.open failed (a held TERM
+           # then lands after the release; Codex c20261213-210347)
       try:
-        if result == 'done' or pd.tpu_state(claim) in pd.GONE_STATES:
-          keep_open = False
-        elif not pd.cleanup_allowed(name):   # Jobman: the claim was closed under this driver; send nothing to the slice
-          closed_under = True
+        # recorded stopped until right before drive(): a driver killed outright before any work started leaves a record
+        # every recovery releases without a kill (Codex c20261213-212711: E4B's restart sent its broad kill then)
+        st.open(name, pd.CHIPS.get(claim['accelerator'], 8), t0, fp=pd.claim_fp(claim),   # which claim, not only its name
+                workload=workload, stopped=True)
+        stop = pd.signals_pending()   # a TERM or INT (with a live handler) came during the claim
+        pd.release_signals()          # it is delivered here, inside the try: the cleanup below runs, nothing started
+        if stop:                      # a handler that did not raise: stop all the same, before any work
+          raise SystemExit(143)
+        pd.log(f"claimed {name} {claim['accelerator']} {claim['tpu']}; used {st.used():.2f}")
+        if claim['accelerator'] in RL_ACCS:
+          # from here on work may run on the slice, and recovery must kill it. A wrapper whose drive() first probes the
+          # slice for someone else's work (drive.marks_start: E4B rl/zero, OLMicro 1.4B) keeps the record stopped until
+          # it calls the shared drive() after that probe (Codex c20261213-213236)
+          if not getattr(drive, 'marks_start', False):
+            pd.work_starting(st, name)
+          started = True
+          result = drive(pathlib.Path(a.stage), st, a.cap, claim, name, a, t0)
         else:
-          out, ok, gone = '', False, False
-          for _ in range(3):
-            ok, out = kill_remote(pd.AN / f'claim-{name}.json', HOSTS.get(claim['accelerator'], 1), KILL)
-            if ok:   # as before: a confirmed kill needs no TPU lookup
-              break
-            gone = pd.tpu_state(claim) in pd.GONE_STATES
-            if gone:
-              break
-          pd.log(f'{name} stop remote work: {out[-60:] or "no reply"}' + ('' if ok else ' (ALERT: not confirmed)'))
-          # multi-host: a worker that never confirmed may still be training; keep the claim (and its metering) open
-          keep_open = multi and not ok and not gone
+          pd.log(f"{name} accelerator {claim['accelerator']} has no RL layout")
       finally:
-        if closed_under:   # the record stays open and nothing else is claimed: the run's work may still be on that slice
-          return 6
-        if keep_open:   # exit 6 (claim not released) wins over the interrupting exception, which is logged
-          why = sys.exc_info()[1]
-          pd.log(f'STOP: {name} left claimed (open in state.json) until its workers are checked; then rerun to release'
-                 + (f'; interrupted by {why!r}' if why is not None else ''))
-          return 6
-        released = pd.release(name, t0)
-        if released:
-          st.close()
-        pd.log(f'{name} ended: {result}; released={released}; total {st.used():.2f} chip-hours')
+        # the claim stays open until every worker confirms the kill or the slice is gone, so a SIGTERM during cleanup
+        # cannot release a slice whose workers may still train (Codex 2026-12-03); a single host too (Codex
+        # c20261213-202836: a READY v6e-8 was released after three STILL_RUNNING replies)
+        keep_open = result != 'done'
+        closed_under = False
+        try:
+          if not started or pd.no_work_on(st, name):   # nothing of this run reached the slice: release it, no kill
+            keep_open = False
+            pd.mark_stopped(st, name)
+          elif result == 'done' or pd.tpu_state(claim) in pd.GONE_STATES:
+            keep_open = False
+          elif not pd.cleanup_allowed(name):   # Jobman: the claim was closed under this driver; send nothing to the slice
+            closed_under = True
+          else:
+            out, ok, gone = '', False, False
+            for _ in range(3):
+              ok, out = kill_remote(pd.AN / f'claim-{name}.json', HOSTS.get(claim['accelerator'], 1), KILL)
+              if ok:   # as before: a confirmed kill needs no TPU lookup
+                break
+              gone = pd.tpu_state(claim) in pd.GONE_STATES
+              if gone:
+                break
+            pd.log(f'{name} stop remote work: {out[-60:] or "no reply"}' + ('' if ok else ' (ALERT: not confirmed)'))
+            # a worker that never confirmed may still be training; keep the claim (and its metering) open
+            keep_open = not ok and not gone
+        finally:
+          if closed_under:   # the record stays open and nothing else is claimed: the run's work may still be on that slice
+            return 6
+          if keep_open:   # exit 6 (claim not released) wins over the interrupting exception, which is logged
+            why = sys.exc_info()[1]
+            pd.log(f'STOP: {name} left claimed (open in state.json) until its workers are checked; then rerun to release'
+                   + (f'; interrupted by {why!r}' if why is not None else ''))
+            return 6
+          released = pd.release(name, t0)
+          if released:
+            st.close()
+          pd.log(f'{name} ended: {result}; released={released}; total {st.used():.2f} chip-hours')
+          if not released:   # exit 6 (claim still held) wins over an interrupting exception (Codex c20261213-212127)
+            return 6
+    finally:
+      pd.release_signals(deliver=released)   # a claim left open exits 6, not 143 (Codex c20261213-211251)
     if not released:
       return 6
     stage_fails = stage_fails + 1 if result == 'stagefail' else 0

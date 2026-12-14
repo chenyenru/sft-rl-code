@@ -224,7 +224,15 @@ def open_claim(out_dir):
 
 def claim_unknown(out_dir):
   """The driver stopped on an ambiguous claim outcome (rl_driver.main exit 3: 'check Jobman for a claim named ...'),
-  which leaves no open record: only a person can tell whether a claim exists."""
+  which leaves no open record: only a person can tell whether a claim exists. Also a claim attempt left in state.json
+  whose claim helper had started (probe_driver.reconcile_claim_attempt settles it, or stops for a person). For a live
+  driver that is an attempt in progress: not a safe point to park or move it either."""
+  try:
+    st = json.loads((pathlib.Path(out_dir) / 'state.json').read_text())
+    if isinstance(st, dict) and (st.get('claiming') or {}).get('nonce'):
+      return True
+  except (OSError, ValueError, AttributeError):
+    pass
   try:
     tail = (pathlib.Path(out_dir) / 'driver.log').read_text().splitlines()[-5:]
   except OSError:

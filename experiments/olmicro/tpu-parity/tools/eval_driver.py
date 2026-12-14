@@ -42,6 +42,13 @@ EVAL_KILL = (
     "{ [ -e ~/olmicro-parity/logs/eval.lock ] && ! flock -n ~/olmicro-parity/logs/eval.lock true; } || "
     "pgrep -f '[o]lmicro_eval[.]py|[p]ipeline.sh|[h]ost_setup.sh|[s]napshot_download|[u]v pip install' > /dev/null; "
     "then echo STILL_RUNNING; else echo KILLED; fi")
+RL_KILL = rd.KILL   # rl_driver's own kill, read at import before main() swaps in EVAL_KILL: for records without a workload
+# the single-host eval family's kills as this file defines them (split_driver.py swaps its own in at run time, built by
+# the same replacements): what a record without a workload may be running
+_BASE_EVAL_KILL = EVAL_KILL
+_SPLIT_KILL = (EVAL_KILL.replace('logs/eval.sid', 'logs/evalsplit.sid').replace('logs/eval.lock', 'logs/evalsplit.lock')
+               .replace('[o]lmicro_eval[.]py', '[s]plit_eval[.]py'))
+LEGACY_KILLS = (_BASE_EVAL_KILL, _SPLIT_KILL, RL_KILL)
 E = {}   # label / ckpt / out, read by drive()
 # split_driver.py --op hfsplit sets this: --ckpt may then be hf:REPO@REVISION (a Hugging Face model the host downloads)
 # instead of a checkpoint in the region's bucket. Off for every eval_driver.py run of its own.
@@ -75,7 +82,9 @@ ORIG_RELEASE = pd.release
 def release(name, t0):
   """pd.release, refused while the last kill on this claim was unconfirmed and its TPU still exists: the eval may still be
   running there, so the claim stays open (rl_driver then exits 6) for a person to check."""
-  if not LAST_KILL['ok']:
+  # only a kill on this very claim counts: an earlier attempt's unconfirmed kill must not hold up this one's release
+  # (Codex c20261213-212711)
+  if not LAST_KILL['ok'] and LAST_KILL.get('claim_json', str(pd.AN / f'claim-{name}.json')) == str(pd.AN / f'claim-{name}.json'):
     cj = pathlib.Path(LAST_KILL.get('claim_json', pd.AN / f'claim-{name}.json'))
     try:
       gone = pd.tpu_state(json.loads(cj.read_text())) in pd.GONE_STATES
@@ -214,22 +223,62 @@ def main():
     pd.log(f'STOP another driver holds {pd.OUT / "claims.lock"}')
     return 2
   st = pd.State(pd.OUT / 'state.json')
+  # a claim Jobman made that no record names (a driver killed mid-claim) becomes the open record handled below
+  if not pd.reconcile_claim_attempt(st, lambda acc: pd.CHIPS.get(acc, 8)):
+    return 6
   if st.s.get('open'):
-    cj = pd.AN / f"claim-{st.s['open']['name']}.json"
+    o = st.s['open']
+    cj = pd.AN / f"claim-{o['name']}.json"
     if not cj.exists():
-      pd.log(f"STOP: open claim {st.s['open']['name']} has no receipt, so its eval cannot be checked; claim left open")
+      pd.log(f"STOP: open claim {o['name']} has no receipt, so its eval cannot be checked; claim left open")
       return 6
-    if not pd.open_claim_ours(st.s['open']):   # Jobman first: the kill goes to a slice that may no longer be this run's
+    # the open claim's work must be the kind EVAL_KILL stops (split_driver swaps in its own): an RL OUT_DIR given here
+    # by mistake must not get an eval kill that answers KILLED while rl_host.sh trains (Codex c20261213-202836)
+    mine = rd.workload_of(EVAL_KILL)
+    if o.get('workload', mine) != mine:
+      pd.log(f"STOP: open claim {o['name']} runs {o['workload']} work, which this driver's kill ({mine}) does not "
+             'stop; nothing sent, claim left open. Recover it with the driver that started it')
       return 6
-    ok, out = kill_remote(cj, 1, EVAL_KILL)
-    if not ok:
+    if o.get('stopped'):   # nothing runs on it (an adopted claim attempt): rl_driver.main asks Jobman and releases
+      pass
+    else:
       try:
-        gone = pd.tpu_state(json.loads(cj.read_text())) in pd.GONE_STATES
+        acc = json.loads(cj.read_text()).get('accelerator')
       except Exception:  # pylint: disable=broad-except
-        gone = False
-      if not gone:
-        pd.log(f"STOP: eval on {st.s['open']['name']} not confirmed stopped ({out[-120:]}); claim left open")
+        acc = None
+      if not pd.open_claim_ours(o):   # Jobman first: the kill goes to a slice that may no longer be this run's
         return 6
+      if rd.HOSTS.get(acc) != 1:   # an eval runs on one host: a slice of several is not an eval's (wrong OUT_DIR)
+        pd.log(f"STOP: open claim {o['name']} is on {acc!r}, not a single-host slice, so it is no eval of this driver; "
+               'nothing sent, claim left open')
+        return 6
+      # a record without a workload must be the eval family's by its claim name (not a parity probe's, an RL run's or
+      # a wrapper's, whose work none of the kills below stops; Codex c20261213-213236, -213559)
+      if 'workload' not in o and not rd.legacy_claim_ok(o['name'], rd.CLAIM_PREFIX, True):
+        pd.log(f"STOP: open claim {o['name']} predates workload tags and its name is not an eval's; nothing sent, claim "
+               'left open. Recover it with the driver that started it')
+        return 6
+      # a record from before 2026-12-14 does not say whose work it is: every single-host workload's kill, each confirmed
+      # (the eval, split_driver's and the RL kill; Codex c20261213-212711: a split eval survived the other two)
+      kills = [EVAL_KILL] if 'workload' in o else list(dict.fromkeys([EVAL_KILL, *LEGACY_KILLS]))
+      ok, out = True, ''
+      for k in kills:
+        ok, out = kill_remote(cj, 1, k)
+        if not ok:
+          break
+      if not ok:
+        try:
+          gone = pd.tpu_state(json.loads(cj.read_text())) in pd.GONE_STATES
+        except Exception:  # pylint: disable=broad-except
+          gone = False
+        if not gone:
+          pd.log(f"STOP: eval on {st.s['open']['name']} not confirmed stopped ({out[-120:]}); claim left open")
+          return 6
+      # confirmed stopped (or the TPU gone): rl_driver.main's recovery releases without sending another kill, which a
+      # transient ssh failure could leave unconfirmed and strand the claim (Codex c20261213-210347)
+      o['stopped'] = True
+      st.save()
+      LAST_KILL.update(ok=True)   # nothing runs: the release must not ask about the TPU again (Codex c20261213-211251)
   # rl_driver.main needs --run/--num-batches/--data: the label, 0 and the protocol file (only checked to exist)
   proto = pd.HERE.parents[1] / 'label-budget' / 'eval' / 'protocol.json'
   sys.argv = [sys.argv[0], a.stage, a.out, '--run', a.label, '--num-batches', '0', '--data', str(proto),
