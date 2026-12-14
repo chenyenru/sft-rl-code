@@ -210,11 +210,16 @@ def main():
   # session first, and leave the claim open unless that is confirmed or the TPU is gone
   pd.OUT = pathlib.Path(a.out)
   pd.OUT.mkdir(parents=True, exist_ok=True)
+  if not pd.lock_out_dir(pd.OUT):   # before its own recovery below; rl_driver.main takes the same lock again
+    pd.log(f'STOP another driver holds {pd.OUT / "claims.lock"}')
+    return 2
   st = pd.State(pd.OUT / 'state.json')
   if st.s.get('open'):
     cj = pd.AN / f"claim-{st.s['open']['name']}.json"
     if not cj.exists():
       pd.log(f"STOP: open claim {st.s['open']['name']} has no receipt, so its eval cannot be checked; claim left open")
+      return 6
+    if not pd.open_claim_ours(st.s['open']):   # Jobman first: the kill goes to a slice that may no longer be this run's
       return 6
     ok, out = kill_remote(cj, 1, EVAL_KILL)
     if not ok:

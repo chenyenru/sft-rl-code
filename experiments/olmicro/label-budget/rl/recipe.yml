@@ -101,7 +101,7 @@ enable_wandb: true
 wandb_project_name: "olmicro-label-budget"
 enable_checkpointing: true
 async_checkpointing: false
-checkpoint_period: 10              # full fp32 train state (~43 GB) every 10 steps; save_checkpoint_on_completion keeps the last
+checkpoint_period: 1               # full fp32 train state (~43 GB) every step (user 2026-12-06 'yes, save RL checkpoints every step': spot slices die every ~30-40 min); save_checkpoint_on_completion keeps the last
 max_num_checkpoints_to_keep: 2
 save_checkpoint_on_completion: true
 checkpoint_storage_use_ocdbt: false

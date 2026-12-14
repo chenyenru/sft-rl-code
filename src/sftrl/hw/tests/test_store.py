@@ -78,7 +78,10 @@ def test_sized_for_matches_experiment_recipes():
   assert "'--max-target', '17408'" in (legacy.E4B / 'rl/zero/driver.py').read_text()
   assert store.sized_for('gemma4-e4b-rl')['max_target_length'] == 17408
   olm_driver = (legacy.REPO / 'experiments/olmicro/tpu-parity/tools/rl_driver.py').read_text()
-  default = re.search(r"add_argument\('--max-target', type=int, default=(\d+)", olm_driver)
+  # --max-target defaults to None and falls back to the math default (science runs take science_recipe.MAX_TARGET)
+  assert re.search(r"add_argument\('--max-target', type=int, default=None\b", olm_driver)
+  # at main()'s own indentation, so a fallback moved under the science branch fails
+  default = re.search(r"^  if a\.max_target is None:\n    a\.max_target = (\d+) +# the math default", olm_driver, re.M)
   assert default and store.sized_for('olmicro-2.7b-rl')['max_target_length'] == int(default.group(1))
 
 
@@ -233,8 +236,11 @@ def test_staging_ships_the_file_in_hash_order(script, stem, var):
   """SWITCH_PLAN.md step 2 phase A: the JSON follows layouts.py both in the files copied to each worker and in the
   names the worker hashes, so the two hashes match."""
   text = (legacy.REPO / script).read_text()
-  block = text.split('  rl)')[-1] if '  rl)' in text else text
+  # the rl case arm only: from its label (alone or with aliases, rl|rl-stage|...) to the arm's ';;'
+  parts = re.split(r'^  rl[)|].*$', text, flags=re.M)
+  assert len(parts) <= 2
+  block = re.split(r'^ *;;', parts[1], maxsplit=1, flags=re.M)[0] if len(parts) == 2 else text
   files = re.search(r'files=\(([^)]*)\)', block).group(1).split()
-  names = re.search(r'names="([^"]*)"', block).group(1).split()
+  names = re.search(r'\bnames="([^"]*)"', block).group(1).split()   # not extra_names=""
   assert files[files.index(f'"${var}/layouts.py"') + 1] == f'"$repo/src/sftrl/hw/layouts/{stem}.json"'
   assert names[names.index('layouts.py') + 1] == f'{stem}.json'

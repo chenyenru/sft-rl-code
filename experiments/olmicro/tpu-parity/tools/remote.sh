@@ -6,7 +6,8 @@
 # hostname (STAGED/started only when N distinct workers report it and gcloud exits 0, else ..._FAIL and exit 1; status
 # DONE only when N distinct workers are done, FAIL as soon as one fails); sh stays on worker 0; tools, setup, run and
 # probe are single-host only. With one host every op runs exactly the old single-host commands.
-#   remote.sh stage   CLAIM_JSON STAGE_DIR     scp the code bundle (patched + pristine MaxText, plugin, tools, patches)
+#   remote.sh stage   CLAIM_JSON STAGE_DIR     stage the code bundle (patched + pristine MaxText, plugin, tools, patches);
+#                                              the tarballs through the region's bucket (bundle_stage), else scp
 #   remote.sh tools   CLAIM_JSON               re-copy parity.py and host_setup.sh only
 #   remote.sh setup   CLAIM_JSON PHASE         start host_setup.sh PHASE (base|vllm) detached (job setup-PHASE)
 #   remote.sh pipe    CLAIM_JSON STEP...       start tools/pipeline.sh STEP... detached (job pipeline)
@@ -17,8 +18,10 @@
 #   remote.sh probe   CLAIM_JSON               stage step0_probe.py + its inputs, install math-verify, start the OLMicro-2.7B
 #                                              step-0 prompt probe detached (job probe; needs setup-base and setup-vllm)
 #   remote.sh eval    CLAIM_JSON LABEL CKPT_ITEMS OUT_PREFIX DEADLINE_S   stage label-budget/eval + inputs, start olmicro_eval.py all detached (job eval; one host)
-#   remote.sh rl      CLAIM_JSON RUN NUM_BATCHES BUCKET DATA_PARQUET MAX_TARGET ACCELERATOR (v6e-8|v5p-8|v6e-32|v6e-64)   stage the label-budget RL files, start
-#                                              rl_host.sh detached (job rl; needs setup-base and setup-vllm)
+#   remote.sh evalmh  CLAIM_JSON LABEL CKPT_ITEMS OUT_PREFIX DEADLINE_S   eval on all 8 workers of a v6e-32 (OLMICRO_HOSTS=8): stage, start mh_eval.py all (job evalmh)
+#   remote.sh rl      CLAIM_JSON RUN NUM_BATCHES BUCKET DATA_PARQUET MAX_TARGET ACCELERATOR (v6e-8|v5p-8|v6e-32|v6e-64|v5p-16|v5p-32|v5p-64) [TASK [INIT]]   stage the label-budget RL files, start
+#                                              rl_host.sh detached (job rl; needs setup-base and setup-vllm); TASK math (default), science or science-full;
+#                                              INIT a parameter item in BUCKET to start from instead of the base (runs named *sftinit* only)
 set -Euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
@@ -31,7 +34,7 @@ HOSTS=${OLMICRO_HOSTS:-1}
 case $HOSTS in 1) W=0;; [2-9]|[1-9][0-9]) W=all;; *) echo "bad OLMICRO_HOSTS=$HOSTS" >&2; exit 2;; esac
 gssh() { timeout -k 30 "${T:-300}" gcloud compute tpus tpu-vm ssh "$U@$TPU" --project=vision-mix --zone="$ZONE" --worker="${WK:-$W}" \
   --ssh-key-file="$KEY" --quiet --command="$1"; }
-gscp() { timeout -k 30 900 gcloud compute tpus tpu-vm scp --project=vision-mix --zone="$ZONE" --worker="$W" \
+gscp() { timeout -k 30 1700 gcloud compute tpus tpu-vm scp --project=vision-mix --zone="$ZONE" --worker="$W" \
   --ssh-key-file="$KEY" --quiet "$@"; }
 # tagged CMD: CMD on every worker, each output line prefixed '@@W HOSTNAME '; callers keep gcloud's exit status in rc:
 #   o=$(tagged "$cmd"); rc=$?; fold_all PATTERN WHAT <<< "$o"
@@ -46,14 +49,129 @@ fold_all() {
   echo "${2}_FAIL $n of $HOSTS workers (ssh rc $rc): $(awk -v p="^$1" '{$1=""; h=$2; $2=""; sub(/^  /, ""); if ($0 !~ p) {print h ": " $0; exit}}' <<< "$out" | cut -c1-200)"
   return 1
 }
+# Bundle staging through the region's bucket (user 2026-12-06 "Yes, build it"): the controller uploads at ~3 MB/s, so the
+# stage tarballs (~113 MB) go from here to worker 0 at most once per content, and every worker pulls them from
+# gs://BUCKET/olmicro-label-budget/bundles/KEY/ in its own region and checks each file's sha256. KEY = sha256 of the
+# manifest, the sorted 'SHA256  NAME' lines of exactly the staged files. On a miss (every worker finds no MANIFEST)
+# worker 0 checks its scp copy, installs it, uploads it create-only (an object already there must hold the same bytes),
+# writes MANIFEST last and reads it back; then every worker pulls. Any failure (sha mismatch, bucket error, timeout)
+# falls back to scp to every worker, as before; one host only skips that when the scp to its only worker itself failed
+# (the fallback would repeat it), and keeps its checked copy when only the upload fails. A worker that holds a newer
+# attempt (BUNDLE_SUPERSEDED) means another stage owns the slice: STAGE_FAIL src, no scp.
+# Attempts: ATT is the controller's clock in ns. Under flock $B/src/.bundle.lock a worker records ATT in
+# $B/src/.bundle-attempt only when it is newer than the one there, and renames files into src only while the record still
+# names its ATT, so a late command of an older attempt never installs over a newer one (a record that is not a
+# 1-18 digit number or a 19-digit one below 9e18 counts as none).
+# Time: several hosts share OLMICRO_BUNDLE_BUDGET_S (default 600 s) of the driver's 1,800 s across the bucket legs, so the
+# fallback keeps most of its time; one host's legs end by 1,140 s of the driver's 1,200 (its seed scp by 1,100), so a slow
+# seed ends in STAGE_FAIL src instead of the driver's kill. Each attempt's $B/bundle-in/ATT is removed by that attempt;
+# another attempt removes only ones older than 2 hours.
+# OLMICRO_BUNDLE_BUCKET=0 skips the bucket.
+bundle_bucket() {   # the same zone -> bucket map as the eval ops
+  case $ZONE in us-east5-*) echo rebecca_east5;; europe-west4-*) echo rebecca_europe_west4;; us-central1-*) echo rebecca_central1;; *) return 1;; esac
+}
+gscp0() { timeout -k 30 "$1" gcloud compute tpus tpu-vm scp --project=vision-mix --zone="$ZONE" --worker=0 \
+  --ssh-key-file="$KEY" --quiet "${@:2}"; }
+bundle_leg() {   # CAP: seconds for the next leg, at most CAP and what is left before bundle_stage's dl; fails under 20 s
+  local l=$((dl - SECONDS)); [ "$l" -lt "$1" ] || l=$1; [ "$l" -ge 20 ] || return 1; echo "$l"
+}
+# bundle_all STATUS (tagged output on stdin): exactly HOSTS status lines '@@W HOST BUNDLE_X ...' from HOSTS distinct
+# hosts, each BUNDLE_STATUS
+bundle_all() {
+  local s; s=$(sed -nE 's/^[^@]*@@W ([^ ]+) (BUNDLE_[A-Z_]+)( .*)?$/\1 \2/p')
+  [ "$(grep -c . <<< "$s")" -eq "$HOSTS" ] && [ "$(cut -d' ' -f1 <<< "$s" | sort -u | grep -c .)" -eq "$HOSTS" ] \
+    && ! grep -qv " BUNDLE_$1\$" <<< "$s"
+}
+# bundle_stage FILE...: 0 when every worker holds every FILE in $B/src, sha256 checked; 1: scp them to every worker;
+# 2: failed, and the scp must not run (it failed already, or a newer stage owns the slice)
+bundle_stage() {
+  [ "${OLMICRO_BUNDLE_BUCKET:-1}" = 1 ] || { echo "bundle: bucket off" >&2; return 1; }
+  local bkt want key p pairs names urls att lock mark pull up o rc t f dl budget=${OLMICRO_BUNDLE_BUDGET_S:-600}
+  [[ $budget =~ ^[1-9][0-9]{0,4}$ ]] || { echo "bundle: bad OLMICRO_BUNDLE_BUDGET_S $budget" >&2; return 1; }
+  bkt=$(bundle_bucket) || { echo "bundle: no bucket for zone $ZONE" >&2; return 1; }
+  if [ "$HOSTS" = 1 ]; then dl=1140; else dl=$((SECONDS + budget)); fi   # SECONDS counts from the script's start
+  want=$(for f in "$@"; do
+      n=${f##*/}; [[ -f $f && $n =~ ^[A-Za-z0-9._-]+$ && $n != MANIFEST ]] || exit 1
+      h=$(sha256sum < "$f") || exit 1; h=${h%% *}; [[ $h =~ ^[0-9a-f]{64}$ ]] || exit 1
+      printf '%s  %s\n' "$h" "$n"
+    done | LC_ALL=C sort) || { echo "bundle: cannot hash the files" >&2; return 1; }
+  [ "$(awk '{print $2}' <<< "$want" | sort -u | grep -c .)" -eq $# ] || { echo "bundle: duplicate file names" >&2; return 1; }
+  key=$(printf '%s\n' "$want" | sha256sum); key=${key%% *}
+  p=gs://$bkt/olmicro-label-budget/bundles/$key
+  pairs=$(tr '\n' ' ' <<< "$want"); names=$(awk '{printf "%s ", $2}' <<< "$want"); urls=$(awk -v p="$p" '{printf "%s/%s ", p, $2}' <<< "$want")
+  att=$(date +%s%N); [[ $att =~ ^[1-9][0-9]{18}$ ]] || { echo "bundle: no ns clock" >&2; return 1; }
+  lock=$B/src/.bundle.lock
+  mark="[ \"\$(cat $B/src/.bundle-attempt 2> /dev/null)\" = $att ]"
+  # per worker: MANIFEST must equal the wanted bytes (a missing one is BUNDLE_ABSENT, any other read error BUNDLE_ERR);
+  # download to this attempt's temp dir, check every sha256, then, under the lock and while this attempt is current,
+  # rename the files into src
+  pull="cd $B/src || { echo BUNDLE_BAD no src; exit 0; }; t=.bundle-dl-$att; rm -rf \$t; mkdir \$t || { echo BUNDLE_BAD mkdir; exit 0; }; \
+    printf '%s  %s\n' $pairs > \$t/.want || { echo BUNDLE_BAD want; rm -rf \$t; exit 0; }; \
+    gcloud storage cat $p/MANIFEST > \$t/.got 2> \$t/.err || { if grep -qE 'matched no objects|No URLs matched' \$t/.err; \
+      then echo BUNDLE_ABSENT; else echo BUNDLE_ERR \$(tail -c 120 \$t/.err | tr '\n' ' '); fi; rm -rf \$t; exit 0; }; \
+    cmp -s \$t/.got \$t/.want || { echo BUNDLE_BAD manifest differs; rm -rf \$t; exit 0; }; \
+    gcloud storage cp $urls \$t/ > \$t/.err 2>&1 || { echo BUNDLE_BAD download \$(tail -c 120 \$t/.err | tr '\n' ' '); rm -rf \$t; exit 0; }; \
+    (cd \$t && sha256sum -c --strict --quiet .want) > /dev/null 2>&1 || { echo BUNDLE_BAD sha256; rm -rf \$t; exit 0; }; \
+    ( flock -w 60 9 || exit 3; $mark || exit 4; for f in $names; do mv -f \$t/\$f \$f || exit 5; done ) 9> $lock; r=\$?; \
+    rm -rf \$t; [ \$r -ne 4 ] || { echo BUNDLE_SUPERSEDED; exit 0; }; [ \$r -eq 0 ] || { echo BUNDLE_BAD install \$r; exit 0; }; echo BUNDLE_OK"
+  # hit: every worker records this attempt (if newer), removes bundle-in dirs older than 2 hours, and pulls
+  if [ "$HOSTS" = 1 ]; then t=$(bundle_leg 90) || return 1; else t=$(bundle_leg 150) || return 1; fi
+  o=$(T=$t tagged "( flock -w 60 9 || exit 3; c=\$(cat $B/src/.bundle-attempt 2> /dev/null); case \$c in ''|*[!0-9]*|9??????????????????|????????????????????*) c=0;; esac; \
+    [ $att -gt \$c ] || exit 4; echo $att > $B/src/.bundle-attempt.tmp && mv -f $B/src/.bundle-attempt.tmp $B/src/.bundle-attempt || exit 5; \
+    mkdir -p $B/bundle-in/$att || exit 6; { find $B/bundle-in -mindepth 1 -maxdepth 1 -mmin +120 -exec rm -rf {} + 2> /dev/null; true; } ) 9> $lock \
+    || { r=\$?; [ \$r -eq 4 ] && echo BUNDLE_SUPERSEDED || echo BUNDLE_BAD attempt \$r; exit 0; }; $pull"); rc=$?
+  if [ "$rc" -eq 0 ] && bundle_all OK <<< "$o"; then echo "bundle: hit ${key:0:12} on $HOSTS workers" >&2; return 0; fi
+  if grep -qE '^[^@]*@@W [^ ]+ BUNDLE_SUPERSEDED$' <<< "$o"; then echo "bundle: a newer stage owns the slice" >&2; return 2; fi
+  if ! { [ "$rc" -eq 0 ] && bundle_all ABSENT <<< "$o"; }; then   # seed only when every worker finds no MANIFEST
+    echo "bundle: no hit (ssh rc $rc): $(grep -oE 'BUNDLE_[A-Z_]+.*' <<< "$o" | grep -vE '^BUNDLE_(OK|ABSENT)' | head -n 1 | cut -c1-160)" >&2
+    return 1
+  fi
+  # miss: the files to worker 0 only (one host: the old transfer, 40 s kept for the install; several: an eighth of it)
+  if [ "$HOSTS" = 1 ]; then
+    dl=$((dl - 40)); t=$(bundle_leg 1700) || return 2; dl=$((dl + 40))
+    gscp0 "$t" "$@" "$U@$TPU:$B/bundle-in/$att/" || { echo "bundle: scp to the only worker failed" >&2; return 2; }
+  else
+    t=$(bundle_leg 420) || return 1
+    gscp0 "$t" "$@" "$U@$TPU:$B/bundle-in/$att/" || { echo "bundle: scp to worker 0 failed" >&2; return 1; }
+  fi
+  # worker 0: check the copy, install it in src (under the lock, while current), upload it create-only from the checked
+  # copy (an existing object must have the same sha256), MANIFEST last, read back byte for byte
+  up="cd $B/bundle-in/$att || { echo BUNDLE_BAD no bundle-in; exit 0; }; printf '%s  %s\n' $pairs > .want || { echo BUNDLE_BAD want; exit 0; }; \
+    sha256sum -c --strict --quiet .want > /dev/null 2>&1 || { echo BUNDLE_BAD sha256 of the scp copy; cd $B && rm -rf bundle-in/$att; exit 0; }; \
+    ( flock -w 60 9 || exit 3; $mark || exit 4; for f in $names; do cp \$f $B/src/.\$f.$att && mv -f $B/src/.\$f.$att $B/src/\$f || exit 5; done ) 9> $lock \
+    || { r=\$?; [ \$r -eq 4 ] && echo BUNDLE_SUPERSEDED || echo BUNDLE_BAD install \$r; exit 0; }; \
+    echo BUNDLE_LOCAL; export CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED=False; \
+    for f in $names; do if ! gcloud storage cp --if-generation-match=0 \$f $p/\$f > .err 2>&1; then rm -f .check; \
+      gcloud storage cp $p/\$f .check > /dev/null 2>&1 && a=\$(sha256sum < .check) && b=\$(sha256sum < \$f) && [ \"\$a\" = \"\$b\" ] \
+      || { echo BUNDLE_UPLOAD_FAIL \$f \$(tail -c 120 .err | tr '\n' ' '); exit 0; }; fi; done; \
+    gcloud storage cp --if-generation-match=0 .want $p/MANIFEST > /dev/null 2>&1; \
+    gcloud storage cat $p/MANIFEST > .got 2> /dev/null && cmp -s .got .want || { echo BUNDLE_UPLOAD_FAIL manifest; exit 0; }; \
+    cd $B && rm -rf bundle-in/$att; echo BUNDLE_UPLOADED"
+  if [ "$HOSTS" = 1 ]; then t=$(bundle_leg 150) || t=20; else t=$(bundle_leg 180) || return 1; fi
+  o=$(T=$t WK=0 gssh "$up"); rc=$?
+  if [ "$HOSTS" = 1 ] && grep -qx BUNDLE_LOCAL <<< "$o"; then   # the only worker holds the checked files
+    echo "bundle: miss ${key:0:12} (ssh rc $rc); $(grep -m1 -oE '^BUNDLE_UPLOAD[A-Z_]*.*' <<< "$o" | cut -c1-160)" >&2; return 0
+  fi
+  grep -qx BUNDLE_SUPERSEDED <<< "$o" && { echo "bundle: a newer stage owns the slice" >&2; return 2; }
+  [ "$rc" -eq 0 ] && grep -qx BUNDLE_UPLOADED <<< "$o" \
+    || { echo "bundle: upload failed (ssh rc $rc): $(grep -m1 -oE '^BUNDLE_(BAD|UPLOAD_FAIL).*' <<< "$o" | cut -c1-160)" >&2; return 1; }
+  t=$(bundle_leg 150) || return 1
+  o=$(T=$t tagged "$pull"); rc=$?
+  if [ "$rc" -eq 0 ] && bundle_all OK <<< "$o"; then echo "bundle: miss ${key:0:12} uploaded, pulled on $HOSTS workers" >&2; return 0; fi
+  if grep -qE '^[^@]*@@W [^ ]+ BUNDLE_SUPERSEDED$' <<< "$o"; then echo "bundle: a newer stage owns the slice" >&2; return 2; fi
+  echo "bundle: pull failed (ssh rc $rc): $(grep -oE 'BUNDLE_[A-Z_]+.*' <<< "$o" | grep -v '^BUNDLE_OK' | head -n 1 | cut -c1-160)" >&2
+  return 1
+}
 case $op in
   tools|setup|run|probe)
     [ "$HOSTS" = 1 ] || { echo "$op is single-host only" >&2; exit 2; } ;;&
   stage)
     s=${1:?stage dir}
     gssh "mkdir -p $B/src $B/tools $B/work $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }
-    gscp "$s"/maxtext-patched.tar.gz "$s"/maxtext-d1e1677.tar.gz "$s"/olmicro-plugin.tar.gz "$s"/tunix.tar.gz \
-      "$HOME/grpo-gsm8k-20260912/tpu_inference-0.0.0.post2.tar.gz" "$U@$TPU:$B/src/" || { echo STAGE_FAIL src; exit 1; }
+    srcs=("$s"/maxtext-patched.tar.gz "$s"/maxtext-d1e1677.tar.gz "$s"/olmicro-plugin.tar.gz "$s"/tunix.tar.gz
+          "$HOME/grpo-gsm8k-20260912/tpu_inference-0.0.0.post2.tar.gz")
+    bundle_stage "${srcs[@]}"; bs=$?   # 0 staged, 1 scp to every worker as before, 2 failed
+    if [ "$bs" -ne 0 ]; then { [ "$bs" -eq 1 ] && gscp "${srcs[@]}" "$U@$TPU:$B/src/"; } || { echo STAGE_FAIL src; exit 1; }; fi
     gscp "$here"/parity.py "$here"/host_setup.sh "$here"/pipeline.sh "$U@$TPU:$B/tools/" || { echo STAGE_FAIL tools; exit 1; }
     gscp "$repo"/patches/tpu_inference.py "$U@$TPU:$B/src/tpu_inference_patch.py" || { echo STAGE_FAIL patch; exit 1; }
     # a new bundle invalidates earlier step results: clear every done/fail marker
@@ -151,13 +269,20 @@ case $op in
     acc=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('accelerator',''))" "$claim")
     case $acc in v6e-8|v5p-8) ;; *) echo "STAGE_FAIL eval runs on a single-host v6e-8/v5p-8, not '$acc'"; exit 1;; esac
     [[ $label =~ ^[A-Za-z0-9._-]+$ ]] || { echo "STAGE_FAIL bad label $label"; exit 1; }
-    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
+    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; us-central1-*) bkt=rebecca_central1;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
     for u in "$ckpt" "$out"; do
       [[ $u == gs://$bkt/* && $u =~ ^[A-Za-z0-9_:/.=-]+$ ]] || { echo "STAGE_FAIL $u is not in gs://$bkt"; exit 1; }
     done
     lb=$repo/experiments/olmicro/label-budget
-    files=("$lb/eval/olmicro_eval.py" "$here/step0_probe.py" "$here/parity.py" "$lb/eval/protocol.json"
-           "$repo/experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl" "$repo/data/prompts/shared_format.py"
+    # OLMICRO_EVAL_DATA (optional): a directory whose protocol.json and benchmarks.jsonl replace the math ones (the
+    # science eval, label-budget/eval/build_science_protocol.py; user 2026-12-05). Unset: exactly the files as before.
+    pf=$lb/eval/protocol.json; bf=$repo/experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl
+    if [ -n "${OLMICRO_EVAL_DATA:-}" ]; then
+      pf=$OLMICRO_EVAL_DATA/protocol.json; bf=$OLMICRO_EVAL_DATA/benchmarks.jsonl
+      [ -f "$pf" ] && [ -f "$bf" ] || { echo "STAGE_FAIL OLMICRO_EVAL_DATA lacks protocol.json or benchmarks.jsonl"; exit 1; }
+    fi
+    files=("$lb/eval/olmicro_eval.py" "$here/step0_probe.py" "$here/parity.py" "$pf"
+           "$bf" "$repo/data/prompts/shared_format.py"
            "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt")
     names="olmicro_eval.py step0_probe.py parity.py protocol.json benchmarks.jsonl shared_format.py chat_template.jinja shared_system_prompt.txt"
     h=$(cat "${files[@]}" | sha256sum | cut -c1-16)
@@ -187,7 +312,7 @@ case $op in
     acc=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('accelerator',''))" "$claim")
     case $acc in v6e-8|v5p-8) ;; *) echo "STAGE_FAIL eval runs on a single-host v6e-8/v5p-8, not '$acc'"; exit 1;; esac
     [[ $label =~ ^[A-Za-z0-9._-]+$ ]] || { echo "STAGE_FAIL bad label $label"; exit 1; }
-    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
+    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; us-central1-*) bkt=rebecca_central1;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
     for u in "$ckpt" "$out"; do
       [[ $u == gs://$bkt/* && $u =~ ^[A-Za-z0-9_:/.=-]+$ ]] || { echo "STAGE_FAIL $u is not in gs://$bkt"; exit 1; }
     done
@@ -226,7 +351,7 @@ case $op in
     case $acc in v6e-8|v5p-8) ;; *) echo "STAGE_FAIL eval runs on a single-host v6e-8/v5p-8, not '$acc'"; exit 1;; esac
     [[ $label =~ ^[A-Za-z0-9._-]+$ ]] || { echo "STAGE_FAIL bad label $label"; exit 1; }
     [[ $ckpt =~ ^hf:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@[0-9a-f]{40}$ ]] || { echo "STAGE_FAIL bad hf model $ckpt"; exit 1; }
-    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
+    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; us-central1-*) bkt=rebecca_central1;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
     [[ $out == gs://$bkt/* && $out =~ ^[A-Za-z0-9_:/.=-]+$ ]] || { echo "STAGE_FAIL $out is not in gs://$bkt"; exit 1; }
     lb=$repo/experiments/olmicro/label-budget
     files=("$lb/eval/olmicro_eval.py" "$here/step0_probe.py" "$here/parity.py"
@@ -250,27 +375,155 @@ case $op in
       --skip-file $B/logs/split-skip.txt --done-file $B/logs/split-done.txt --deadline-s $deadline > logs/evalsplit.log 2>&1 < /dev/null \
       && touch logs/evalsplit.done || touch logs/evalsplit.fail' > /dev/null 2>&1 < /dev/null & echo started hfsplit $h"
     ;;
-  rl)
+  evalmh)
+    # The OLMicro checkpoint eval on the 8 workers of a v6e-32 (label-budget/eval/mh_eval.py beside olmicro_eval.py: the
+    # same protocol, one vLLM engine over all 32 chips; user 2026-12-06 'also build eval for v6e-32'). Needs
+    # OLMICRO_HOSTS=8 and a v6e-32 claim. Same checks and staged files as eval (OLMICRO_EVAL_DATA too) plus mh_eval.py, on
+    # every worker; its own host files (logs/evalmh.*), so it never mixes with eval or evalsplit on a host. The JAX/vLLM
+    # compile cache lives in this region's bucket (olmicro-label-budget/xla-cache/evalmh), as the RL's does.
+    label=${1:?label}; ckpt=${2:?checkpoint items}; out=${3:?output prefix}; deadline=${4:?deadline seconds}
+    [[ $deadline =~ ^[0-9]+$ ]] || { echo "STAGE_FAIL bad deadline $deadline"; exit 1; }
+    [ "$HOSTS" = 8 ] || { echo "STAGE_FAIL evalmh runs on the 8 workers of a v6e-32 (OLMICRO_HOSTS=8), got $HOSTS"; exit 1; }
+    acc=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('accelerator',''))" "$claim")
+    [ "$acc" = v6e-32 ] || { echo "STAGE_FAIL evalmh runs on a v6e-32, not '$acc'"; exit 1; }
+    [[ $label =~ ^[A-Za-z0-9._-]+$ ]] || { echo "STAGE_FAIL bad label $label"; exit 1; }
+    case $ZONE in us-east5-*) bkt=rebecca_east5;; europe-west4-*) bkt=rebecca_europe_west4;; us-central1-*) bkt=rebecca_central1;; *) echo "STAGE_FAIL no bucket for $ZONE"; exit 1;; esac
+    for u in "$ckpt" "$out"; do
+      [[ $u == gs://$bkt/* && $u =~ ^[A-Za-z0-9_:/.=-]+$ ]] || { echo "STAGE_FAIL $u is not in gs://$bkt"; exit 1; }
+    done
+    lb=$repo/experiments/olmicro/label-budget
+    pf=$lb/eval/protocol.json; bf=$repo/experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl
+    if [ -n "${OLMICRO_EVAL_DATA:-}" ]; then
+      pf=$OLMICRO_EVAL_DATA/protocol.json; bf=$OLMICRO_EVAL_DATA/benchmarks.jsonl
+      [ -f "$pf" ] && [ -f "$bf" ] || { echo "STAGE_FAIL OLMICRO_EVAL_DATA lacks protocol.json or benchmarks.jsonl"; exit 1; }
+    fi
+    files=("$lb/eval/olmicro_eval.py" "$here/step0_probe.py" "$here/parity.py" "$pf"
+           "$bf" "$repo/data/prompts/shared_format.py"
+           "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt" "$lb/eval/mh_eval.py")
+    names="olmicro_eval.py step0_probe.py parity.py protocol.json benchmarks.jsonl shared_format.py chat_template.jinja shared_system_prompt.txt mh_eval.py"
+    h=$(cat "${files[@]}" | sha256sum | cut -c1-16)
+    d=$B/eval-data/mh-$h
+    xla=gs://$bkt/olmicro-label-budget/xla-cache/evalmh
+    gssh "mkdir -p $d $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }
+    gscp "${files[@]}" "$U@$TPU:$d/" || { echo STAGE_FAIL files; exit 1; }
+    # per worker: the lock first (fd 9, inherited by the eval's session, held until every eval process exits), then markers
+    cmd="cd $B || exit 1; exec 9> logs/evalmh.lock; flock -n 9 || { echo ALREADY_RUNNING; exit 1; }; \
+      got=\$(cd $d && cat $names | sha256sum | cut -c1-16); [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; \
+      \$HOME/.local/bin/uv pip install --python rt/venv/bin/python 'math-verify[antlr4_9_3]==0.9.0' \
+      > logs/evalmh-deps.log 2>&1 || { echo DEPS_FAIL; exit 1; }; rm -f logs/evalmh.done logs/evalmh.fail logs/evalmh.sid; \
+      RUN_NAME=olmicro-evalmh-$label M_JAX_CACHE_DIR=$xla VLLM_XLA_CACHE_PATH=$xla OLMICRO_MAXTEXT=$B/src/maxtext \
+      setsid nohup sh -c 'echo \$\$ > logs/evalmh.sid; rt/venv/bin/python $d/mh_eval.py all \
+      $B/work/eval --maxtext $B/src/maxtext --data $d --ckpt $ckpt --label $label --out $out --deadline-s $deadline > logs/evalmh.log 2>&1 < /dev/null \
+      && touch logs/evalmh.done || touch logs/evalmh.fail' > /dev/null 2>&1 < /dev/null & echo started evalmh $h"
+    o=$(tagged "$cmd"); rc=$?; fold_all "started evalmh $h\$" EVALMH_LAUNCH <<< "$o"
+    ;;
+  rl|rl-stage|rl-staged)
+    # rl-stage (user 2026-12-11 'Yes, cut it': startup overhead): the same staging as rl (files, prompts, data parquet to
+    # rl-data/HASH on every worker, verified), without the launch. rl_driver.py runs it right after starting the host setup
+    # pipeline, so the ~10 MB copy to 8 workers overlaps setup, then launches with rl-staged, which skips the copies when
+    # every worker already holds the files. rl itself (older driver processes) copies and launches exactly as before.
     run=${1:?run name}; nb=${2:?num batches}; bucket=${3:?bucket}; data=${4:?data parquet}; maxlen=${5:?max target length}; layout=${6:?accelerator}
-    case $layout in v6e-8|v5p-8) need=1;; v6e-32) need=8;; v6e-64) need=16;; *) echo "STAGE_FAIL no RL layout for $layout"; exit 1;; esac
+    task=${7:-math}
+    case $task in math|science|science-full) ;; *) echo "STAGE_FAIL unknown RL task $task (math, science or science-full)"; exit 1;; esac
+    # INIT (rl_driver.py --init-ckpt; user 2026-12-12 'have another that does Math B=20k but starting fro the finished SFT
+    # checkpoint'): a parameter item inside this run's own bucket (no gs://, so never another region's) that rl_host.sh
+    # loads instead of the converted base. Only a run named *sftinit* takes one, and every such run needs one. Without
+    # it, the host command is exactly as before.
+    init=${8:-}
+    if [ -n "$init" ]; then
+      [[ $init =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $init != *..* && $init != *//* ]] || { echo "STAGE_FAIL bad init checkpoint path $init"; exit 1; }
+      # the item is read from BUCKET, so BUCKET must be the claimed TPU's own region's (Codex c20261212-120640)
+      case ${ZONE%-*} in
+        us-east5) want=rebecca_east5;; europe-west4) want=rebecca_europe_west4;; us-central1) want=rebecca_central1;;
+        us-central2) want=rebecca_central2;; asia-northeast1) want=rebecca_asia_northeast1;; *) want=;;
+      esac
+      [ "$bucket" = "$want" ] || { echo "STAGE_FAIL init checkpoint in bucket $bucket, but the TPU is in $ZONE"; exit 1; }
+    fi
+    if [ -n "$init" ] && [[ $run != *sftinit* ]]; then echo "STAGE_FAIL init checkpoint for run $run, not named *sftinit*"; exit 1; fi
+    if [ -z "$init" ] && [[ $run == *sftinit* ]]; then echo "STAGE_FAIL run $run needs an init checkpoint"; exit 1; fi
+    # a science run's checkpoints (the bucket's olmicro-label-budget/rl/RUN) are never resumed with the math recipe
+    [ "$task" != math ] || [[ $run != *science* ]] || { echo "STAGE_FAIL run $run names a science run; pass TASK science"; exit 1; }
+    case $layout in v6e-8|v5p-8) need=1;; v6e-32) need=8;; v6e-64) need=16;; v5p-16) need=2;; v5p-32) need=4;; v5p-64) need=8;; *) echo "STAGE_FAIL no RL layout for $layout"; exit 1;; esac
     [ "$HOSTS" = "$need" ] || { echo "STAGE_FAIL $layout needs OLMICRO_HOSTS=$need, got $HOSTS"; exit 1; }
     lb=$repo/experiments/olmicro/label-budget
-    files=("$lb/rl/entry.py" "$lb/rl/layouts.py" "$repo/src/sftrl/hw/layouts/olmicro-2.7b-rl.json" "$lb/rl/recipe.yml" "$lb/rl/process_data.py" "$lb/rl/reward.py"
-           "$lb/rl/rl_host.sh" "$lb/runtime/prepare_base.sh" "$lb/runtime/convert_base.py")
+    # TASK science (rl_driver.py --task science; user 2026-12-06 "Mirror the science SFT"): recipe.yml and entry.py are
+    # staged as rl/science_recipe.py derives them (reward file and function swapped, prompt cap 2,048 instead of 1,024),
+    # and the science reward, its grader and the rules that selected the science SFT data are staged too (their imports
+    # are checked on the host before the launch). TASK math (the default): exactly the files, names and host command as before.
+    entry=$lb/rl/entry.py; recipe=$lb/rl/recipe.yml; extra=(); extra_names=""; sci_check=""; sci_env=""
+    # TASK science-full (rl_driver.py --task science-full; user 2026-12-06 "also do full science sft and rl-zero"): the same
+    # derivation with the full-science reward (reward_science_full.py, science_full_grade.py, verify_rules_full.py)
+    if [ "$task" != math ]; then
+      # its checkpoints must never share a math run's prefix, nor one task's another's (rl_driver.py checks the same)
+      if [ "$task" = science ]; then
+        [[ $run == *science* && $run != *science-full* ]] || { echo "STAGE_FAIL science run name $run lacks 'science' or names a science-full run"; exit 1; }
+      else
+        [[ $run == *science-full* ]] || { echo "STAGE_FAIL science-full run name $run lacks 'science-full'"; exit 1; }
+      fi
+      tmp=$(mktemp -d) || { echo "STAGE_FAIL mktemp"; exit 1; }
+      trap 'rm -rf "$tmp"' EXIT
+      entry=$tmp/entry.py; recipe=$tmp/recipe.yml
+      python3 "$lb/rl/science_recipe.py" "$lb/rl" "$tmp" "$task" || { echo "STAGE_FAIL science recipe"; exit 1; }
+      # the science prompt cap is science_recipe.PREFILL (2,048) and the response at most 16,384: MAX_TARGET 18,432
+      # (forwarded as the validated decimal, so a leading zero cannot reach the YAML as an octal literal)
+      m=$(python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import science_recipe as r; v = int(sys.argv[2]) if sys.argv[2].isdigit() else 0; print(v) if r.PREFILL < v <= r.MAX_TARGET else sys.exit(1)" \
+        "$lb/rl" "$maxlen") || { echo "STAGE_FAIL science max target $maxlen must be above 2,048 and at most 18,432"; exit 1; }
+      maxlen=$m
+      if [ "$task" = science ]; then
+        extra=("$lb/rl/reward_science.py" "$lb/rl/science_grade.py" "$lb/rl/verify_rules_v6.py")
+        extra_names=" reward_science.py science_grade.py verify_rules_v6.py"
+      else
+        extra=("$lb/rl/reward_science_full.py" "$lb/rl/science_full_grade.py" "$lb/rl/verify_rules_full.py")
+        extra_names=" reward_science_full.py science_full_grade.py verify_rules_full.py"
+      fi
+      # the multi-host scheduler controls of label-budget/eval/mh_eval.py: one string-hash order on every host
+      # (tpu-inference walks finished request ids as a set when it frees cache slots), no random vLLM request-id suffix,
+      # no wall-clock prefill batching, so the 8 controllers of a v6e-32 schedule alike (Codex c20261206-012425); science
+      # only, so the live math run's host command is unchanged
+      sci_env="PYTHONHASHSEED=0 VLLM_DISABLE_REQUEST_ID_RANDOMIZATION=1 DP_SCHED_BATCH_PREFILL=0 "
+    fi
+    files=("$entry" "$lb/rl/layouts.py" "$repo/src/sftrl/hw/layouts/olmicro-2.7b-rl.json" "$recipe" "$lb/rl/process_data.py" "$lb/rl/reward.py"
+           "$lb/rl/rl_host.sh" "$lb/runtime/prepare_base.sh" "$lb/runtime/convert_base.py" ${extra[@]+"${extra[@]}"})
     prompts=("$repo/data/prompts/shared_format.py" "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt")
-    h=$(cat "${files[@]}" "${prompts[@]}" "$data" | sha256sum | cut -c1-16)
+    h=$(cat "${files[@]}" "${prompts[@]}" "$data" | sha256sum | cut -c1-16) || { echo "STAGE_FAIL unreadable run files"; exit 1; }
     d=$B/rl-data/$h
-    gssh "mkdir -p $d/prompts $d/data $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }
-    gscp "${files[@]}" "$U@$TPU:$d/" || { echo STAGE_FAIL files; exit 1; }
-    gscp "${prompts[@]}" "$U@$TPU:$d/prompts/" || { echo STAGE_FAIL prompts; exit 1; }
-    gscp "$data" "$U@$TPU:$d/data/train.parquet" || { echo STAGE_FAIL data; exit 1; }
-    names="entry.py layouts.py olmicro-2.7b-rl.json recipe.yml process_data.py reward.py rl_host.sh prepare_base.sh convert_base.py"
-    cmd="cd $d || exit 1; got=\$(cat $names prompts/shared_format.py prompts/chat_template.jinja prompts/shared_system_prompt.txt \
-      data/train.parquet | sha256sum | cut -c1-16); [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; cd $B || exit 1; \
+    if [ "$task" = science ]; then   # the grader imports (verify_rules_v6: pyarrow, sympy; Math-Verify) in the host venv
+      sci_check="(cd $d && OLMICRO_PROMPTS_DIR=$d/prompts JAX_PLATFORMS=cpu $B/rt/venv/bin/python -c 'import reward_science, science_grade, verify_rules_v6, pyarrow.parquet, sympy, math_verify') \
+      >> logs/rl-deps.log 2>&1 || { echo DEPS_FAIL science imports; exit 1; }; "
+    elif [ "$task" = science-full ]; then
+      sci_check="(cd $d && OLMICRO_PROMPTS_DIR=$d/prompts JAX_PLATFORMS=cpu $B/rt/venv/bin/python -c 'import reward_science_full, science_full_grade, verify_rules_full, pyarrow.parquet, sympy, math_verify') \
+      >> logs/rl-deps.log 2>&1 || { echo DEPS_FAIL science-full imports; exit 1; }; "
+    fi
+    names="entry.py layouts.py olmicro-2.7b-rl.json recipe.yml process_data.py reward.py rl_host.sh prepare_base.sh convert_base.py$extra_names"
+    # every staged file, in this order, hashes to $h (the launch command below checks the same before starting)
+    # (every file must read: a failed cat would still give a digest over what it did read; Codex c20261211-101127)
+    have="set -o pipefail; cd $d 2>/dev/null && got=\$(cat $names prompts/shared_format.py prompts/chat_template.jinja \
+      prompts/shared_system_prompt.txt data/train.parquet 2>/dev/null | sha256sum | cut -c1-16) && [ \"\$got\" = $h ] && echo HAVE $h"
+    staged() {   # the files are already on every worker (an earlier rl-stage on this slice); 60 s at most, then copy
+      if [ "$HOSTS" = 1 ]; then T=60 gssh "$have" 2>/dev/null | grep -qx "HAVE $h"
+      else o=$(T=60 tagged "$have"); rc=$?; fold_all "HAVE $h\$" HAVE <<< "$o" > /dev/null; fi
+    }
+    already=0
+    if [ "$op" = rl ] || ! staged; then   # rl: always copy (the launch path older drivers expect)
+      gssh "mkdir -p $d/prompts $d/data $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }
+      gscp "${files[@]}" "$U@$TPU:$d/" || { echo STAGE_FAIL files; exit 1; }
+      gscp "${prompts[@]}" "$U@$TPU:$d/prompts/" || { echo STAGE_FAIL prompts; exit 1; }
+      gscp "$data" "$U@$TPU:$d/data/train.parquet" || { echo STAGE_FAIL data; exit 1; }
+    else
+      already=1
+      if [ "$op" = rl-staged ]; then gssh "mkdir -p $B/logs" >/dev/null || { echo STAGE_FAIL mkdir; exit 1; }; fi
+    fi
+    if [ "$op" = rl-stage ]; then   # verify on every worker and stop: no launch
+      if [ "$already" = 1 ] || staged; then echo "PRESTAGED $h"; exit 0; fi
+      echo "PRESTAGE_FAIL $h"; exit 1
+    fi
+    cmd="set -o pipefail; cd $d || exit 1; got=\$(cat $names prompts/shared_format.py prompts/chat_template.jinja prompts/shared_system_prompt.txt \
+      data/train.parquet | sha256sum | cut -c1-16) || { echo STAGE_MISMATCH unreadable; exit 1; }; \
+      [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; cd $B || exit 1; \
       pgrep -f '^bash [^ ]*rl_host.sh' > /dev/null && { echo ALREADY_RUNNING; exit 1; }; \
       \$HOME/.local/bin/uv pip install --python rt/venv/bin/python 'math-verify[antlr4_9_3]==0.9.0' 'wandb==0.28.0' \
-      > logs/rl-deps.log 2>&1 || { echo DEPS_FAIL; exit 1; }; rm -f logs/rl.done logs/rl.fail; \
-      (BUCKET=$bucket RUN_NAME=$run NUM_BATCHES=$nb MAX_TARGET=$maxlen REVISION=7a7826f1f95306b8e8f11da69a4ae6905dceab89 LAYOUT=$layout \
+      > logs/rl-deps.log 2>&1 || { echo DEPS_FAIL; exit 1; }; ${sci_check}rm -f logs/rl.done logs/rl.fail; \
+      (${sci_env}BUCKET=$bucket RUN_NAME=$run NUM_BATCHES=$nb MAX_TARGET=$maxlen ${init:+INIT_CKPT=$init }REVISION=7a7826f1f95306b8e8f11da69a4ae6905dceab89 LAYOUT=$layout \
       HOSTS=$HOSTS setsid nohup bash $d/rl_host.sh $d > logs/rl.log 2>&1 < /dev/null && touch logs/rl.done || touch logs/rl.fail) \
       > /dev/null 2>&1 < /dev/null & echo started rl $h"
     if [ "$HOSTS" = 1 ]; then gssh "$cmd"; else o=$(tagged "$cmd"); rc=$?; fold_all "started rl $h\$" RL_LAUNCH <<< "$o"; fi

@@ -16,6 +16,10 @@ SHIMS = {'gemma4-e4b-rl': ('experiments/gemma4-e4b/openr1-sftrl/rl/zero/layouts.
                            'experiments/gemma4-e4b/openr1-sftrl/rl/zero/recipe.yml'),
          'olmicro-2.7b-rl': ('experiments/olmicro/label-budget/rl/layouts.py',
                              'experiments/olmicro/label-budget/rl/recipe.yml')}
+# Accelerators added after step 2, appended after the old table's (whose entries and order stay as they were): OLMicro
+# v5p-32 and v5p-64 (2026-12-08, user 'build the v5p layout for olmicro rl-zero'; tpu-parity/tools/test_v5p_layouts.py)
+# and v5p-16 (2026-12-12, user 'Use it for the profile')
+ADDED = {'olmicro-2.7b-rl': ['v5p-32', 'v5p-64', 'v5p-16']}
 
 
 def _load(path, name):
@@ -41,7 +45,7 @@ def test_shim_equals_the_old_table(stem):
   """Against the frozen fixture (never skipped): same dicts, order, value types and argv string for string."""
   base = BASELINE[stem]
   new = _load(legacy.REPO / SHIMS[stem][0], f'_shim_{stem.replace("-", "_").replace(".", "_")}')
-  assert list(new.LAYOUTS) == list(base)                                  # accelerator order
+  assert list(new.LAYOUTS) == list(base) + ADDED.get(stem, [])            # accelerator order; additions only at the end
   for acc, want in base.items():
     assert new.LAYOUTS[acc] == want['layout'], acc
     assert {k: type(v) for k, v in new.LAYOUTS[acc].items()} == {k: type(v) for k, v in want['layout'].items()}
@@ -103,7 +107,8 @@ def test_driver_host_tables_unchanged():
   assert "HOSTS = {'v6e-8'" not in rl_src                                 # derived now, not hard-coded
   olm = _load(legacy.OLMICRO / 'rl/layouts.py', '_olm_hosts')
   e4b = _load(legacy.E4B / 'rl/zero/layouts.py', '_e4b_hosts')
-  assert {a: l['hosts'] for a, l in olm.LAYOUTS.items()} == {'v6e-8': 1, 'v5p-8': 1, 'v6e-32': 8, 'v6e-64': 16}
+  assert {a: l['hosts'] for a, l in olm.LAYOUTS.items()} == {'v6e-8': 1, 'v5p-8': 1, 'v6e-32': 8, 'v6e-64': 16,
+                                                             'v5p-32': 4, 'v5p-64': 8, 'v5p-16': 2}
   assert {a: l['hosts'] for a, l in e4b.LAYOUTS.items()} == {'v5p-32': 4, 'v5p-64': 8, 'v6e-32': 8}
 
 
