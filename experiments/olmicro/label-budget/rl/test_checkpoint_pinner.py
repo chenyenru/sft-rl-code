@@ -1,4 +1,5 @@
-"""entry.CheckpointPinner (user 2026-12-13 'Yes, keep every 10th'): every 10th finalized RL checkpoint's weights are
+"""entry.CheckpointPinner (user 2026-12-13 'Yes, keep every 10th'; 2026-12-14 'Pin every 20th step', plus every 50th for
+rl_auto_eval): the tests below run with periods=(10,) unless they say otherwise; finalized RL checkpoint weights are
 server-side copied to rl-eval-pins/<run>/<step>/ with a PINNED marker written last; other steps, unfinalized steps and
 steps vanishing mid-listing are left alone; errors never escape. A fake google-cloud-storage client; no bucket touched.
   python3 -I -m pytest -q test_checkpoint_pinner.py
@@ -82,14 +83,30 @@ class Client:
     assert name == B
     return Bucket(self.store)
 
-  def list_blobs(self, bucket, prefix='', timeout=None):
+  def list_blobs(self, bucket, prefix='', timeout=None, delimiter=None):
     assert bucket == B
-    return [Blob(self.store, n, s) for n, s in sorted(self.store.objs.items()) if n.startswith(prefix)]
+    names = [(n, s) for n, s in sorted(self.store.objs.items()) if n.startswith(prefix)]
+    if delimiter is None:
+      return [Blob(self.store, n, s) for n, s in names]
+    self.store.delimited = getattr(self.store, 'delimited', 0) + 1
+    return Listing([Blob(self.store, n, s) for n, s in names if delimiter not in n[len(prefix):]],
+                   {prefix + n[len(prefix):].split(delimiter)[0] + delimiter for n, _ in names
+                    if delimiter in n[len(prefix):]})
+
+
+class Listing:
+  """Like google.api_core's HTTPIterator for a delimited listing: prefixes fill in only as pages are read."""
+  def __init__(self, blobs, prefixes):
+    self._blobs, self._all, self.prefixes = blobs, prefixes, set()
+
+  def __iter__(self):
+    yield from self._blobs
+    self.prefixes |= self._all
 
 
 def pinner(store, **kw):
   return entry.CheckpointPinner(f'{OUT}/{RUN}/checkpoints/actor', f'{GS}{B}/{PINS}', client=Client(store),
-                                is_lead=lambda: True, poll_s=0, **kw)
+                                is_lead=lambda: True, poll_s=0, **{'periods': (10,), **kw})
 
 
 def test_pins_every_tenth_finalized_step_weights_only():
@@ -331,3 +348,43 @@ def test_complete_copy_whose_marker_upload_failed_is_recovered_on_relaunch(monke
   p2 = pinner(s)
   p2.poll_once()
   assert f'{PINS}/10/PINNED' in s.objs and p2.done == {10} and not p2.missed
+
+
+def test_finalized_steps_uses_one_delimited_listing():
+  store = Store()
+  for st in (8, 9, 10):
+    store.add_step(st)
+  store.add_step(11, finalized=False)
+  p = pinner(store)
+  assert p.finalized_steps(Client(store).bucket(B)) == {8, 9, 10}
+  assert store.delimited == 1
+
+
+def test_default_periods_keep_every_20th_and_50th():
+  assert entry.CheckpointPinner.PERIODS == (20, 50)
+  store = Store()
+  p = pinner(store, periods=None)
+  for st in range(10, 110, 10):
+    store.add_step(st)
+    p.poll_once()
+  assert p.done == {20, 40, 50, 60, 80, 100} and p.errors == 0
+
+
+def test_auto_eval_period_is_pinned():
+  import re
+  src = open(os.path.join(HERE, '..', '..', 'tpu-parity', 'tools', 'rl_auto_eval.py')).read()
+  period = int(re.search(r'^PERIOD, POLL_S, MAX_RUNNING, MAX_LAUNCHES = (\d+),', src, re.M).group(1))
+  assert any(period % q == 0 for q in entry.CheckpointPinner.PERIODS)
+
+
+def test_legacy_tenth_copy_gets_its_marker_but_no_new_copy():
+  store = Store()
+  store.add_step(30)
+  pinner(store).pin(Client(store).bucket(B), 30)          # an old every-10th copy ...
+  del store.objs[f'{PINS}/30/PINNED']                     # ... whose PINNED upload failed
+  store.add_step(70)
+  n = store.rewrites
+  p = pinner(store, periods=None)
+  p.poll_once()
+  assert f'{PINS}/30/PINNED' in store.objs and store.rewrites == n
+  assert not any(k.startswith(f'{PINS}/70/') for k in store.objs) and not p.missed and p.errors == 0

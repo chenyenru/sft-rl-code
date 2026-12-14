@@ -1336,21 +1336,24 @@ def install_durable_metrics(values):
 
 
 class CheckpointPinner:
-  """Keeps every PERIOD-th RL checkpoint's weights (user 2026-12-13 'Yes, keep every 10th', after the math RL-Zero runs'
-  reward peaked near step 65 and fell while each run keeps only its 2 latest checkpoints, so the peak could not be
-  evaluated). On JAX process 0, a daemon thread lists CKPT/<step>/commit_success.txt every POLL_S seconds and, for each
-  finalized step divisible by PERIOD that has no PINNED marker yet, server-side copies (GCS rewrite, nothing leaves the
+  """Keeps the weights of every RL checkpoint whose step is divisible by one of PERIODS (user 2026-12-13 'Yes, keep every
+  10th', after the math RL-Zero runs' reward peaked near step 65 and fell while each run keeps only its 2 latest
+  checkpoints, so the peak could not be evaluated; user 2026-12-14 'Pin every 20th step' to cut storage cost, plus
+  every 50th because rl_auto_eval.py evaluates every 50th pinned step: 6 pins per 100 steps instead of 10). On JAX process 0, a daemon thread finds CKPT/<step>/commit_success.txt every POLL_S seconds and, for each
+  finalized step divisible by one of PERIODS that has no PINNED marker yet, server-side copies (GCS rewrite, nothing leaves the
   bucket) <step>/model_params/**, commit_success.txt and _CHECKPOINT_METADATA to PINS/<step>/, then writes
   PINS/<step>/PINNED only if every source object was copied with its size. Weights only (~11 GB a step, not the ~43 GB
-  train state with Adam moments): at 400 steps that is ~40 pins, ~0.43 TB a run. A step deleted by the trainer's keep-2
+  train state with Adam moments): at 400 steps that is 24 pins, ~0.26 TB a run (was 40, ~0.43 TB). A step deleted by the trainer's keep-2
   rule mid-copy leaves no PINNED marker and is retried while the source exists. A destination step that has its root
   commit_success.txt is complete even without PINNED (the root marker is copied only after every check passed). Nothing here can raise into training,
   block it or hold the GIL on I/O for long (google-cloud-storage, per-request timeouts)."""
-  PERIOD = 10
-  POLL_S = 15   # a step can be pruned once step+2 finalizes (keep 2), so find it quickly (Codex c20261213-000229)
+  PERIODS = (20, 50)   # rl_auto_eval.py PERIOD (50) must stay in this set
+  LEGACY_PERIOD = 10   # the period before 2026-12-14: such copies only get a missing PINNED marker recovered
+  POLL_S = 60   # a step can be pruned once step+2 finalizes (keep 2): two RL steps take minutes, so 60 s still finds it
+               # (was 15 s; user 2026-12-14 cut polling)
   KEEP = ('commit_success.txt', '_CHECKPOINT_METADATA')
 
-  def __init__(self, ckpt, pins, client=None, is_lead=None, poll_s=None, timeout=120):
+  def __init__(self, ckpt, pins, client=None, is_lead=None, poll_s=None, timeout=120, periods=None):
     import threading  # pylint: disable=import-outside-toplevel
     for p in (ckpt, pins):
       if not p.startswith('gs://'):
@@ -1361,8 +1364,10 @@ class CheckpointPinner:
       raise ValueError(f'pins must be in the checkpoint bucket {self.bucket_name}, not {pb}')
     self._client, self._is_lead = client, is_lead
     self.poll_s = self.POLL_S if poll_s is None else poll_s
+    self.periods = tuple(self.PERIODS if periods is None else periods)
     self.timeout = timeout
     self.done, self.missed, self.errors, self.last_error = set(), set(), 0, ''
+    self.legacy_checked = set()
     self.stop = threading.Event()
     self.thread = None
 
@@ -1373,12 +1378,19 @@ class CheckpointPinner:
     return self._client.bucket(self.bucket_name)
 
   def finalized_steps(self, bucket):
+    """Steps whose <step>/commit_success.txt exists. One delimited listing (step folders only, one Class A request)
+    plus one metadata read per step folder (Class B), instead of listing every object of the ~43 GB train states every
+    poll (user 2026-12-14 'go straight to cutting polling and pin copies', after a $10.84 day of mostly bucket requests
+    and storage). Keep-2 leaves 2-3 step folders, so a poll is ~1 listing and ~3 reads."""
     import re  # pylint: disable=import-outside-toplevel
-    pat = re.compile(re.escape(self.ckpt) + r'/(\d+)/commit_success\.txt$')
+    pat = re.compile(re.escape(self.ckpt) + r'/(\d+)/$')
+    it = self._client.list_blobs(self.bucket_name, prefix=self.ckpt + '/', delimiter='/', timeout=self.timeout)
+    for _ in it:   # objects directly under the prefix (none expected); iterating fills it.prefixes page by page
+      pass
     steps = set()
-    for b in self._client.list_blobs(self.bucket_name, prefix=self.ckpt + '/', timeout=self.timeout):
-      m = pat.match(b.name)
-      if m:
+    for p in it.prefixes:
+      m = pat.match(p)
+      if m and bucket.blob(f'{self.ckpt}/{m.group(1)}/commit_success.txt').exists(timeout=self.timeout):
         steps.add(int(m.group(1)))
     return steps
 
@@ -1449,9 +1461,23 @@ class CheckpointPinner:
     steps = sorted(self.finalized_steps(bucket))
     newest = set(steps[-2:])   # Orbax prunes a step only after two newer ones finalize: these two are not being pruned
     for step in steps:
-      if step % self.PERIOD or step in self.done:
+      if step in self.done:
         continue
-      if step not in newest:   # possibly mid-prune: never copy it (Codex c20261213-002611); a missed tenth step is logged
+      if all(step % q for q in self.periods):
+        # a tenth step pinned under the old every-10th rule (before 2026-12-14) whose PINNED upload failed: publish the
+        # marker for the complete copy, never copy weights for it (Codex c20261214-091422); checked once per launch
+        if step % self.LEGACY_PERIOD == 0 and step not in self.legacy_checked:
+          try:
+            if bucket.blob(f'{self.pins}/{step}/commit_success.txt').exists(timeout=self.timeout) and \
+                not bucket.blob(f'{self.pins}/{step}/PINNED').exists(timeout=self.timeout):
+              bucket.blob(f'{self.pins}/{step}/PINNED').upload_from_string(
+                  '{"step": %d, "recovered": true}' % step, content_type='application/json', timeout=self.timeout)
+            self.legacy_checked.add(step)
+          except Exception as e:  # pylint: disable=broad-except
+            self.errors += 1
+            self.last_error = f'legacy step {step} marker: {type(e).__name__}: {e}'[:300]
+        continue
+      if step not in newest:   # possibly mid-prune: never copy it (Codex c20261213-002611); a missed pin step is logged
         if step not in self.missed and bucket.blob(f'{self.pins}/{step}/PINNED').exists(timeout=self.timeout):
           self.done.add(step)   # pinned by an earlier launch
           continue
@@ -1517,7 +1543,7 @@ def install_checkpoint_pinner(values):
   pins = f'{out.rsplit("/", 1)[0]}/rl-eval-pins/{run}'
   p = CheckpointPinner(f'{out}/{run}/checkpoints/actor', pins)
   if p.start():
-    print(f'OLMICRO_PIN every {p.PERIOD}th finalized step\'s weights -> {pins}/<step>/ (process 0)', flush=True)
+    print(f'OLMICRO_PIN finalized steps divisible by {" or ".join(map(str, p.periods))}: weights -> {pins}/<step>/ (process 0)', flush=True)
   return p
 
 
@@ -1557,7 +1583,7 @@ def main():
   os.environ.setdefault('VLLM_ENABLE_V1_MULTIPROCESSING', '0')
   if not profile:   # each step's scalars to the run's bucket (W&B here is offline and lost with the host)
     install_durable_metrics(values)
-    try:   # every 10th step's weights kept for evals (user 2026-12-13); never stops a launch
+    try:   # every 20th and 50th step's weights kept for evals (user 2026-12-13, 2026-12-14); never stops a launch
       install_checkpoint_pinner(values)
     except Exception as e:  # pylint: disable=broad-except
       print(f'OLMICRO_PIN not started: {type(e).__name__}: {e}'[:300], flush=True)
