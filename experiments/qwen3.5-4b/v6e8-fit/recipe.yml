@@ -1,0 +1,114 @@
+# MaxText RL config: Qwen3.5-4B base (Qwen/Qwen3.5-4B-Base @ 1001bb4d), the v6e-8 fit smoke (DESIGN.md in this folder).
+# The OLMicro RL-Zero recipe (experiments/olmicro/label-budget/rl/recipe.yml, via the OLMicro-1.4B copy in
+# experiments/olmicro/rlzero-1.4b/recipe.yml): the OLMicro paper's RL-Zero settings (GRPO / Olmo 3 recipe, per-token loss,
+# no std normalization, no KL, clip 0.2 / 0.272; 32 prompts x 8 rollouts; constant LR 1e-6, no warmup; T 1.0, top-p 1.0)
+# with the shared prompt and reward (0.8 correct + 0.2 format valid; label-budget/rl/process_data.py and reward.py, staged
+# unchanged: Qwen ends a sequence with the same <|endoftext|> text as OLMicro). Changes: the model, vLLM's MRoPE settings
+# (Qwen3.5's config uses interleaved MRoPE; text positions are equal on all three axes), one kept checkpoint, and the
+# response cap, which the launcher sets (MAX_TARGET; the recipe's 16,384-token responses are 17,408). Std normalization
+# off = tunix's "drgrpo" estimator, set by entry.py. Hardware: layouts.py (one v6e-8).
+
+base_config: "post_train/rl.yml"
+
+model_name: "qwen3.5-4b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${TOKENIZER}"
+scan_layers: false
+load_parameters_path: "${BASE_CKPT}"
+
+chat_template_path: "${PROMPTS}/chat_template.jinja"
+dataset_type: "hf"
+hf_train_files: "${DATA}"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${RLDIR}/process_data.py"
+reward_functions_path: "${RLDIR}/reward.py"
+reward_functions: "shared_format_math"
+
+batch_size: 32                 # prompts per rollout step
+rollout_micro_batch_size: 32   # one generation call per step (micro 1 would call DAPO once per prompt)
+num_batches: ${NUM_BATCHES}    # 400 for the run, 2 for a smoke test
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 8
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.272
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 32           # one optimizer update per rollout step
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true
+  dynamic_sampling_max_rounds: 4
+  dynamic_sampling_seed: 20261203
+  dynamic_sampling_extra_prompts: 16
+  overlong_buffer_length: 0     # no overlong shaping: a truncated sample scores by the reward alone
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+
+learning_rate: 1.0e-6
+learning_rate_schedule_steps: ${NUM_BATCHES}
+warmup_steps_fraction: 0.0
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.0
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: 1024
+max_target_length: ${MAX_TARGET}  # 1,024 prompt + 32,768 response for the run (33792); shorter for a smoke test
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+attention: "flash"
+remat_policy: "full"
+# num_vocab_tiling is rejected by the RL config validator; full-vocabulary logits at 33,792 tokens are the open memory
+# question (Codex 2026-12-03): a smoke test at a shorter cap checks the pipeline first.
+packing: false
+
+use_weight_converter: false
+async_scheduling: false
+hbm_utilization_vllm: 0.35       # ~10.9 GB per chip; entry.py frees vLLM's KV/GDN cache before trainer-side work
+vllm_hf_overrides:
+  architectures: ["MaxTextForCausalLM"]
+  max_position_embeddings: 65536
+vllm_additional_config:
+  maxtext_config:
+    model_name: "qwen3.5-4b"
+    model_call_mode: "inference"
+    use_mrope: true               # vLLM passes 3-axis positions for Qwen3.5 (2026-10 Qwen3.5 GRPO runs)
+    mrope_section: [11, 11, 10]
+    log_config: false
+    weight_dtype: "bfloat16"
+
+trainer_devices_fraction: 1.0
+sampler_devices_fraction: 1.0
+use_pathways: false
+skip_jax_distributed_system: true
+enable_single_controller: false
+hardware: "tpu"
+
+enable_dropout: false
+dropout_rate: 0.0
+enable_tunix_perf_metrics: false
+log_period: 1
+enable_wandb: true
+wandb_project_name: "qwen35-v6e8-fit"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: 1               # every step (the smoke checks a checkpoint saves); fp32 train state ~67 GB
+max_num_checkpoints_to_keep: 1    # the smoke keeps the last one only
+save_checkpoint_on_completion: true
+checkpoint_storage_use_ocdbt: false
+checkpoint_storage_use_zarr3: false
+base_output_directory: "${OUTPUT}"
+run_name: "${RUN_NAME}"
