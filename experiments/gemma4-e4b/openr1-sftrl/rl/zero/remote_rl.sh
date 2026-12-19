@@ -31,12 +31,13 @@ fold_all() {
 run=${1:?run name}; nb=${2:?num batches}; bucket=${3:?bucket}; data=${4:?data parquet}; maxlen=${5:?max target length}; layout=${6:?accelerator}
 case $layout in v5p-32) need=4;; v5p-64|v6e-32) need=8;; *) echo "STAGE_FAIL no E4B RL layout for $layout"; exit 1;; esac
 [ "$HOSTS" = "$need" ] || { echo "STAGE_FAIL $layout needs OLMICRO_HOSTS=$need, got $HOSTS"; exit 1; }
-case $ZONE in us-east5-*) [ "$bucket" = rebecca_east5 ] || { echo "STAGE_FAIL bucket $bucket is not this region's"; exit 1; };;
-  *) echo "STAGE_FAIL E4B RL-Zero trains in us-east5 only, not $ZONE"; exit 1;; esac
+case $ZONE in us-east5-*) want_bucket=rebecca_east5;; us-central1-*) want_bucket=rebecca_central1;;
+  *) echo "STAGE_FAIL E4B RL-Zero trains in us-east5 or us-central1, not $ZONE"; exit 1;; esac
+[ "$bucket" = "$want_bucket" ] || { echo "STAGE_FAIL bucket $bucket is not this region's ($want_bucket)"; exit 1; }
 [[ $run =~ ^[A-Za-z0-9._-]+$ && $nb =~ ^[0-9]+$ && $maxlen =~ ^[0-9]+$ ]] || { echo "STAGE_FAIL bad run/num_batches/max_target"; exit 1; }
 zero=$here; rl=$here/..
 snap=$HOME/.cache/huggingface/hub/models--google--gemma-4-E4B/snapshots/11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd
-files=("$zero/entry.py" "$zero/layouts.py" "$repo/src/sftrl/hw/layouts/gemma4-e4b-rl.json" "$zero/recipe.yml" "$zero/rl_host.sh" "$rl/process_data.py" "$rl/reward.py")
+files=("$zero/entry.py" "$zero/layouts.py" "$repo/src/sftrl/hw/layouts/gemma4-e4b-rl.json" "$zero/recipe.yml" "$zero/rl_host.sh" "$zero/prepare_base.sh" "$rl/process_data.py" "$rl/reward.py")
 prompts=("$repo/data/prompts/shared_format.py" "$repo/data/prompts/chat_template.jinja" "$repo/data/prompts/shared_system_prompt.txt")
 # scp copies the snapshot symlinks' targets; the worker checks the bytes against the hash below
 # config.json: the snapshot's plus allow_global_per_layer_attribute_access (top level and text_config), because
@@ -51,7 +52,7 @@ gscp "${prompts[@]}" "$U@$TPU:$d/prompts/" || { echo STAGE_FAIL prompts; exit 1;
 gscp "${toks[0]}" "${toks[1]}" "$U@$TPU:$d/tokenizer/" || { echo STAGE_FAIL tokenizer; exit 1; }
 gscp "${toks[2]}" "$U@$TPU:$d/tokenizer/config.json" || { echo STAGE_FAIL config; exit 1; }
 gscp "$data" "$U@$TPU:$d/data/train.parquet" || { echo STAGE_FAIL data; exit 1; }
-names="entry.py layouts.py gemma4-e4b-rl.json recipe.yml rl_host.sh process_data.py reward.py prompts/shared_format.py prompts/chat_template.jinja \
+names="entry.py layouts.py gemma4-e4b-rl.json recipe.yml rl_host.sh prepare_base.sh process_data.py reward.py prompts/shared_format.py prompts/chat_template.jinja \
   prompts/shared_system_prompt.txt tokenizer/tokenizer.json tokenizer/tokenizer_config.json tokenizer/config.json data/train.parquet"
 cmd="cd $d || exit 1; got=\$(cat $names | sha256sum | cut -c1-16); [ \"\$got\" = $h ] || { echo STAGE_MISMATCH \$got; exit 1; }; cd $B || exit 1; \
   pgrep -f '^bash [^ ]*rl_host.sh' > /dev/null && { echo ALREADY_RUNNING; exit 1; }; \

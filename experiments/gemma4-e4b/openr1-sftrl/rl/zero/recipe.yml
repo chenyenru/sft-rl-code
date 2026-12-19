@@ -71,6 +71,25 @@ mu_dtype: "float32"
 grad_dtype: "float32"
 dtype: "bfloat16"
 attention: "flash"
+# Splash-attention block settings of Gemma 4's sliding-window layers, spelled out: base.yml leaves local_sa_* as None
+# ("inherit from sa_*"), and only MaxTextConfig's validator resolves that; RLConfig does not, so in train_rl the
+# trainer's local layers got None and min(None, seq) raised in create_sa_config at the first trainer forward
+# (us-central1 smoke 2026-12-06 08:46Z). Values = base.yml's sa_* defaults, which the global layers use.
+local_sa_block_q: 512
+local_sa_block_kv: 512
+local_sa_block_kv_compute: 512
+local_sa_block_q_dkv: 512
+local_sa_block_kv_dkv: 512
+local_sa_block_kv_dkv_compute: 512
+local_sa_block_q_dq: 512
+local_sa_block_kv_dq: 512
+local_sa_use_fused_bwd_kernel: false
+local_sa_q_layout: "HEAD_DIM_MINOR"
+local_sa_k_layout: "HEAD_DIM_MINOR"
+local_sa_v_layout: "HEAD_DIM_MINOR"
+local_use_splash_scheduler: false
+local_sa_fuse_reciprocal: true
+local_sa_use_base2_exp: true
 remat_policy: "full"
 packing: false
 

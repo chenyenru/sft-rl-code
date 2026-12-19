@@ -13,6 +13,10 @@ What it changes, and why (each one is checked or logged):
     (without it every host's full batch is read as its local slice: the 26B GRPO's gemma_shard_input_fix.py);
   - tunix DAPOConfig.advantage_estimator = "drgrpo": group mean-centering without std normalization (the OLMicro RL-Zero
     recipe); train_rl does not expose the estimator;
+  - resume: the restored actor is pushed into vLLM before the first rollout (num_test_batches 0 skips MaxText's own
+    resync; logs "E4B_RL rollout resynced"); and, as a guard copied from the OLMicro RL entry, when tunix's optimizer-state
+    restore target repeats a size-1 mesh axis (DuplicateSpecError) it takes the live state's shardings instead
+    (patch_restore_shardings, logs E4B_RL_RESTORE);
   - tunix RLTrainingConfig.compute_logps_chunk_size = LOGPS_CHUNK (default 1024 tokens): log-probabilities in sequence
     chunks through the adapter's skip_lm_head / compute_final_logits, so no full-vocabulary logits tensor is built
     (E4B's vocabulary is 262,144: one 17,408-token sequence of fp32 logits is 18 GB);
@@ -61,6 +65,12 @@ def check(config, layout, values):
                   use_weight_converter=False, ici_fsdp_parallelism=layout['fsdp'], ici_tensor_parallelism=layout['tp'],
                   rl_offload_to_cpu=layout['offload'], enable_dp_attention=layout['dp_attention'],
                   skip_jax_distributed_system=True, use_pathways=False, vllm_num_gpu_blocks_override=108000)
+  # the sliding-window layers' splash settings, which RLConfig leaves unresolved unless the recipe sets them
+  expected.update({f'local_sa_block_{b}': 512 for b in ('q', 'kv', 'kv_compute', 'q_dkv', 'kv_dkv', 'kv_dkv_compute', 'q_dq',
+                                                        'kv_dq')})
+  expected.update(local_sa_use_fused_bwd_kernel=False, local_sa_q_layout='HEAD_DIM_MINOR', local_sa_k_layout='HEAD_DIM_MINOR',
+                  local_sa_v_layout='HEAD_DIM_MINOR', local_use_splash_scheduler=False, local_sa_fuse_reciprocal=True,
+                  local_sa_use_base2_exp=True)
   if layout.get('split_axes'):   # the v6e-32 trainer mesh (16 x 2 on a 4 x 8 topology)
     expected['allow_split_physical_axes'] = True
   expected['hbm_utilization_vllm'] = layout.get('hbm', 0.4)   # recipe 0.4 unless the layout overrides it (v6e-32)
@@ -89,6 +99,126 @@ def check(config, layout, values):
       bad[key] = (config.get(key), want)
   if bad:
     raise ValueError(f'resolved config differs from the recipe: {bad}')
+
+
+# Settings that name a special token of the text (reasoning_start_token = '<think>'): not credentials, kept readable.
+# Whole-key matches only, so backend_token or padding_secret_token are still hidden.
+SPECIAL_TOKEN_KEY = re.compile(r'((reasoning|solution|answer|think|thinking)_(start|end)|eos|bos|pad|padding|unk|sep|'
+                               r'mask|stop|image|boi|eoi|audio|video)_token(_id)?')
+HF_TOKEN_TEXT = re.compile(r'hf_[A-Za-z0-9]{20,}')
+
+
+def is_credential(key):
+  """Whether a config key names a credential. Keys of any type (a nested override can have integer keys); '-' reads as
+  '_' (x-api-key)."""
+  k = str(key).lower().replace('-', '_')
+  if SPECIAL_TOKEN_KEY.fullmatch(k):
+    return False
+  return (k == 'token' or k.endswith(('_token', '_secret', '_password', '_key'))
+          or any(w in k for w in ('access_token', 'credential', 'password', 'passwd', 'secret', 'authorization',
+                                  'api_key', 'apikey')))
+
+
+def _empty(value):
+  """None or an empty string or container: left as it is. Anything else (an array too) is never tested for truth."""
+  return value is None or (isinstance(value, (str, bytes, list, tuple, dict, set)) and len(value) == 0)
+
+
+def redacted(config):
+  """A resolved config without credentials, for the audit files (MaxText fills hf_access_token from HF_TOKEN). A string
+  that holds a Hugging Face token is hidden under any key, and a key that is one is renamed."""
+  def clean(value):
+    if isinstance(value, dict):
+      return redacted(value)
+    if isinstance(value, (list, tuple)):
+      return [clean(x) for x in value]
+    if isinstance(value, str) and HF_TOKEN_TEXT.search(value):
+      return '<redacted>'
+    return value
+  out = {}
+  for i, (k, v) in enumerate(config.items()):
+    key = k
+    if isinstance(k, str) and HF_TOKEN_TEXT.search(k):
+      key = f'<redacted key {i}>'
+      while key in config or key in out:   # never over an existing field
+        key += '*'
+    out[key] = '<redacted>' if is_credential(k) and not _empty(v) else clean(v)
+  return out
+
+
+def patch_restore_shardings():
+  """Copied from experiments/olmicro/label-budget/rl/entry.py (only the log prefix differs), as a guard: it acts only on
+  tunix's DuplicateSpecError with size-1 repeated axes. Not known to be needed for E4B: post_train/rl.yml's second
+  "embed" rule leaves out fsdp_transpose, and a CPU probe of the E4B optimizer targets on the v5p-32, v5p-64 and v6e-32
+  meshes found no repeated axis (Codex c20261206-024430). A full restore on TPU is not verified.
+
+  Resume fix: restore the actor's optimizer state onto the live state's shardings when tunix's own targets repeat a
+  size-1 mesh axis.
+
+  tunix CheckpointManager.maybe_restore builds the optimizer-state restore target with _fix_sharding, which recomputes
+  every leaf's sharding from its logical-axis metadata (nnx.get_named_sharding: a plain rule lookup per dimension, no
+  de-duplication), only to give unsharded scalars a replicated sharding. On the OLMicro NNX decoder a kernel whose two
+  dimensions map to rules that both list fsdp_transpose (e.g. embed_attn / gdn_head in post_train/rl.yml) gets a spec
+  with fsdp_transpose twice, and jax rejects it: DuplicateSpecError on every resume (olmicro27b-rlzero-full-c1-16k,
+  2026-12-06, all 8 workers). Training never builds that spec (MaxText's sharding drops the duplicate, and tunix's
+  _shard_optimizer drops repeated size-1 axes), so fresh starts work. Same fix as openr1-sftrl sft/worker/run_sft.py
+  (OLMicro SFT resumes, verified on TPU 2026-12-04). Only on that error, and only when every axis that any leaf's spec
+  repeats has size 1 (a no-op for placement): each leaf keeps the NamedSharding it has in the live optimizer state, rank-0 leaves are
+  replicated (as tunix does), and any other leaf without a NamedSharding raises. The checkpoint format and the values
+  are unchanged; only the restore target's sharding differs.
+  """
+  import jax  # pylint: disable=import-outside-toplevel
+  from tunix.sft import checkpoint_manager as tunix_checkpoint_manager  # pylint: disable=import-outside-toplevel
+  original_fix_sharding = tunix_checkpoint_manager._fix_sharding  # pylint: disable=protected-access
+  if getattr(original_fix_sharding, 'olmicro_live_targets', False):
+    return
+
+  def live_sharding_targets(state):
+    leaves = jax.tree_util.tree_leaves(state)
+    mesh = next((x.sharding.mesh for x in leaves if isinstance(getattr(x, 'sharding', None), jax.sharding.NamedSharding)),
+                None)
+    if mesh is None:
+      return state
+    replicated = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec())
+
+    def target(path, x):
+      shd, shape = getattr(x, 'sharding', None), getattr(x, 'shape', ())
+      if not isinstance(shd, jax.sharding.NamedSharding):
+        if shape:   # only scalars may be replicated: a full tensor would land unsharded
+          raise ValueError(f'optimizer-state leaf {jax.tree_util.keystr(path)} {shape} has no NamedSharding')
+        shd = replicated
+      return jax.ShapeDtypeStruct(shape, getattr(x, 'dtype', jax.numpy.asarray(x).dtype), sharding=shd)
+    return jax.tree_util.tree_map_with_path(target, state)
+
+  def repeated_axes(pspec):   # skips None and UNCONSTRAINED, as jax's own duplicate check does
+    free = (None, jax.sharding.PartitionSpec.UNCONSTRAINED)
+    axes = [a for d in pspec if not any(d is f for f in free) for a in (d if isinstance(d, tuple) else (d,))]
+    return {a for a in axes if axes.count(a) > 1}
+
+  def size_one_duplicates(e, state):
+    """True when every mesh axis that any optimizer-state leaf's metadata spec repeats has size 1 (jax reports only the
+    first bad leaf; a later leaf repeating a real axis must still fail, Codex c20261206-021857)."""
+    pspec, mesh = getattr(e, 'pspec', None), getattr(e, 'mesh', None)
+    if pspec is None or mesh is None or not repeated_axes(pspec):
+      return False
+    from flax import nnx  # pylint: disable=import-outside-toplevel
+    sizes = dict(mesh.shape)
+    specs = jax.tree_util.tree_leaves(nnx.get_partition_spec(state),
+                                      is_leaf=lambda x: isinstance(x, jax.sharding.PartitionSpec))
+    return all(sizes.get(a) == 1 for p in [pspec, *specs] if isinstance(p, jax.sharding.PartitionSpec)
+               for a in repeated_axes(p))
+
+  def fix_sharding(state):
+    try:
+      return original_fix_sharding(state)
+    except Exception as e:  # pylint: disable=broad-except
+      if type(e).__name__ != 'DuplicateSpecError' or not size_one_duplicates(e, state):
+        raise
+      print(f'E4B_RL_RESTORE optimizer-state targets from live shardings (tunix metadata: {str(e)[:160]})',
+            flush=True)
+      return live_sharding_targets(state)
+  fix_sharding.olmicro_live_targets = True
+  tunix_checkpoint_manager._fix_sharding = fix_sharding  # pylint: disable=protected-access
 
 
 def main():
@@ -194,6 +324,7 @@ def main():
     print(f'E4B_RL advantage_estimator={self.advantage_estimator} beta={self.beta} '
           f'epsilon={self.epsilon}/{self.epsilon_high}', flush=True)
   dapo_learner.DAPOConfig.__post_init__ = drgrpo_post_init
+  patch_restore_shardings()   # resume from an RL checkpoint (DuplicateSpecError in tunix's restore target)
 
   chunk = int(values.get('LOGPS_CHUNK', 1024))
   if chunk <= 0:   # tunix uses skip_lm_head only for a positive chunk; 0 would bring back the full logits tensor
@@ -236,8 +367,9 @@ def main():
                          f'{layout["hosts"]} and {layout["devices"]}')
     trainer, sampler = result[0], result[1]
     config = trainer.model_dump()
-    (run_dir / 'resolved-trainer.json').write_text(json.dumps(config, default=str, indent=1) + '\n')
-    (run_dir / 'resolved-sampler.json').write_text(json.dumps(sampler.model_dump(), default=str, indent=1) + '\n')
+    (run_dir / 'resolved-trainer.json').write_text(json.dumps(redacted(config), default=str, indent=1) + '\n')
+    (run_dir / 'resolved-sampler.json').write_text(
+        json.dumps(redacted(sampler.model_dump()), default=str, indent=1) + '\n')
     check(config, layout, values)
     print(f'E4B_RL_CONFIG_OK layout={acc} {cache_line()}', flush=True)
     return result
@@ -283,6 +415,22 @@ def main():
   trace(maxtext_vllm_rollout.MaxTextVllmRollout, 'update_params', 'rollout.update_params')
   trace(maxtext_vllm_rollout.MaxTextVllmSampler, 'update_params', 'sampler.update_params')
   trace(vllm_sampler.VllmSampler, '__call__', 'sampler.generate')
+
+  # a resume: tunix restores the RL checkpoint into the actor after the cluster has loaded vLLM from the base weights, and
+  # MaxText's own resync runs only with num_test_batches > 0 (0 here), so the first rollout would sample from the base
+  # (Codex c20261206-024430); push the restored actor into vLLM before training, as the OLMicro-1.4B entry does
+  original_create = train_rl.create_rl_components
+
+  def create(trainer_config, *a, **k):
+    out = original_create(trainer_config, *a, **k)
+    trainer = out[0].actor_trainer   # with offload the cluster restores its own actor copy
+    restored = int(getattr(trainer, 'train_steps', 0) or 0)
+    if trainer_config.num_test_batches <= 0 and restored > 0:
+      from flax import nnx  # pylint: disable=import-outside-toplevel
+      out[0].rollout.update_params(nnx.state(trainer.model, nnx.Param))
+      print(f'E4B_RL rollout resynced from the restored actor (update {restored})', flush=True)
+    return out
+  train_rl.create_rl_components = create
 
   from absl import app  # pylint: disable=import-outside-toplevel
   argv = [sys.argv[0], str(resolved)] + layouts.command_args(acc)

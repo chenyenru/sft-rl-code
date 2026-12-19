@@ -17,6 +17,24 @@
   "layouts": {
     "v5p-32": [
       {
+        "name": "fsdp8x2-micro1-rollout1x2x8",
+        "hosts": 4,
+        "devices": 16,
+        "fsdp": 8,
+        "tp": 2,
+        "micro": 1,
+        "rollout_dp": 1,
+        "rollout_tp": 2,
+        "rollout_ep": 8,
+        "max_num_seqs": 48,
+        "offload": false,
+        "dp_attention": true,
+        "split_axes": false,
+        "hbm_vllm": 0.4,
+        "kv_blocks": 108000,
+        "notes": "User 2026-12-07, 'TP 2 on v5p layouts': the smoke on the v5p-64 layout below (FSDP 32, micro 4: one 17,408-token sequence per chip) finished both rollouts (874 s, 501 s), then jit__train_step failed to load: 'Attempting to reserve 80.56G ... 78.29G free' (E0101, 17.0 of 95.73 GB in use; 2026-12-07 11:44Z). The v5p-32 layout below also holds one sequence per chip. This layout splits each sequence's MLP and attention-head activations over trainer TP 2, as the v6e-32 layout does (E4B: 8 query heads, 2 KV heads, hidden 2,560, intermediate 10,240, vocab 262,144 all divide by 2), and halves the micro batch so each pair of chips holds one sequence. Weights, gradients and Adam stay sharded over all chips (FSDP x TP), and the effective batch (32 prompts x 8) and the rollout layout are unchanged; the update takes twice as many micro steps. The previous layout stays listed after this one (these launchers use the first)."
+      },
+      {
         "name": "fsdp16x1-micro2-rollout1x2x8",
         "hosts": 4,
         "devices": 16,
@@ -35,6 +53,24 @@
       }
     ],
     "v5p-64": [
+      {
+        "name": "fsdp16x2-micro2-rollout1x2x16",
+        "hosts": 8,
+        "devices": 32,
+        "fsdp": 16,
+        "tp": 2,
+        "micro": 2,
+        "rollout_dp": 1,
+        "rollout_tp": 2,
+        "rollout_ep": 16,
+        "max_num_seqs": 24,
+        "offload": false,
+        "dp_attention": true,
+        "split_axes": false,
+        "hbm_vllm": 0.4,
+        "kv_blocks": 108000,
+        "notes": "User 2026-12-07, 'TP 2 on v5p layouts': the smoke on the v5p-64 layout below (FSDP 32, micro 4: one 17,408-token sequence per chip) finished both rollouts (874 s, 501 s), then jit__train_step failed to load: 'Attempting to reserve 80.56G ... 78.29G free' (E0101, 17.0 of 95.73 GB in use; 2026-12-07 11:44Z). The v5p-32 layout below also holds one sequence per chip. This layout splits each sequence's MLP and attention-head activations over trainer TP 2, as the v6e-32 layout does (E4B: 8 query heads, 2 KV heads, hidden 2,560, intermediate 10,240, vocab 262,144 all divide by 2), and halves the micro batch so each pair of chips holds one sequence. Weights, gradients and Adam stay sharded over all chips (FSDP x TP), and the effective batch (32 prompts x 8) and the rollout layout are unchanged; the update takes twice as many micro steps. The previous layout stays listed after this one (these launchers use the first)."
+      },
       {
         "name": "fsdp32x1-micro4-rollout1x2x16",
         "hosts": 8,

@@ -106,3 +106,42 @@ def test_v6e32_sets_split_axes_and_check_requires_it():
   del cfg['allow_split_physical_axes']
   with pytest.raises(ValueError, match='allow_split_physical_axes'):
     entry.check(cfg, layouts.LAYOUTS['v6e-32'], VALUES)
+
+
+def test_config_dumps_carry_no_credentials():
+  """resolved-trainer.json / resolved-sampler.json: MaxText fills hf_access_token from HF_TOKEN on the worker."""
+  dumped = entry.redacted({'hf_access_token': 'hf_secret', 'tokenizer_path': '/t', 'max_num_batched_tokens': 2048,
+                           'wandb_api_key': 'k', 'nested': dict(some_token='x', learning_rate=1e-6), 'empty_token': '',
+                           'listed': [dict(api_key='k2', name='n'), 3],
+                           # special-token settings are not secrets; other spellings of a secret are
+                           'reasoning_start_token': '<think>', 'solution_end_token': '</answer>', 'eos_token': '<eos>',
+                           'Authorization': 'Bearer abc', 'password': 'p', 'token': 't',
+                           # integer keys (a nested override such as a logit bias) must not raise on the worker
+                           'overrides': {7: 'seven', 8: dict(client_secret='s')},
+                           # a Hugging Face token under a key that says nothing
+                           'extra_headers': ['x-auth: hf_' + 'A' * 34], 'note': 'hf_short'})
+  assert dumped == {'hf_access_token': '<redacted>', 'tokenizer_path': '/t', 'max_num_batched_tokens': 2048,
+                    'wandb_api_key': '<redacted>', 'nested': dict(some_token='<redacted>', learning_rate=1e-6),
+                    'empty_token': '', 'listed': [dict(api_key='<redacted>', name='n'), 3],
+                    'reasoning_start_token': '<think>', 'solution_end_token': '</answer>', 'eos_token': '<eos>',
+                    'Authorization': '<redacted>', 'password': '<redacted>', 'token': '<redacted>',
+                    'overrides': {7: 'seven', 8: dict(client_secret='<redacted>')},
+                    'extra_headers': ['<redacted>'], 'note': 'hf_short'}
+  more = entry.redacted({'x-api-key': 'k', 'backend_token': 'b', 'padding_token': '<pad>', 'image_token_id': 5,
+                         'hf_' + 'B' * 30: 'v', 'secret_arr': Truthless(), 'plain_arr': Truthless()})
+  assert more['x-api-key'] == more['backend_token'] == more['secret_arr'] == '<redacted>'
+  assert more['padding_token'] == '<pad>' and more['image_token_id'] == 5 and isinstance(more['plain_arr'], Truthless)
+  assert '<redacted key 4>' in more and not any(str(k).startswith('hf_') for k in more)
+  # whole-key matches only: a secret whose name merely contains a special-token name is still hidden
+  assert entry.redacted({'stop_token_secret': 's', 'service_image_token': 't'}) == {
+      'stop_token_secret': '<redacted>', 'service_image_token': '<redacted>'}
+  clash = entry.redacted({'<redacted key 1>': 'kept', 'hf_' + 'C' * 30: 'v'})
+  assert clash['<redacted key 1>'] == 'kept' and len(clash) == 2
+  body = (HERE / 'entry.py').read_text()
+  assert "json.dumps(redacted(config)" in body and "json.dumps(redacted(sampler.model_dump())" in body
+  assert 'json.dumps(config,' not in body and 'json.dumps(sampler.model_dump(),' not in body
+
+class Truthless:
+  """An array-like override value: testing it for truth raises, as a numpy array of more than one element does."""
+  def __bool__(self):
+    raise ValueError('truth value of an array is ambiguous')

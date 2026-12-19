@@ -25,9 +25,29 @@ tok=$d/tokenizer
 echo "7b512484de7440c449024ae8686cb8dbab12f2cf59bb53aaa89760cd6d86320a  $tok/tokenizer.json" | sha256sum -c --quiet \
   || fail "tokenizer.json is not google/gemma-4-E4B @ 11b8250e"
 echo RL_PHASE=base
+zone=$(curl -sf -m 10 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/zone) \
+  || fail "cannot read this VM's zone from the metadata server"
+zone=${zone##*/}
+case $zone in us-east5-*) want_bucket=rebecca_east5;; us-central1-*) want_bucket=rebecca_central1;;
+  *) fail "this VM is in $zone; E4B RL-Zero runs in us-east5 or us-central1";; esac
+[ "$bucket" = "$want_bucket" ] || fail "bucket $bucket is not $zone's ($want_bucket)"
 ckpt=gs://$bucket/afterpretraining/gemma4-e4b/base-maxtext-11b8250e
-# one metadata listing, in the VM's own region; the checkpoint is never copied
-gcloud storage ls "$ckpt/0/items/" > "$work/base-ls.txt" 2>&1 || fail "base checkpoint $ckpt/0/items not listable: $(tail -n 1 "$work/base-ls.txt")"
+if [ "$bucket" = rebecca_east5 ]; then
+  # one metadata listing, in the VM's own region; the checkpoint is never copied
+  gcloud storage ls "$ckpt/0/items/" > "$work/base-ls.txt" 2>&1 || fail "base checkpoint $ckpt/0/items not listable: $(tail -n 1 "$work/base-ls.txt")"
+else
+  # another region's bucket has no E4B base: convert it there from Hugging Face, create-once (prepare_base.sh). Every
+  # worker runs this; the one that takes the lock converts, the others get exit 3 and wait for its CONVERTED marker
+  # (up to ~2 h: download ~16 GB and a CPU conversion), as the multi-host OLMicro rl_host.sh does
+  for attempt in $(seq 120); do
+    RUNTIME=$B/rt CKPT_PREFIX=$ckpt MODEL_REVISION=11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd MAXTEXT=$B/src/maxtext \
+      BUCKET=$bucket bash "$d/prepare_base.sh" > "$work/prepare-base.log" 2>&1; prc=$?
+    grep -q '^CONVERT_READY' "$work/prepare-base.log" && break
+    [ "$prc" -eq 3 ] || fail "base: $(tail -n 2 "$work/prepare-base.log" | tr '\n' ' ' | cut -c1-300)"
+    sleep 60
+  done
+  grep -q '^CONVERT_READY' "$work/prepare-base.log" || fail "base: no CONVERTED marker after waiting: $(tail -n 1 "$work/prepare-base.log" | cut -c1-200)"
+fi
 echo RL_PHASE=train
 # JAX_CACHE: the persistent XLA compilation cache, shared by every attempt on this layout in this region's bucket (JAX
 # writes entries from process 0 only and every process reads them, so a per-host ~/jax_cache would help host 0 alone
