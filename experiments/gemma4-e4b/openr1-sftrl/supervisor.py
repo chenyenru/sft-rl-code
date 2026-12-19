@@ -24,6 +24,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -380,8 +381,16 @@ class Supervisor:
         self.board_cache = (time.time(), json.load(r)['resources'])
     return self.board_cache[1]
 
+  def requeue_run(self, name):
+    """A run whose attempt ended goes back to PENDING, or to HELD (held_reason) when check_train found that its
+    checkpoint's layout runs nowhere here (layout_hold)."""
+    hold = self.state['runs'][name].get('layout_hold')
+    self.state['runs'][name].update(status='HELD' if hold else 'PENDING', session=None, **(dict(held_reason=hold) if hold else {}))
+
   def pending_runs(self):
-    return [n for n, r in self.state['runs'].items() if r['status'] == 'PENDING']
+    """PENDING runs, except one held because its checkpoint's layout runs nowhere here (layout_hold, set by check_train
+    before the attempt fails, so a restart in between cannot place it)."""
+    return [n for n, r in self.state['runs'].items() if r['status'] == 'PENDING' and not r.get('layout_hold')]
 
   def unplaced(self, acc=None):
     """Pending runs without a placement; with acc, only those that may run there: a run that has trained (and so may have a
@@ -577,7 +586,7 @@ class Supervisor:
         p['closed'] = time.time()
         if p.get('run'):   # Jobman ended the claim (e.g. preemption) without release(): the run goes back to the queue
           log(f'{p["session"]} claim {r["state"]} while on {p["run"]}; run back to PENDING')
-          self.state['runs'][p['run']].update(status='PENDING', session=None)
+          self.requeue_run(p['run'])
           p['run'] = None
         if p.get('eval'):
           log(f'{p["session"]} claim {r["state"]} while on eval {p["eval"]}; back to PENDING')
@@ -697,6 +706,27 @@ class Supervisor:
   def layout(self, acc):
     return LAYOUTS[acc][min(self.state['layout_index'].get(acc, 0), len(LAYOUTS[acc]) - 1)]
 
+  def checkpoint_pin(self, rec):
+    """The pin for a checkpoint written under rec (run_sft.py LAYOUT_RECORD): the accelerator it was written on, when that
+    still has a layout here of the same name, rows trained and loaded per microbatch, microbatches per update and host
+    count (the recipe's global batch unchanged). It is the accelerator this launcher launched it on, so the launcher's
+    own placement rules allow it. None otherwise (no record, no accelerator in it: a worker started by a supervisor
+    without SFT_ACCELERATOR, or nothing fits): check_train then holds the run for a person, as a guess could pick an
+    accelerator a subclass cannot place (Codex c20261213-061919)."""
+    acc = rec.get('accelerator') if isinstance(rec, dict) else None
+    if not isinstance(acc, str) or rec.get('global_batch') != RECIPE['global_batch_size']:
+      return None
+
+    def fits(x):
+      rows = int(x['per_device_batch_size'] * x['devices'])
+      return (x['name'] == rec.get('layout') and rows == rec.get('rows_per_microbatch')
+              and int(x['devices'] * max(1, x['per_device_batch_size'])) == rec.get('rows_loaded_per_microbatch')
+              and rows and RECIPE['global_batch_size'] // rows == rec.get('microbatches_per_update')
+              and x['processes'] == rec.get('hosts'))
+    if not any(fits(x) for x in LAYOUTS.get(acc, [])):
+      return None
+    return dict(accelerator=acc, layout=rec['layout'], hosts=rec['hosts'], at=time.time(), source='checkpoint')
+
   def start_train(self, p, name):
     self.ensure_src(p)
     run, rows = self.state['runs'][name], self.train_rows()
@@ -728,7 +758,8 @@ class Supervisor:
                WANDB_DIR=rundir, WANDB_ENTITY=SWEEP['wandb']['entity'], SFT_WANDB_PROJECT=SWEEP['wandb']['project'], SFT_RUN_NAME=name,
                SFT_DATA=self.data_path(), SFT_RUN_DIR=rundir, SFT_LR=lr, SFT_EPOCHS=epochs, SFT_TRAIN_ROWS=rows,
                SFT_LAYOUT=json.dumps(lay), SFT_CHECKPOINT_EVERY=run['checkpoint_every'], SFT_KEEP=run['keep'], SFT_SAVE_STEPS=save_steps,
-               SFT_MAXTEXT_OVERRIDES=json.dumps(extra, sort_keys=True, separators=(',', ':')))
+               SFT_MAXTEXT_OVERRIDES=json.dumps(extra, sort_keys=True, separators=(',', ':')),
+               SFT_ACCELERATOR=p['accelerator'])   # recorded with each checkpoint's layout (checkpoint_pin)
     env.update(self.extra_env())
 
     def start(w):
@@ -790,16 +821,17 @@ class Supervisor:
     for w, unit in enumerate(a['units']):
       ssh(p, f'sudo -n systemctl stop {unit} 2>/dev/null; true', w, timeout=120, check=False)
     log(f'{p["session"]} {name} attempt {a["id"]} failed ({"progressed" if progressed else "no progress"}): {why[:300]}')
-    self.state['runs'][name].update(status='PENDING', session=None)
+    self.requeue_run(name)
     p.update(run=None, attempt=None)
     if nf['count'] >= MAX_FAILURES:
       self.release(p, f'{MAX_FAILURES} failures without progress on instance {p["node_id"]}')
     else:
       self.set_phase(p, 'READY')
 
-  def merge_loss(self, name, lines):
+  def merge_loss(self, name, lines, fill_only=False):
     """Keep results/{name}-loss.jsonl (one row per optimizer update, later attempts win) on the controller as the run goes,
-    so a lost slice loses no curve."""
+    so a lost slice loses no curve. fill_only: add only steps not yet kept (an incomplete final read must not replace a
+    newer polled value with an older attempt's row)."""
     path = RUN_DIR / 'results' / f'{name}-loss.jsonl'
     rows = {}
     if path.exists():
@@ -809,20 +841,97 @@ class Supervisor:
         except (ValueError, KeyError):
           pass
     n = len(rows)
-    for line in lines:
+    fetched = {}
+    for line in lines:   # file order: a later row for the same step wins among the fetched rows
       try:
-        r = json.loads(line); rows[r['step']] = r
-      except (ValueError, KeyError):
+        r = json.loads(line); fetched[r['step']] = r
+      except (ValueError, KeyError, TypeError):
         pass
+    for k, r in fetched.items():
+      if not fill_only or k not in rows:
+        rows[k] = r
     if lines:
       path.parent.mkdir(exist_ok=True)
-      path.write_text(''.join(json.dumps(rows[k]) + '\n' for k in sorted(rows)))
+      tmp = path.with_name(path.name + '.tmp')   # atomic: a failed write never truncates the kept curve
+      tmp.write_text(''.join(json.dumps(rows[k]) + '\n' for k in sorted(rows)))
+      os.replace(tmp, path)
     return len(rows) - n
+
+  # One SSH read returns at most this many bytes (harness/POLICIES.md: 64 KB per read): the final loss file is read in
+  # pages of whole lines, by line offset, so every row is still read in file order and later attempts still win. The
+  # snippet counts UTF-8 bytes after replacing undecodable ones, keeps 200 bytes for its trailer, and skips (and counts)
+  # a single row that cannot fit a page.
+  LOSS_PAGE_BYTES = 60000
+  LOSS_PAGE_DEADLINE_S = 300
+  LOSS_PAGE_CODE = ('import sys\nf,start,cap=sys.argv[1],int(sys.argv[2]),int(sys.argv[3])-200;n=0;skip=0;out=[]\n'
+                    'def done(tag):\n'
+                    ' sys.stdout.buffer.write(b"".join(out)+tag.encode()+b"\\n");sys.exit(0)\n'
+                    'try:\n'
+                    ' h=open(f,"rb")\n'
+                    'except OSError:\n'
+                    ' done("LOSS_PAGE_MISSING")\n'
+                    'for i,raw in enumerate(h):\n'
+                    ' if i<start:continue\n'
+                    ' b=raw.decode("utf-8","replace").rstrip("\\r\\n").encode()+b"\\n"\n'
+                    ' if len(b)>cap:skip+=1;continue\n'
+                    ' if n+len(b)>cap:done(f"LOSS_PAGE_NEXT {i} {skip}")\n'
+                    ' out.append(b);n+=len(b)\n'
+                    'done(f"LOSS_PAGE_END {skip}")\n')
+
+  def read_loss_pages(self, p, name, max_pages=40):
+    """(lines, complete): the run's loss-worker-0.jsonl on worker 0, at most LOSS_PAGE_BYTES per SSH read and
+    LOSS_PAGE_DEADLINE_S in all. Best effort: any SSH error, timeout, bad reply or the deadline ends the read with
+    complete=False and the lines read so far; it never raises."""
+    path = f'{HOST_BASE}/run/{name}/loss-worker-0.jsonl'
+    lines, start, skipped = [], 0, 0
+    deadline = time.monotonic() + self.LOSS_PAGE_DEADLINE_S
+    for _ in range(max_pages):
+      left = deadline - time.monotonic()
+      if left < 10:
+        break
+      try:
+        r = ssh(p, f'python3 -c {shlex.quote(self.LOSS_PAGE_CODE)} {shlex.quote(path)} {start} {self.LOSS_PAGE_BYTES}',
+                0, timeout=min(120, left), check=False)
+        out = (r.stdout or '').splitlines()
+      except (subprocess.TimeoutExpired, OSError, UnicodeDecodeError, ValueError) as e:
+        self.loss_read_note = f'{type(e).__name__} at line {start}: {str(e)[-150:]}'
+        log(f'{name} final loss read stopped at line {start}: {type(e).__name__}; the polled curve is kept')
+        return lines, False
+      m = re.fullmatch(r'LOSS_PAGE_(END) (\d{1,9})|LOSS_PAGE_(NEXT) (\d{1,9}) (\d{1,9})', out[-1]) if out else None
+      if r.returncode or not m:
+        self.loss_read_note = f'rc={r.returncode} at line {start}: {(out[-1] if out else "no reply")[:150]}'
+        log(f'{name} final loss read stopped at line {start} (rc={r.returncode}); the polled curve is kept')
+        return lines, False
+      lines += out[:-1]
+      if m.group(1):
+        skipped += int(m.group(2))
+        if skipped:   # a skipped row may be the newest value for its step: treat the read as incomplete
+          self.loss_read_note = f'skipped {skipped} oversized line(s)'
+          log(f'{name} final loss read skipped {skipped} oversized line(s); the polled curve is kept')
+        return lines, not skipped
+      nxt = int(m.group(4))
+      skipped += int(m.group(5))
+      if nxt <= start:
+        break
+      start = nxt
+    self.loss_read_note = f'incomplete at line {start} (page limit or deadline)'
+    log(f'{name} final loss read incomplete at line {start}; the polled curve is kept')
+    return lines, False
 
   def finish_run(self, p):
     name = p['run']
-    r = ssh(p, f'cat {HOST_BASE}/run/{name}/loss-worker-0.jsonl', 0, timeout=120, check=False)
-    self.merge_loss(name, r.stdout.splitlines())
+    note = None
+    try:   # best effort: the run is DONE whatever happens to the final curve read or the local loss file
+      self.loss_read_note = None
+      lines, complete = self.read_loss_pages(p, name)
+      self.merge_loss(name, lines, fill_only=not complete)
+      if not complete:
+        note = f'final fetch failed: {self.loss_read_note}'
+    except Exception as e:  # pylint: disable=broad-except
+      note = f'final fetch failed: {type(e).__name__}: {str(e)[-150:]}'
+      log(f'{name} final loss merge failed ({type(e).__name__}: {e}); the polled curve is kept')
+    if note:   # the curve was merged as the run went; record that its last fetch was incomplete
+      self.state['runs'][name]['loss_log_note'] = note
     self.state['runs'][name].update(status='DONE', finished_at=time.time())
     log(f'{name} DONE at step {self.state["runs"][name]["step"]}')
     p.update(run=None, attempt=None)
@@ -914,7 +1023,7 @@ class Supervisor:
       except Exception:  # pylint: disable=broad-except  (a gone slice has nothing left to stop)
         pass
     if p.get('run'):
-      self.state['runs'][p['run']].update(status='PENDING', session=None)
+      self.requeue_run(p['run'])
       p['run'] = None
     if p.get('eval'):
       self.state['evals'][p['eval']].update(status='PENDING', session=None)
@@ -1022,13 +1131,36 @@ class Supervisor:
     name, a = p['run'], p['attempt']
     outs = self.poll_train(p)
     p['last_poll'] = [{k: v for k, v in o.items() if k not in ('tail', 'loss_tail')} for o in outs]
-    self.merge_loss(name, (outs[0] if outs else {}).get('loss_tail') or [])
+    try:   # a local loss-file failure must not stop the exit checks below
+      self.merge_loss(name, (outs[0] if outs else {}).get('loss_tail') or [])
+    except Exception as e:  # pylint: disable=broad-except
+      log(f'{name} loss merge failed ({type(e).__name__}: {e})')
     steps = [((o.get('progress') or {}).get('optimizer_step') or (o.get('restore') or {}).get('restored_optimizer_step') or 0) for o in outs]
     step = min(steps) if steps else 0
     run = self.state['runs'][name]
     if step > run['step']:
       run.update(step=step, loss=(outs[0].get('progress') or {}).get('loss'), progress_at=time.time())
       a['progress_at'] = time.time()
+    # a save can still land and the slice be lost before any poll sees a step; the retry's run_sft.py then refuses the
+    # checkpoint (SFT_LAYOUT_MISMATCH) and names the layout it was written under: pin the run there, or, when checkpoint_pin
+    # finds no accelerator for it, hold the run (layout_hold, kept out of pending_runs) for a person
+    refused = next((o['restore'] for o in outs if isinstance(o.get('restore'), dict) and o['restore'].get('refused') == 'layout'),
+                   None)
+    if refused:
+      rec = refused.get('checkpoint_layout')
+      pin, old = self.checkpoint_pin(rec), run.get('pin')
+      # the refused launch set run['mpu'] to its own; eval_checkpoint maps updates to checkpoint steps with it: the
+      # checkpoints' value when checkpoint_pin vouched for the record, else none (no eval resolves until a person looks)
+      run['mpu'] = int(rec['microbatches_per_update']) if pin else None
+      if pin is None:
+        if not run.get('layout_hold'):
+          run['layout_hold'] = (f'its worker refused the checkpoint, written under {refused.get("checkpoint_layout")}, and '
+                                f'no accelerator here takes that layout; to release the run, clear layout_hold and held_reason and set status PENDING')
+          log(f'ALERT {name} held: {run["layout_hold"]}')
+      elif not old or any(old.get(k) != pin[k] for k in ('accelerator', 'layout', 'hosts')):
+        log(f'{name}: worker refused its checkpoint written under {refused.get("checkpoint_layout")}; pinned to '
+            f'{pin["accelerator"]} {pin["layout"]} (was {old})')
+        run['pin'] = pin
     # pin on the first optimizer step, not the first observed checkpoint: a save can land between polls (one did at update 20,
     # just before a preemption, with the poll still at 19), and a resume on another host count would skip the wrong rows
     if not run.get('pin') and run['step'] > 0:
@@ -1052,6 +1184,9 @@ class Supervisor:
 
   def tick(self):
     life = self.lifecycle()
+    for r in self.state['runs'].values():   # a held run some path put back as PENDING (requeue_run is bypassed by a subclass)
+      if r.get('layout_hold') and r['status'] == 'PENDING':
+        r.update(status='HELD', held_reason=r['layout_hold'])
     for p in list(self.live()):
       try:
         if life != 'ACTIVE' and p['phase'] != 'RELEASING':

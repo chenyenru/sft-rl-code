@@ -87,7 +87,8 @@ def main(q):
   if op == 'observe':
     kw = dict(output_uri=q['uri'], output_checksum=q['checksum']) if q.get('uri') else {}
     try:
-      row = store.observe(q['token'], q['state'], detail=json.dumps(q.get('detail') or {}), **kw)
+      row = store.observe(q['token'], q['state'], detail=json.dumps(q.get('detail') or {}),
+                          fenced=q.get('fenced') is True, **kw)
     except ValueError as e:
       if 'completed or superseded' in str(e):
         release_assignment(db, store, q['token'])
