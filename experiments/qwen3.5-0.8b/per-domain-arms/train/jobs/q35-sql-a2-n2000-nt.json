@@ -1,0 +1,10 @@
+{
+ "kind": "rl",
+ "mode": "nonthinking",
+ "data": "qwen35-08b-per-domain/data/sql/train/n2000/full.parquet",
+ "lr": 1e-06,
+ "passes": 2,
+ "init": "base",
+ "sql_dbs": "qwen35-08b-per-domain/data/sql/dbs",
+ "run": "q35-sql-a2-n2000-nt"
+}

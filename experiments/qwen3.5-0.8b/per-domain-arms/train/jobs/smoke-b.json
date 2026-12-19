@@ -1,0 +1,2 @@
+{"kind": "smoke", "run": "q35t-smoke-b", "mode": "nonthinking", "sft_mode": "thinking", "accs": ["v6e-8"],
+ "note": "smoke-a's rerun on a v6e-8 (smoke-a ran on v6e-32 worker 0, preempted twice; a fresh run name so no v6e-32-layout SFT checkpoint is restored): gate (parity), SFT smoke (6 updates of 64, thinking targets ~8K tokens), RL smoke (2 steps of 32 x 8, non-thinking, 8,192-token cap)"}

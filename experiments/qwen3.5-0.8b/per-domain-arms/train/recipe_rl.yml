@@ -1,0 +1,117 @@
+# MaxText RL config: Qwen3.5-0.8B (post-trained, Qwen/Qwen3.5-0.8B @ 2fc06364), the per-domain arms' RL (A2 and A3's RL
+# half; DESIGN.md "RL", TRAINING-PLAN.md, TRACK-T.md). The OLMicro recipe (experiments/olmicro/label-budget/rl/recipe.yml):
+# DAPO learner with Dr.GRPO advantages (entry.py sets the estimator), no KL, clip 0.2 / 0.272, token-mean loss, 32 prompts
+# x 8 samples, one update per rollout step, constant LR 1e-6 with no warmup, T 1.0 / top-p 1.0 sampling, dynamic sampling,
+# overlong filtering (the entry's OVERLONG_FILTER: truncated completions get no loss), with:
+#   - the model, its chat rendering (track D's prompt_think / prompt_nothink by Q35_MODE, process_data_q35.py) and the
+#     domain's grader as the reward (reward_q35.py -> data/graders.py: 0.8 x correct + 0.2 x format, 0 if unfinished);
+#   - 2 passes over the run's N problems (user 2026-12-18 "do two RL passes"): the data file holds the N rows PASSES
+#     times (t_host.sh), num_batches = PASSES x N // 32 steps, one epoch over that file;
+#   - the prompt cap PREFILL (track D caps prompts at 4,096 tokens) and the 8,192-token response cap
+#     (MAX_TARGET = PREFILL + 8,192);
+#   - vLLM's MRoPE settings (Qwen3.5 uses interleaved MRoPE; text positions are equal on all three axes);
+#   - a checkpoint every CKPT_EVERY steps (fp32 train state ~14 GB), two kept, plus the entry's pins of every 20th and
+#     50th step for evals.
+
+base_config: "post_train/rl.yml"
+
+model_name: "qwen3.5-0.8b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${TOKENIZER}"
+scan_layers: false
+load_parameters_path: "${BASE_CKPT}"
+
+chat_template_path: "${PROMPTS}/chat_template.jinja"
+dataset_type: "hf"
+hf_train_files: "${DATA}"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${RLDIR}/process_data_q35.py"
+reward_functions_path: "${RLDIR}/reward_q35.py"
+reward_functions: "q35_reward"
+
+batch_size: 32                 # prompts per rollout step
+rollout_micro_batch_size: 32   # one generation call per step
+num_batches: ${NUM_BATCHES}    # PASSES x N // 32 (the file holds the rows PASSES times)
+num_epoch: 1
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 8
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.272
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 32           # one optimizer update per rollout step
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true
+  dynamic_sampling_max_rounds: 4
+  dynamic_sampling_seed: 20261218
+  dynamic_sampling_extra_prompts: 16
+  overlong_buffer_length: 0     # no overlong shaping; overlong filtering (entry) drops truncated samples from the loss
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+
+learning_rate: ${LR}
+warmup_steps_fraction: 0.0
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.0
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: ${PREFILL}
+max_target_length: ${MAX_TARGET}
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+attention: "flash"
+remat_policy: "full"
+packing: false
+
+use_weight_converter: false
+async_scheduling: false
+hbm_utilization_vllm: 0.35
+vllm_hf_overrides:
+  architectures: ["MaxTextForCausalLM"]
+  max_position_embeddings: 65536
+vllm_additional_config:
+  maxtext_config:
+    model_name: "qwen3.5-0.8b"
+    model_call_mode: "inference"
+    use_mrope: true               # vLLM passes 3-axis positions for Qwen3.5 (2026-10 Qwen3.5 GRPO runs)
+    mrope_section: [11, 11, 10]
+    log_config: false
+    weight_dtype: "bfloat16"
+
+trainer_devices_fraction: 1.0
+sampler_devices_fraction: 1.0
+use_pathways: false
+skip_jax_distributed_system: true
+enable_single_controller: false
+hardware: "tpu"
+
+enable_dropout: false
+dropout_rate: 0.0
+enable_tunix_perf_metrics: false
+log_period: 1
+enable_wandb: true
+wandb_project_name: "qwen35-08b-per-domain"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: ${CKPT_EVERY}
+max_num_checkpoints_to_keep: 2
+save_checkpoint_on_completion: true
+checkpoint_storage_use_ocdbt: false
+checkpoint_storage_use_zarr3: false
+base_output_directory: "${OUTPUT}"
+run_name: "${RUN_NAME}"

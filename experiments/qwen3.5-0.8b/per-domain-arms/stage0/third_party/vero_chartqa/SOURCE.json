@@ -1,0 +1,8 @@
+{
+ "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/vero (this repo, untracked when copied 2026-12-17; see its SOURCE.json: the Qwen3.8 ChartQA run vendor copy)",
+ "note": "Byte copies of the lmms-eval ChartQA rule as vero-chart-spatial/stage0/host/serve_score.py runs it; answer_parsing is stubbed exactly as serve_score.vero() does.",
+ "files": {
+  "lmms_eval/tasks/_task_utils/answer_extraction.py": "1f93a879fb0497cde91888709e38fef4c039c0d046cd25ce22a9c3022f0943e2",
+  "lmms_eval/tasks/chartqa/utils.py": "e3234644cf15a9c83dd8907f8deb8aa3f967688c52bc9187a773209cbdb84886"
+ }
+}

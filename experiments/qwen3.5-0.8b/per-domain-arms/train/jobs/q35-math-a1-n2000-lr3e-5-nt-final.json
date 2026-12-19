@@ -1,0 +1,9 @@
+{
+ "kind": "sft",
+ "mode": "nonthinking",
+ "sft_variant": "final",
+ "data": "qwen35-08b-per-domain/data/math/train/n2000/full.parquet",
+ "lr": 3e-05,
+ "epochs": 3,
+ "run": "q35-math-a1-n2000-lr3e-5-nt-final"
+}

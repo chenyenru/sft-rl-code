@@ -1,0 +1,7 @@
+{
+ "source": "experiments/scp116k-science/verify_rules.py (this repo, untracked when copied 2026-12-17)",
+ "note": "Byte copy of the SCP-116K rule grader; score.py calls judge().",
+ "files": {
+  "verify_rules.py": "ad5e338e1a9e7ab4e1c8f69cfe959d18ec12784c3cc0c6507910b5f3fbd3c47c"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/vero_chart_reward.py (this repo, untracked when copied 2026-12-17)",
+ "note": "Byte copy of the Vero chart grader (itself a copy of zlab-princeton/vero @ 025ca3c vero_reward); score.py calls acc_reward().",
+ "files": {
+  "vero_chart_reward.py": "4a68807bf7b9e11d2b57c7125b2dbc1aafd627e56bc38877acf6eeb3d71ede7f"
+ }
+}

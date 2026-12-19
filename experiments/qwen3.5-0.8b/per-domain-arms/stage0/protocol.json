@@ -1,0 +1,261 @@
+{
+  "schema": "qwen35-08b-stage0-v1",
+  "design": "experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md (Stage 0; decisions of the user 2026-12-17)",
+  "model": {
+    "repo": "Qwen/Qwen3.5-0.8B",
+    "revision": "2fc06364715b967f1860aea9cf38778875588b17",
+    "files_sha256": {
+      "chat_template.jinja": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80",
+      "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "tokenizer_config.json": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+      "config.json": "b90b86f35c8e6925ef74ee04d0e758f0a845c83a42089ad82bbaa948de9b4204",
+      "preprocessor_config.json": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+    },
+    "eos_token": "<|im_end|>",
+    "eos_id": 248046
+  },
+  "modes": {
+    "thinking": {
+      "enable_thinking": true,
+      "diagnostic": false,
+      "sampling": {
+        "text": {
+          "temperature": 1.0,
+          "top_p": 0.95,
+          "top_k": 20,
+          "min_p": 0.0,
+          "presence_penalty": 1.5,
+          "repetition_penalty": 1.0
+        },
+        "vl": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "min_p": 0.0,
+          "presence_penalty": 0.0,
+          "repetition_penalty": 1.0
+        }
+      }
+    },
+    "nonthinking": {
+      "enable_thinking": false,
+      "diagnostic": false,
+      "sampling": {
+        "text": {
+          "temperature": 1.0,
+          "top_p": 1.0,
+          "top_k": 20,
+          "min_p": 0.0,
+          "presence_penalty": 2.0,
+          "repetition_penalty": 1.0
+        },
+        "vl": {
+          "temperature": 0.7,
+          "top_p": 0.8,
+          "top_k": 20,
+          "min_p": 0.0,
+          "presence_penalty": 1.5,
+          "repetition_penalty": 1.0
+        }
+      }
+    }
+  },
+  "mode_note": "The Qwen3.5-0.8B card's sampling per mode and modality (user 2026-12-18: 'Yes, card exactly'): thinking/text T 1.0, top_p 0.95, top_k 20, presence 1.5; thinking/VL T 0.6, top_p 0.95, top_k 20, presence 0.0; non-thinking/text T 1.0, top_p 1.0, top_k 20, presence 2.0; non-thinking/VL T 0.7, top_p 0.8, top_k 20, presence 1.5; min_p 0 and repetition_penalty 1 (no-ops). tpu-inference 0.35.0 ignores presence_penalty by itself; stage0/tpu_presence.py (user 2026-12-18: 'Yes, build the patch') applies it, and fails loudly on any frequency/repetition penalty or min_p it cannot apply. The serving check's 'presence' test shows the penalty takes effect on the TPU before any generation.",
+  "samples_per_item": 4,
+  "seed": 0,
+  "max_new_tokens": {
+    "default": 32768
+  },
+  "max_prompt_tokens": {
+    "default": 4096,
+    "ocr": 4096,
+    "charts": 4096,
+    "paperscorer_text": 24576,
+    "paperscorer_vision": 24576
+  },
+  "image": {
+    "max_pixels": 1048576,
+    "resize": "PIL RGB; if width*height > max_pixels, scale both sides by sqrt(max_pixels/(w*h)) (floor), BICUBIC; otherwise unchanged",
+    "ocr_render": "pdftoppm PNG with the longest side at 1288 px (olmOCR 2's target_longest_image_dim), not resized further",
+    "tokens_per_image_estimate": "images.qwen_image_tokens of the grid size (exact) + 2",
+    "processor": {
+      "patch_size": 16,
+      "merge_size": 2,
+      "factor": 32,
+      "min_pixels": 65536,
+      "max_pixels": 16777216,
+      "rule": "transformers qwen2_vl smart_resize(height, width, factor=32, min_pixels, max_pixels) on the image as passed (after the max_pixels cap above); tokens = (h'/32)*(w'/32), plus <|vision_start|>/<|vision_end|>"
+    },
+    "grid": {
+      "tiers_px": [
+        65536,
+        262144,
+        589824,
+        1048576,
+        1638400
+      ],
+      "aspects": [
+        "1:3",
+        "1:2",
+        "2:3",
+        "3:4",
+        "1:1",
+        "4:3",
+        "3:2",
+        "2:1",
+        "3:1"
+      ],
+      "factor": 32,
+      "rule": "After the max_pixels cap (OCR pages: the 1288 px render), each image is fitted to a fixed grid: area tier = the smallest tier >= its area (else the largest), aspect = the nearest listed aspect (log ratio), each side ceil to a multiple of 32; the image is scaled to fit (up or down, aspect kept, BICUBIC) and centred on white. smart_resize leaves every grid unchanged, so tokens = (W/32)*(H/32). Why: tpu-inference compiles its vision tower per image shape; free sizes compiled nearly every image (25-40 s each). User 2026-12-18: 'round image sizes to a small set of fixed grids'."
+    }
+  },
+  "sets": {
+    "dev_subset_per_domain": 200,
+    "benchmarks": {
+      "math500": {
+        "items": 500,
+        "domain": "math"
+      },
+      "gpqa_diamond": {
+        "items": 198,
+        "domain": "science"
+      },
+      "chartqa": {
+        "items": 500,
+        "of": 2500,
+        "domain": "charts"
+      },
+      "olmocr_bench": {
+        "items": 500,
+        "of": 1403,
+        "domain": "ocr",
+        "selection": "stratified by test file (category)"
+      },
+      "paperscorer_test": {
+        "items": 500,
+        "domain": "paperscorer",
+        "selection": "250 Accept + 250 Reject, same papers in both variants"
+      }
+    },
+    "diagnostic_modes_run_on": "dev subsets only"
+  },
+  "gate": {
+    "decided_by_mode": "nonthinking",
+    "fallback_mode": null,
+    "set": "the domain's 200-item dev subset",
+    "min_accuracy": 0.1,
+    "closed_choice_margin": 0.1,
+    "chance": {
+      "paperscorer_text": 0.5,
+      "paperscorer_vision": 0.5
+    },
+    "max_cap_rate": 0.1,
+    "max_loop_rate": 0.05,
+    "min_extractable_rate": 0.8,
+    "loop_rule": "the completion's last 3*p tokens are one span of p >= 50 tokens repeated 3 times in a row",
+    "note": "A domain passes in a mode when all four hold. Thinking decides; a domain failing in thinking falls back to non-thinking if non-thinking passes (user 2026-12-17 'Thinking, fall back'). Training still needs the user's go-ahead per domain. User 2026-12-18 'only run on thinking mode btw. no need to testing non-thinking': stage 0 runs thinking only (run_modes); no non-thinking fallback."
+  },
+  "domains": {
+    "math": {
+      "source": "olmicro-pool-v1 pool.parquet (local)",
+      "chance": 0.0,
+      "modality": "text"
+    },
+    "science": {
+      "source": "experiments/scp116k-science/runs/sft-v1 (SCP-116K, free-form)",
+      "chance": 0.0,
+      "modality": "text"
+    },
+    "charts": {
+      "source": "Vero-600k chart split, chart sources only",
+      "chance": 0.0,
+      "sources": [
+        "chartqa_difficulty",
+        "CoSyn_400k_chart",
+        "evochart",
+        "arxivqa_formatted",
+        "ecd_vqa",
+        "reachqa"
+      ],
+      "modality": "vl"
+    },
+    "ocr": {
+      "source": "allenai/olmOCR-synthmix-1025 @ 02ce25410bbd992e6b1d52ab9913049d81b03342",
+      "chance": 0.0,
+      "modality": "vl"
+    },
+    "paperscorer_text": {
+      "source": "skonan/PaperScorer-Text @ c39ba04eb7d14b6303507762a4438030f0fed4a1, openreview-iclr",
+      "chance": 0.5,
+      "modality": "text"
+    },
+    "paperscorer_vision": {
+      "source": "skonan/PaperScorer-Vision @ 6b09d6e7d13318fbeb28a720f66faef8fe40253a, openreview-iclr",
+      "chance": 0.5,
+      "modality": "vl"
+    }
+  },
+  "external": {
+    "olmocr_repo_commit": "f7cfe4c22098b154c76b6ec950d1c0a464eecf8d",
+    "olmocr_bench": {
+      "repo": "allenai/olmOCR-bench",
+      "revision": "54a96a6fb6a2bd3b297e59869491db4d3625b711"
+    },
+    "paperscorer_repo_commit": "94f1110237e09d7a05cda88b9bf98020c656353a",
+    "paperscorer_keys": {
+      "train": "iclr_2020_2023_2025_2026_85_5_10_balanced_original_text_labelfix_v7_filtered_train",
+      "validation": "iclr_2020_2023_2025_2026_85_5_10_balanced_original_text_labelfix_v7_filtered_y25up_validation",
+      "test": "iclr_2020_2023_2025_2026_85_5_10_balanced_original_text_labelfix_v7_filtered_y25up_test"
+    },
+    "paperscorer_keys_note": "key names from PaperScorer's EXPERIMENTS.md; their (release_name, release_split) come from manifest.json in the HF text repo and are checked on the host before use",
+    "chartqa": {
+      "repo": "lmms-lab-encoder/ChartQA",
+      "revision": "9e63b7df1592a1c2158e735cc1725454aef0d6d9",
+      "file": "data/test-00000-of-00001.parquet",
+      "sha256": "165263505f2998aba65d819b44be832edecd92d676fee2c030645f784cd55d06"
+    },
+    "gpqa": {
+      "repo": "Idavidrein/gpqa",
+      "revision": "83022cefff930aea54f654c0b282e74b9eeda5c6",
+      "file": "gpqa_diamond.csv"
+    },
+    "vero": {
+      "repo": "zlab-princeton/Vero-600k",
+      "revision": "a7ee5f0ecd80d91ef5fefebf7694ecc0d2c6c34a"
+    }
+  },
+  "engine": {
+    "max_model_len": 57344,
+    "max_num_seqs": 64,
+    "max_images": 64,
+    "kv_cache_dtype": "bfloat16",
+    "note": "One engine configuration for the serving check and every generation process (28,672 = the largest prompt cap 24,576 + its 4,096 new tokens), so every engine compiles the same shapes and the compile cache (VLLM_XLA_CACHE_PATH, shared per runtime and accelerator through the bucket by run_stage0.sh) is reused. kv_cache_dtype bfloat16 is what 'auto' resolves to for this bf16 model, written out. async_scheduling off and the engine in-process (VLLM_ENABLE_V1_MULTIPROCESSING=0) so that stage0/tpu_presence.py, installed by gen.make_engine, applies presence_penalty in the TPU sampler (vLLM's rule, on each request's generated tokens, before temperature/top_k/top_p).",
+    "async_scheduling": false,
+    "presence_patch": true
+  },
+  "serving": {
+    "chartqa_items": 20,
+    "chartqa_offset": 500,
+    "chartqa_min_correct": 5,
+    "thinking_samples": 4,
+    "thinking_max_tokens": 8192,
+    "note": "User 2026-12-18: 'No, use ChartQA'. The image check is 20 ChartQA test rows (the seeded ChartQA order's rows 500-519, disjoint from the 500 stage-0 benchmark rows), non-thinking VL sampling, the eval's ChartQA scorer; it passes at >= chartqa_min_correct, fixed before running. The thinking check samples thinking_samples times at thinking/text and passes if any sample closes its reasoning with a boxed 42. User 2026-12-18 'yes skip it and launch now': the serving check is skipped (run_stage0.sh commits serving.ok as skipped); gen.py fails if the presence patch never applied while penalised requests were generated.",
+    "enabled": false
+  },
+  "decisions_2026_12_18": [
+    "'Yes, card exactly' (sampling per mode and modality)",
+    "'No, use ChartQA' (serving image check)",
+    "compile cache shared through the bucket: user 'yes send it to the coordinator' (then stage0 handed back to the design session)",
+    "'Run without it on TPU': presence/repetition penalties and min_p are not applied (tpu-inference ignores them); the protocol records the applied sampling",
+    "'Yes, build the patch': presence penalty applied on TPU by stage0/tpu_presence.py; the card's presence values are back",
+    "'yes skip it and launch now': no serving check; straight to data and generation",
+    "'round image sizes to a small set of fixed grids': images fitted to 5 area tiers x 9 aspects (protocol image.grid)",
+    "'only run on thinking mode btw. no need to testing non-thinking': run_modes [thinking], no fallback",
+    "'ok do 32,768': max_new_tokens 32,768 for every domain; max_model_len 57,344",
+    "'Yes, add non-thinking' (after thinking failed the gate in every graded domain at 32,768 tokens, run s0-be1a83ffdb12): a second run with run_modes [nonthinking] and its own gate decided by nonthinking; same items, caps and card sampling. Run s0-be1a83ffdb12 is the thinking run (protocol copy: run_modes [thinking], decided_by_mode thinking)"
+  ],
+  "run_modes": [
+    "nonthinking"
+  ],
+  "max_new_tokens_note": "User 2026-12-18 'ok do 32,768': the Qwen3.5-0.8B card's 'output length of 32,768 tokens for most queries' for every domain (was 8,192, PaperScorer 4,096). At 8,192, 0 of 44 thinking math samples and 11 of 72 science samples closed </think> (s0-d1366a72c575). engine.max_model_len = the largest prompt cap (24,576) + 32,768. The card suggests 81,920 for competition math; not used."
+}

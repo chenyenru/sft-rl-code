@@ -1,0 +1,9 @@
+{
+ "kind": "rl",
+ "mode": "nonthinking",
+ "data": "qwen35-08b-per-domain/data/math/train/n2000/full.parquet",
+ "lr": 1e-06,
+ "passes": 2,
+ "init": "base",
+ "run": "q35-math-a2-n2000-nt"
+}

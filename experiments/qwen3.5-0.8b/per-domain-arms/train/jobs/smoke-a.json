@@ -1,0 +1,2 @@
+{"kind": "smoke", "run": "q35t-smoke-a", "mode": "nonthinking", "sft_mode": "thinking",
+ "note": "gate (conversion + logit parity), SFT smoke (128 rows x 3 epochs = 6 updates of 64, thinking targets up to ~8K tokens), RL smoke (2 steps of 32 x 8, non-thinking, 8,192-token cap) on one us-east5 v6e-8"}
