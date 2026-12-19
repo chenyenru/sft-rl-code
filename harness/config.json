@@ -20,10 +20,12 @@
   "disk_free_gb": 8,
   "status_stale_min": 30,
   "stall_min": 120,
-  "idle_tpu_min": 10
+  "idle_tpu_min": 10,
+  "stranded_wait_min": 30
  },
+ "idle_ignore_accelerators": ["v4-8"],
  "wake": {
-  "enabled": true,
+  "enabled": false,
   "min_interval_min": 30,
   "max_per_day": 144,
   "daily_review_hour": 9,

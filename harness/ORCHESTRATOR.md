@@ -152,6 +152,56 @@ the ready items. An idle TPU held by Jobman still costs money, so resolve it, in
 
 Never stop, delete or release a capacity hold, and never take a slot assigned to another ACTIVE experiment.
 
+`fits` and `excluded` also name waiting drivers as `driver:<label or run>`: live `rl_driver.py`, `eval_driver.py` and
+`mh_eval_driver.py` processes of the TPU's region with no open claim (`hxlib/waiting.py`). These are not in
+`harness/experiments.json`. A driver that fits but has not claimed may be yielding to an RL-Zero driver on purpose
+(`--yield-to`); check its log before acting.
+
+## Stranded waits
+
+The user wants no idle slices except v4-8 (2026-12-13). A `stranded_wait` event names a waiting job that has gone
+`thresholds.stranded_wait_min` minutes (default 30) without a slice: a driver, or a registered supervisor in
+PENDING_CAPACITY. None of its accelerator types has an idle TPU in its region, while TPUs of other types sit idle
+there. The data lists them (`idle`); `config.idle_ignore_accelerators` (default v4-8) are left out. Resolve it by kind:
+
+- **eval** (`eval_driver.py`, usually v6e-8): move it to the v6e-32 path.
+  - Labels of an `mh_auto_eval.py` watcher do this themselves after `--move-after-h` hours (default 2), when a v6e-32
+    place is free.
+  - Otherwise, stop the driver at a safe point. Never SIGTERM it: a signal can land inside a claim and orphan it.
+    1. Stop the label's `mh_auto_eval.py` watcher first, if it has one. Otherwise the watcher reads the driver's exit
+       as a failure and relaunches it on v6e-8. It also loads its ledger once, so it would overwrite an edit.
+    2. Write `<token> manual` to `OUT/RETIRE.tmp`, then `mv` it to `OUT/RETIRE` (whole, never half-written). A driver
+       started after 2026-12-13 exits at its next point with no claim open, and its last log line reads
+       `STOP retire: <token>` (`rl_driver.RETIRE`).
+    3. Confirm that line, and `"open": null` in `state.json` (or no `state.json`: it never claimed). Then remove
+       `OUT/RETIRE`. For an older driver, or any other ending, check the Jobman board and ask.
+    4. Check that the protocol on disk still hashes to the entry's `sha12`: `sha256sum` of the protocol file, first 12
+       characters (`OLMICRO_EVAL_DATA/protocol.json` for science, `label-budget/eval/protocol.json` for math). If it
+       differs, stop and ask: the re-found label would run another protocol.
+    5. Back up `auto-ledger.json`, drop the label's entry, and restart the watcher with its journaled arguments and
+       `--prefer v6e32`. The re-found label starts with zero launches.
+  - For a driver with no watcher, relaunch `mh_eval_driver.py` with the same `--ckpt` and `--region`, a new out dir,
+    the prefix `<protocol sha12>-v6e32/<label>` and `--protocol-sha12`. Set `OLMICRO_EVAL_DATA` for science labels
+    (rl-science-step70, 2026-12-13).
+  - The v6e-8 shards stay behind. Same protocol and region: never copy checkpoints across regions.
+- **rl** (`rl_driver.py` training): never change its accelerator type or layout, since a resume reads the data order
+  of its first layout. Notify the user with the event, and ack with `--snooze 6h`.
+- **supervisor**: its placement and pinned layout decide. Read its `pool` note. A usable type left out of its list is
+  for the user, unless the run has not trained yet and its design names that type.
+- **mh_eval** (v6e-32 already): no other path. Notify only if it keeps waiting while v6e-64s idle.
+
+Accepted (Codex c20261213-084025): if the eval protocol changes while a move is under way, the label stays on its old
+protocol and its v6e-8 backend and is marked stuck, as any label is after a protocol change. Changing a protocol in
+the middle of a comparison needs the user anyway.
+
+Known limits of the detection (`hxlib/waiting.py`):
+- A driver counts as waiting in the seconds between a claim and its `state.json` write. One that has already waited
+  30 minutes can raise a `stranded_wait` in that window, which clears after two polls. Check `state.json` before
+  acting.
+- A driver launched with options between its two positional arguments is not seen.
+- An event's data is fixed when it fires: an `idle_tpu` event does not pick up drivers that start waiting later.
+  `python3 harness/hx.py status` and the watcher's next new events do.
+
 The PreToolUse guard enforces the hard rules and tells you why it refused something. Do not look for a way around a
 refusal. Record it and notify the user.
 

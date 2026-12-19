@@ -18,6 +18,7 @@ from . import plan as planlib
 from . import progress
 from . import store
 from . import tpus
+from . import waiting
 
 CLAIM_KEYS = ('claim_token', 'token')  # never copied into snapshots or events
 
@@ -163,6 +164,10 @@ def take_snapshot(cfg=None, reg=None, now=None, with_board=True):
       if 'error' in v:
         snap['errors'][f'status:{key}'] = v['error']
       snap['runs'][key] = v
+  try:   # local /proc and driver files only
+    snap['waiting_drivers'] = waiting.drivers(now=now)
+  except Exception as e:  # pylint: disable=broad-except
+    snap['errors']['waiting'] = f'{type(e).__name__}: {e}'[:200]
   return snap
 
 
@@ -170,6 +175,7 @@ def take_snapshot(cfg=None, reg=None, now=None, with_board=True):
 
 def region_of(zone):
   return zone.rsplit('-', 1)[0] if zone and zone.count('-') >= 2 else None
+
 
 
 def training_region_problem(e, cfg):
@@ -247,9 +253,18 @@ def conditions(snap, cfg, reg, plan, ledger, prev=None):
   board_ok = 'board' not in (snap.get('errors') or {})   # a stale claim map must not mature an idle alert
   fl_at = (snap.get('fleet') or {}).get('listed_at')
   for row in (snap.get('fleet') or {}).get('rows', []):
+    if row.get('accelerator') in cfg.get('idle_ignore_accelerators', ['v4-8']):
+      continue   # the user's exception (2026-12-13: 'no idle slices (except for v4-8)')
     if board_ok and row.get('use') == 'idle' and snap['at'] - row.get('idle_since', snap['at']) >= idle_min * 60:
       reasons = {}
       fits, excluded = fleet.could_use(row, reg, snap.get('runs') or {}, reasons)
+      for d in snap.get('waiting_drivers') or []:   # waiting eval/RL drivers of this TPU's region (not registered)
+        if region_of(row.get('zone')) not in waiting.job_regions(d):
+          continue
+        ok, why = waiting.fits(d, row)
+        key = f'driver:{d["name"]}'
+        (fits if ok else excluded).append(key)
+        reasons[key] = why
       items = (plan or {}).get('items', [])
       auto_evals = [i['id'] for i in items if i.get('status') == 'proposed' and i.get('auto')]
       ready = [i['id'] for i in items if i.get('status') == 'ready']
@@ -263,6 +278,27 @@ def conditions(snap, cfg, reg, plan, ledger, prev=None):
           dict(tpu=row['name'], zone=row['zone'], accelerator=row['accelerator'], resource_id=row.get('resource_id'),
                owner=row.get('owner'), fits=fits, excluded=excluded, reasons=reasons, auto_evals=auto_evals,
                ready_items=ready, listed_at=fl_at))
+  wait_s = th.get('stranded_wait_min', 30) * 60
+  if board_ok and snap.get('fleet') and 'fleet' not in (snap.get('errors') or {}):
+    ignore = tuple(cfg.get('idle_ignore_accelerators', ['v4-8']))
+    failed = {region_of(z) for z in (snap['fleet'].get('errors') or {})}
+    rows = snap['fleet'].get('rows', [])
+    # a job in a region whose listing failed this poll is not judged (carried() keeps its condition meanwhile)
+    jobs = [j for j in list(snap.get('waiting_drivers') or []) + list(snap.get('waiting_supervisors') or [])
+            if not failed & set(waiting.job_regions(j))]
+    for job, idle in waiting.stranded(jobs, rows, snap['at'], wait_s, idle_min * 60, ignore):
+      kind = job['kind']
+      how = {'supervisor': 'a supervisor: never change its accelerator or layout without the user; check its pool note',
+             'rl': 'an RL training driver: its resume layout is pinned, so never move it to another type; notify only',
+             'eval': 'an eval driver: it may move to the v6e-32 path (ORCHESTRATOR.md "Stranded waits")',
+             'mh_eval': 'a v6e-32 eval driver'}[kind]
+      out[f'stranded_wait:{job["out"]}'] = (
+          'stranded_wait', 'action',
+          f'{job["name"]} ({kind}) has waited {(snap["at"] - job["waiting_since"]) / 3600:.1f} h for '
+          f'{job["accs"]} in {waiting.job_regions(job)}, where none is idle, while these idle TPUs of other types sit '
+          f'there: {idle}. It is {how}. Resolve it as harness/ORCHESTRATOR.md "Stranded waits" says.',
+          dict(job=job['name'], kind=kind, out=job['out'], accs=job['accs'], regions=waiting.job_regions(job),
+               waiting_since=job['waiting_since'], pids=job.get('pids'), idle=idle))
   for eid, title in discovery.unmonitored(snap, reg).items():
     out[f'unmonitored:{eid}'] = ('unmonitored', 'user', f'ACTIVE Jobman experiment {eid} ({title}) has no harness entry; add it '
                                  'to harness/experiments.json so the watcher follows it.', dict(jobman_experiment=eid))
@@ -425,6 +461,14 @@ def carried(key, snap):
     return True
   if key.startswith('idle_tpu:') and key.split(':', 1)[1].split('/', 1)[0] in ((snap.get('fleet') or {}).get('errors') or {}):
     return True
+  if key.startswith('stranded_wait:'):
+    if 'board' in errs or 'fleet' in errs or 'waiting' in errs or not snap.get('fleet'):
+      return True   # no evidence either way this poll: keep it
+    out = key.split(':', 1)[1]
+    jobs = [j for j in list(snap.get('waiting_drivers') or []) + list(snap.get('waiting_supervisors') or []) if j['out'] == out]
+    failed = {region_of(z) for z in ((snap.get('fleet') or {}).get('errors') or {})}
+    if jobs and failed & set(waiting.job_regions(jobs[0])):
+      return True   # still waiting, but its region's listing failed: keep it (a job that stopped waiting clears)
   for src in errs:
     if src.startswith('status:'):
       k = src.split(':', 1)[1]
@@ -494,6 +538,13 @@ def _watch_once(cfg, now, snap):
     progress.append(cfg, snap, reg, now, stale_s=stale_s)
   except Exception as e:  # pylint: disable=broad-except   history is a nicety; never let it stop event processing
     snap = dict(snap, errors=dict(snap.get('errors') or {}, progress=f'{type(e).__name__}: {e}'[:200]))
+  try:
+    wstate = store.load_json(sd / 'waiting-state.json', {})
+    wstate = wstate if isinstance(wstate, dict) else {}
+    snap = dict(snap, waiting_supervisors=waiting.supervisors(reg, snap.get('runs') or {}, wstate, now, stale_s))
+    store.save_json(sd / 'waiting-state.json', wstate)
+  except Exception as e:  # pylint: disable=broad-except
+    snap = dict(snap, errors=dict(snap.get('errors') or {}, waiting=f'{type(e).__name__}: {e}'[:200]))
   plan = planlib.load()
   ledger = accrue(store.load_json(sd / 'ledger.json', {}), prev, snap, reg, cfg)
   events = []
