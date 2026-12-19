@@ -1,11 +1,11 @@
 {
  "_doc": "Research plan. Statuses: proposed -> ready -> running -> done (or blocked, dropped). Setting an item to ready is your approval: the orchestrator may then start it with `hx.py plan start` once its dependencies are done and the budget allows. It cannot set ready itself or edit this file directly. The exception is a proposed item marked auto (evals by the orchestrator or a user session; training only by a user session), which may start inside budget.auto_chip_hours and budget.auto_item_max_chip_hours. Chip-hours are measured from live placements in supervisor status files, counted from when the watcher started.",
  "budget": {
-  "chip_hours": 3000,
-  "note": "User 2026-11-29: \"Apply all three\" (budget 3,000 as a runaway backstop; goal: debug experiments quickly; new work still needs the user's ready mark unless it is marked auto inside the auto caps; see auto_note). User 2026-11-29: \"raise the budget to 900\" (from 600, for the length-cap vs control experiment and the const-LR cooldown). User 2026-11-29: \"Raise to 600\" (from 500, for the 26K const-LR ep5/ep6 evals). User 2026-11-28: 500 chip-hours. Set a number (e.g. 3000) to let the orchestrator start ready items. v6e-32 = 32 chips, so 1 hour on it = 32 chip-hours; v5p-64 = 32 chips.",
-  "auto_chip_hours": 1000,
-  "auto_item_max_chip_hours": 250,
-  "auto_note": "User 2026-11-30: \"Yes, 1000 / 250\" (from 100 / 32, so a training item such as the IT SFT starts without the user's ready mark once a user session marks it auto; the orchestrator may mark only evals auto). User 2026-11-29: evals may be built and started automatically, then asked about. Auto-started items share this cap (and count toward chip_hours); one item at most auto_item_max_chip_hours."
+  "chip_hours": 1000000000,
+  "note": "User 2026-12-06 ~09:16Z: \"don't use cap for any jobs. they should run until they finish\" -> chip_hours, auto_chip_hours and auto_item_max_chip_hours set to 1,000,000,000 (effectively no cap; the code requires finite positive numbers). Was {'chip_hours': 10000, 'auto_chip_hours': 1000, 'auto_item_max_chip_hours': 250}. User 2026-12-05/06 (science session): \"raise to 10000 and start\" (asked about +85 for the Europe base science evals of E4B and OLMicro-2.7B; chose 10,000; was 3,500). User 2026-12-06 ~05:30Z: \"Raise budget to 3,500\" (from 3,100, in the overnight-management session, so the OLMicro-1.4B RL-Zero stages 0-2 (40 chip-h) start with room left for the uncapped 2.7B RL-Zero). User 2026-12-06: \"Raise to 3,100\" (from 3,050, so OLMicro-1.4B RL-Zero stages 0-2, 40 chip-h, can start alongside the science eval: 1953 spent + ~1031 expected + 64 + 40). User 2026-12-05: \"Yes, start the eval\" (to going past the projected 3,000 for the science eval science-eval-e4b2, est 64; raised only to 3,050 = 1,952.5 used + 1,030.6 expected + 64, so the OLMicro-1.4B RL-Zero stages (+40, also waiting on a budget OK) still need their own approval). User 2026-11-29: \"Apply all three\" (budget 3,000 as a runaway backstop; goal: debug experiments quickly; new work still needs the user's ready mark unless it is marked auto inside the auto caps; see auto_note). User 2026-11-29: \"raise the budget to 900\" (from 600, for the length-cap vs control experiment and the const-LR cooldown). User 2026-11-29: \"Raise to 600\" (from 500, for the 26K const-LR ep5/ep6 evals). User 2026-11-28: 500 chip-hours. Set a number (e.g. 3000) to let the orchestrator start ready items. v6e-32 = 32 chips, so 1 hour on it = 32 chip-hours; v5p-64 = 32 chips.",
+  "auto_chip_hours": 1000000000,
+  "auto_item_max_chip_hours": 1000000000,
+  "auto_note": "User 2026-12-06 ~09:16Z: \"don't use cap for any jobs. they should run until they finish\" -> chip_hours, auto_chip_hours and auto_item_max_chip_hours set to 1,000,000,000 (effectively no cap; the code requires finite positive numbers). Was {'chip_hours': 10000, 'auto_chip_hours': 1000, 'auto_item_max_chip_hours': 250}. User 2026-11-30: \"Yes, 1000 / 250\" (from 100 / 32, so a training item such as the IT SFT starts without the user's ready mark once a user session marks it auto; the orchestrator may mark only evals auto). User 2026-11-29: evals may be built and started automatically, then asked about. Auto-started items share this cap (and count toward chip_hours); one item at most auto_item_max_chip_hours."
  },
  "items": [
   {
@@ -562,7 +562,7 @@
   {
    "id": "math-screen",
    "title": "Screening eval of math SFT checkpoints: MATH-500, 200 problems x 2 samples (protocol e4b-math500-screen200-v1, 503188f010d9, derived from 062355133fcc @ c2eeacf)",
-   "status": "running",
+   "status": "blocked",
    "experiment": "e4b-math-screen",
    "est_chip_hours": 50.0,
    "depends_on": [],
@@ -585,6 +585,12 @@
      "at": 1795991739.843196,
      "status": "running",
      "note": "registered gemma4-e4b-math-screen (ACTIVE); unit started 22:34Z; claimed us-east5-a v5p-32 r68ab at 22:34Z (no v5p-16 free); queue: 5 baselines (lencap/cooldown manifests not yet present)",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511567.03266,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
      "by": "user-session"
     }
    ],
@@ -676,7 +682,7 @@
   {
    "id": "hardmath-devset",
    "title": "Hard-math dev set for recipe selection: MATH Level 5 (not MATH-500) 400 x 4, optional historical-AIME panel, decontaminated against 26K/60K SFT, the RL split and all test benchmarks",
-   "status": "running",
+   "status": "blocked",
    "experiment": "e4b-hardmath-dev",
    "est_chip_hours": 170,
    "depends_on": [],
@@ -711,6 +717,12 @@
      "status": "running",
      "note": "asked: Validation: L5 7.1/20.1/24.8 (const ep1/ep4/cos6e-5 ep3), paired SE 1.2, ranking matches MATH-500 L5 -> adopt Panel A? Panel B best 2.1% < 5% bar -> drop it? IT check not run.",
      "by": "orchestrator:w20261129-230011"
+    },
+    {
+     "at": 1797511567.228703,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
     }
    ],
    "kind": "eval",
@@ -1272,7 +1284,7 @@
   {
    "id": "olmicro-27b-rlzero-b20k",
    "title": "OLMicro-2.7B RL-Zero (r=0) on the B=20K pool: GRPO 32 prompts x 8, LR 1e-6, 32K responses, up to 400 steps; headline evals",
-   "status": "running",
+   "status": "dropped",
    "experiment": "olmicro-27b-rlzero",
    "est_chip_hours": 600.0,
    "depends_on": [
@@ -1328,6 +1340,12 @@
      "status": "running",
      "by": "user-session",
      "note": "Relaunched 05:3xZ after the 32K memory fix (user 2026-12-04 'Yes, fix it'), same approved run and cap (150 chip-h total, 7.75 used): vLLM block_size 256 (startup need ~7.6 GiB instead of 52), cross-host identical compact cache sizing, v6e-32 offload off and hbm_utilization_vllm 0.45, kill escalates to SIGKILL. Codex c20261203-211406 / -212109. Skipped the single-host 32K test (it cannot exercise the multi-host sizing; the v5p-8 smoke is still waiting)."
+    },
+    {
+     "at": 1797144695.8649452,
+     "status": "dropped",
+     "note": "User 2026-12-13 ~06:45Z: 'no need to do us central 1 copy. Replace those slots with sft continuation runs'. Driver stopped 06:48Z at finalized step 7 (594.94 chip-h); checkpoints kept in rebecca_central1.",
+     "by": "user-session"
     }
    ],
    "kind": "training",
@@ -1338,7 +1356,7 @@
   {
    "id": "olmicro-27b-sft-b20k",
    "title": "OLMicro-2.7B SFT only (r=1) on the B=20K pool: 1 R1 trace per problem, LR sweep of up to 4 values (4e-5 to 1e-3), train to dev plateau; headline evals",
-   "status": "running",
+   "status": "blocked",
    "experiment": "olmicro-27b-sft-b20k",
    "est_chip_hours": 370.0,
    "depends_on": [
@@ -1394,6 +1412,12 @@
      "status": "running",
      "note": "user answered 'Corrected meter: 242 of 370 chip-h used (my 322.9 overcounted a closed placement). lr 4e-5 finishes and lr 1e-4 then runs inside the cap; 3e-4 and 1e-3 need ~160-200 more. Raise the cap (~550), or stop the sweep after 1e-4?': User 2026-12-04: 'raise the sft cap so 3e-4 and 1e-3 can run' (and wants an unlimited option for chip-hour caps). SFT unit now OLMICRO_SFT_LRS=4e-5,1e-4,3e-4,1e-3 (restarted 23:34Z, max 3 slices, v6e-32 or v5p-64; still yields v6e-32/v6e-64 to a waiting RL-Zero). No number given: no SFT cap is enforced (the 370 meter watcher is stopped); 299 chip-h used so far.",
      "by": "user-session"
+    },
+    {
+     "at": 1797511567.3596363,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
     }
    ],
    "kind": "training",
@@ -1404,7 +1428,7 @@
   {
    "id": "olmicro-rl-smoke",
    "title": "OLMicro-2.7B RL-Zero launcher smoke test: 2 rollout steps on the 512 census problems at a 9,216-token cap (1,024 + 8,192), europe-west4 v6e-8",
-   "status": "running",
+   "status": "dropped",
    "experiment": "olmicro-rl-smoke",
    "est_chip_hours": 40.0,
    "depends_on": [
@@ -1466,6 +1490,12 @@
      "status": "running",
      "by": "user-session",
      "note": "User 2026-12-03: 'raise the smoke cap so it can retry' -> cap 24 -> 40 chip-h (9.74 used; room for 2-3 more v6e-8 attempts after preemptions)."
+    },
+    {
+     "at": 1797008592.7690604,
+     "status": "dropped",
+     "note": "Daily review 2026-12-11: superseded. Its last attempt OOMed on 12-04 (13.58 chip-h) and the driver stopped after a 24 h wait on 12-05. Its goal, an end-to-end check of the RL-Zero launcher, was met by the 12-10 v6e-8 fit smoke (olmicro27b-rl-v6e8-fit-l17k-20261210: 2 updates at 17,408, both checkpoints saved) and by the live us-east5 runs saving checkpoints (science step 30).",
+     "by": "orchestrator:w20261211-090224"
     }
    ],
    "kind": "training",
@@ -1666,7 +1696,7 @@
   {
    "id": "e4b-rlzero-smoke",
    "title": "Gemma 4 E4B RL-Zero smoke: 2 rollout steps from the base on the RL-half pool at the full 17,408-token cap (1,024 + 16,384), one us-east5-a v5p-32 (v5p-64 fallback)",
-   "status": "running",
+   "status": "done",
    "experiment": "e4b-rlzero",
    "est_chip_hours": 48.0,
    "depends_on": [],
@@ -1708,6 +1738,12 @@
      "status": "running",
      "note": "Launched 03:13Z at the user's 'just start the launch now' (before Codex pass 2 returned): driver.py ... --accs v5p-32,v5p-64 --cap 80, out analysis/e4b-rlzero-smoke/. First claim (v5p-32 rdb52962) was preempted (DELETING) within a second; the idle probe refused it; driver fixed to retry on a gone slice and relaunched after the release.",
      "by": "user-session"
+    },
+    {
+     "at": 1796649184.4132392,
+     "status": "done",
+     "note": "Passed 2026-12-07 13:11Z on a us-east5 v5p-64 (FSDP 16 x TP 2): rollouts, 2 updates, checkpoint at step 2, no OOM; 252.40 chip-h in us-east5 plus 116.50 in us-central1 (central1 half paused by the user)",
+     "by": "user-session"
     }
    ],
    "kind": "training",
@@ -1718,7 +1754,7 @@
   {
    "id": "e4b-rlzero-pilot",
    "title": "Gemma 4 E4B RL-Zero pilot: 20 steps from the base on the RL-half pool, 16K responses, one us-east5-a v5p-32",
-   "status": "proposed",
+   "status": "done",
    "experiment": "e4b-rlzero",
    "est_chip_hours": 100.0,
    "depends_on": [
@@ -1732,9 +1768,42 @@
      "status": "proposed",
      "note": "Stage 2 of DESIGN-RL-ZERO.md: measure the per-step cost (estimated 2-4 chip-h/step on a v5p-32, unmeasured) and whether RL from the raw base (16.8% format-valid, 48.9% truncated at 16K) takes off before sizing the run. Est: 20 x ~3 + ~12 setup, x1.3 for preemption -> 100.",
      "by": "user-session"
+    },
+    {
+     "at": 1796669930.5548658,
+     "status": "ready",
+     "note": "User 2026-12-07: 'Start the pilot' (after the smoke passed on a us-east5 v5p-64 with the TP 2 layout)",
+     "by": "user-session"
+    },
+    {
+     "at": 1796669930.6291015,
+     "status": "running",
+     "note": "Launched by the user session: --accs v5p-64,v5p-32,v6e-32 (TP 2 layouts; v5p-64 first, as in the passing smoke), --cap inf --max-wait-h inf (user: no caps); est 100 chip-h, the smoke's preemption rate could push it higher",
+     "by": "user-session"
+    },
+    {
+     "at": 1796697058.7302997,
+     "status": "running",
+     "note": "asked: x",
+     "by": "user-session"
+    },
+    {
+     "at": 1796697058.784948,
+     "status": "running",
+     "note": "user answered 'x': User 2026-12-08: 'Yes, v5p only' (stop the v6e-32 attempt and relaunch the pilot on v5p-64/v5p-32 only); v6e-32 attempts used 19.47 chip-h",
+     "by": "user-session"
+    },
+    {
+     "at": 1797071393.3489249,
+     "status": "done",
+     "note": "20/20 steps on one us-east5-a v5p-32 (claim ...9f469e, launch 07:20Z, RL_DONE 10:27Z, actor checkpoints 1-20); 94.94 chip-h over 4 claims (v6e-32 x2 19.47, v5p-64 preempted 24.47, v5p-32 51.0). Not verified from here: reward/format trend, batch fill, sampler-trainer mismatch (W&B only); the forced resume was not exercised (the v5p-64 attempt saved no step).",
+     "by": "user-session"
     }
    ],
-   "kind": "training"
+   "kind": "training",
+   "started_at": 1796669930.629099,
+   "chip_hours_at_start": 0.0,
+   "ran": true
   },
   {
    "id": "e4b-rlzero-run",
@@ -1753,14 +1822,21 @@
      "status": "proposed",
      "note": "Stage 3 of DESIGN-RL-ZERO.md: the RL-only end of the E4B SFT-vs-RL split. 200 steps = ~6,400 problems (0.45 of the pool). Est ~600 at ~3 chip-h/step; resized from the pilot. Above the 250 auto-item limit; 400 steps (OLMicro max) would take about all of the remaining 3,000 budget.",
      "by": "user-session"
+    },
+    {
+     "at": 1797071393.4179485,
+     "status": "proposed",
+     "note": "asked: Pilot done: 20/20 steps on a v5p-32, 94.94 chip-h total; steady steps ~5-6 min (~1.5 chip-h/step on v5p-32, falling from 16.6 to 2.6 min). Reward/format/fill/mismatch are only in W&B (gemma4-e4b-openr1-sftrl), not checked; no resume tested. Start the 200-step run (est 600 chip-h, us-east5 v5p only), and should it wait for E4B being un-paused in favour of OLMicro-2.7B?",
+     "by": "user-session"
     }
    ],
-   "kind": "training"
+   "kind": "training",
+   "question": "Pilot done: 20/20 steps on a v5p-32, 94.94 chip-h total; steady steps ~5-6 min (~1.5 chip-h/step on v5p-32, falling from 16.6 to 2.6 min). Reward/format/fill/mismatch are only in W&B (gemma4-e4b-openr1-sftrl), not checked; no resume tested. Start the 200-step run (est 600 chip-h, us-east5 v5p only), and should it wait for E4B being un-paused in favour of OLMicro-2.7B?"
   },
   {
    "id": "olmicro-sft-eval-lr4e-05-ep2",
    "title": "OLMicro-2.7B SFT lr 4e-5 epoch-2 checkpoint eval (olmicro-label-budget-math-v1)",
-   "status": "running",
+   "status": "done",
    "experiment": "olmicro-sft-eval",
    "est_chip_hours": 45.0,
    "depends_on": [
@@ -1787,6 +1863,12 @@
      "note": "ep1 eval done (launcher proven); evaluating finished checkpoint lr4e-5 epoch 2 (dir 1248) under olmicro-label-budget-math-v1, cap 45, unassigned us-east5 v6e-8/v5p-8 only",
      "by": "user-session",
      "auto_started": true
+    },
+    {
+     "at": 1796675591.4548829,
+     "status": "done",
+     "note": "EVAL_DONE 19:48Z (v6e-8 eval_driver, eval bundle 1bc0937659247044 = same as ep1, protocol olmicro-label-budget-math-v1 bfa94f857fc4; us-east5 ckpt dir 1248): AIME 2026 8.75+-3.53 (42/480, trunc 3.8%), MATH-500 70.7+-1.71 (1414/2000, trunc 1.1%), GSM8K-P 89.58+-0.88 (1083/1209, trunc 0.1%); 84.21 chip-h over all attempts",
+     "by": "orchestrator:w20261207-123214"
     }
    ],
    "kind": "eval",
@@ -1801,7 +1883,7 @@
   {
    "id": "olmicro-sft-eval-lr4e-05-ep3",
    "title": "OLMicro-2.7B SFT lr 4e-5 epoch-3 (final, step 468) checkpoint eval (olmicro-label-budget-math-v1)",
-   "status": "running",
+   "status": "done",
    "experiment": "olmicro-sft-eval",
    "est_chip_hours": 45.0,
    "depends_on": [
@@ -1822,6 +1904,12 @@
      "note": "ep1 eval done (launcher proven); ckpt dir 1872 verified on in-region VM r30069c4 (commit_success present, 18 model_params entries, latest dir); same protocol olmicro-label-budget-math-v1, cap 45, unassigned us-east5 v6e-8/v5p-8",
      "by": "orchestrator:w20261204-064522",
      "auto_started": true
+    },
+    {
+     "at": 1796836016.7521217,
+     "status": "done",
+     "note": "Eval done 12-08 06:07Z (protocol bfa94f857fc4, us-east5 v6e-8): AIME26 47/480 9.79+-3.91, MATH-500 1405/2000 70.25+-1.7, GSM8K-P 1093/1209 90.41+-0.85 (journal 12-08)",
+     "by": "orchestrator:w20261209-090607"
     }
    ],
    "kind": "eval",
@@ -1875,7 +1963,7 @@
   {
    "id": "olmicro-sft-eval-lr1e-04-ep1",
    "title": "OLMicro-2.7B SFT lr 1e-4 epoch-1 checkpoint eval (olmicro-label-budget-math-v1)",
-   "status": "running",
+   "status": "done",
    "experiment": "olmicro-sft-eval",
    "est_chip_hours": 45.0,
    "depends_on": [],
@@ -1894,6 +1982,12 @@
      "note": "lr 1e-4 epoch-1 ckpt dir 624 verified in-region (commit_success, 18 model_params entries); protocol olmicro-label-budget-math-v1 (bfa94f857fc4), unassigned us-east5 v6e-8/v5p-8, --cap inf --max-wait-h inf",
      "by": "orchestrator:w20261205-050551",
      "auto_started": true
+    },
+    {
+     "at": 1796836016.7970977,
+     "status": "done",
+     "note": "Eval done 12-09 03:23Z (protocol bfa94f857fc4, us-east5 v6e-8): AIME26 19/480 3.96+-1.93, MATH-500 1117/2000 55.85+-1.8, GSM8K-P 986/1209 81.56+-1.12; central1 path 3.54/55.65/81.31 agrees (journal 12-08 19:24)",
+     "by": "orchestrator:w20261209-090607"
     }
    ],
    "kind": "eval",
@@ -1904,6 +1998,2403 @@
    "chip_hours_at_start": 0.0,
    "ran": true,
    "auto_started": true
+  },
+  {
+   "id": "olmicro-14b-rlzero-s0-2",
+   "title": "OLMicro-1.4B RL-Zero on the 60K pool (same recipe as the 2.7B RL-Zero), stages 0-2: base conversion + port gate + 2-step smoke at 33,792 tokens, one europe-west4-a v6e-8",
+   "status": "blocked",
+   "experiment": "olmicro-14b-rlzero",
+   "est_chip_hours": 40.0,
+   "depends_on": [],
+   "launch": "python3 experiments/olmicro/rlzero-1.4b/driver.py experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro14b-rl/bundle experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro14b-smoke --run olmicro14b-rlzero-60k-smoke-<date> --num-batches 2 --data experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-pool-v1/pool.parquet --max-target 33792 --cap 40",
+   "why": "OLMicro-1.4B RL-Zero on the 60K pool with the 2.7B RL-Zero recipe (user 2026-12-06: 1.4B, 'Same as 2.7B'), on the only capacity in europe-west4-a (v6e-8), where 2.7B does not fit; stages 0-2 check the 1.4B port (logits gate) and that rollouts, updates and a checkpoint work at 33,792 tokens on a v6e-8; no OLMicro RL update has completed on our stack yet",
+   "history": [
+    {
+     "at": 1796531833.495383,
+     "status": "proposed",
+     "note": "Validate the OLMicro RL stack against AI2's published 1.4B RL-Zero (MATH-500 23.5 -> 49.9) on the only capacity in europe-west4-a (v6e-8), where 2.7B does not fit; no OLMicro RL update has completed on our stack yet (user 2026-12-06 'Yes, draft it')",
+     "by": "user-session"
+    },
+    {
+     "at": 1796531833.5685828,
+     "status": "proposed",
+     "note": "asked: Approve the OLMicro-1.4B RL-Zero replication design (experiments/olmicro/rlzero-1.4b/DESIGN.md), Europe v6e-8 placement with code staged from the controller each attempt, read-only HF download of olmicro-1.4b-base @ fa0993b5 on the VMs, and stages 0-2 at ~40 chip-h?",
+     "by": "user-session"
+    },
+    {
+     "at": 1796532067.4891064,
+     "status": "proposed",
+     "note": "user answered 'Approve the OLMicro-1.4B RL-Zero replication design (experiments/olmicro/rlzero-1.4b/DESIGN.md), Europe v6e-8 placement with code staged from the controller each attempt, read-only HF download of olmicro-1.4b-base @ fa0993b5 on the VMs, and stages 0-2 at ~40 chip-h?': User 2026-12-06: 'Yes, build it' (to 'Should I build stages 0-2 (port, probe, smoke) as designed?'), after the design listed the recommended choices: replication, europe-west4-a v6e-8 with code staged from the controller, probe decides the filter, 32K with fallbacks, read-only HF download of olmicro-1.4b-base @ fa0993b5 on the VMs, stages 0-2 at ~40 chip-h.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796534145.4017708,
+     "status": "ready",
+     "note": "User 2026-12-06 ~05:16Z in the parent overnight session: 'launch 1.4b rl-zero stages0-2' (after 'Yes, approve' to 'Approve the OLMicro-1.4B RL-Zero stages 0-2 (~40 chip-h, europe-west4 v6e-8)?').",
+     "by": "user-session"
+    },
+    {
+     "at": 1796535423.2284126,
+     "status": "ready",
+     "by": "user-session",
+     "note": "User 2026-12-06 in the build session: \"no, don't do that. i want you to do the rl-zero epxerment on the 60k math problems we have. this is the olmicro 1.7b variant\"; asked (no 1.7B exists), chose '1.4B (Recommended)' and 'Same as 2.7B (Recommended)'. The item now runs the 2.7B RL-Zero recipe on the 60K pool (olmicro-pool-v1) at 1.4B; stages 0-2 = port gate + 2-step smoke within the same 40 chip-h; no Dolci replication, no probe. Design experiments/olmicro/rlzero-1.4b/DESIGN.md."
+    },
+    {
+     "at": 1796535684.8140635,
+     "status": "running",
+     "note": "60K-pool smoke (2.7B RL-Zero recipe at 1.4B, user 2026-12-06), gate + 2 steps at 33,792 on one europe-west4-a v6e-8, cap 40. Codex c20261205-213217, -213710, -213944 (findings fixed).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796569812.3212514,
+     "status": "running",
+     "note": "asked: The 1.4B 16K smoke failed its first update twice on the europe-west4 v6e-8 (33.23 of 31.24 GiB, all per-sequence activations). Overnight, the parent session moved it to a fresh start on a us-central1-b v6e-32 (or v6e-64) with the 2.7B multi-host layouts and the base converted into rebecca_central1. One attempt is about 64 chip-h on a v6e-32 (128 on a v6e-64), so the stage will pass its 40 chip-h estimate (23.6 used in Europe). OK to keep it there?",
+     "by": "user-session"
+    },
+    {
+     "at": 1796598682.1011572,
+     "status": "running",
+     "note": "user answered 'The 1.4B 16K smoke failed its first update twice on the europe-west4 v6e-8 (33.23 of 31.24 GiB, all per-sequence activations). Overnight, the parent session moved it to a fresh start on a us-central1-b v6e-32 (or v6e-64) with the 2.7B multi-host layouts and the base converted into rebecca_central1. One attempt is about 64 chip-h on a v6e-32 (128 on a v6e-64), so the stage will pass its 40 chip-h estimate (23.6 used in Europe). OK to keep it there?': User 2026-12-06: 'Yes, launch it' (to: launch the 1.4B 16K smoke on a us-central1 v6e-32, ~64 chip-h per attempt)",
+     "by": "user-session"
+    },
+    {
+     "at": 1796609525.2886147,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-07 ('let's pause olmicro-1.4b for now'); driver stopped with no open claim; 53.34 chip-h used in us-central1 plus 23.60 in europe-west4, no update reached yet",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1796535684.814062,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "science-sft-e4b",
+   "title": "Science SFT of E4B base on SCP-116K R1 traces: the OLMicro science SFT set (3,968 open-ended natural-science rows, sha 06e4382b), constant 3e-5, 6 epochs (186 updates), us-east5 v6e-8 or v6e-32",
+   "status": "dropped",
+   "experiment": "e4b-science-sft",
+   "est_chip_hours": 100.0,
+   "depends_on": [],
+   "launch": "systemctl --user enable --now gemma4-e4b-scp116k-science-sft.service (unit file experiments/scp116k-science/gemma4-e4b-scp116k-science-sft.service; after ~/.venvs/jobman-v4/bin/python experiments/scp116k-science/sft_e4b.py register)",
+   "why": "User 2026-12-05: 'ok let's do science sft on e4b with the r1 traces'; chose open-ended only, const 3e-5 6 epochs, eval GPQA Diamond avg@8 + MMLU-Pro sci 1K on base + epochs 2/4/6. Data: experiments/scp116k-science runs/sft-v1 (rules-only verified R1 answers vs SCP-116K-cleaned keys, MMLU-Pro/SuperGPQA/GPQA overlaps and near-duplicates removed), sha 1cde84e6. Est: ~2 h of training + setup on a v6e-32 (~100 chip-h) or ~5 h on a v6e-8 (~45 chip-h).",
+   "history": [
+    {
+     "at": 1796533536.1393492,
+     "status": "proposed",
+     "note": "User 2026-12-05: 'ok let's do science sft on e4b with the r1 traces'; chose open-ended only, const 3e-5 6 epochs, eval GPQA Diamond avg@8 + MMLU-Pro sci 1K on base + epochs 2/4/6. Data: experiments/scp116k-science runs/sft-v1 (rules-only verified R1 answers vs SCP-116K-cleaned keys, MMLU-Pro/SuperGPQA/GPQA overlaps and near-duplicates removed), sha 1cde84e6. Est: ~2 h of training + setup on a v6e-32 (~100 chip-h) or ~5 h on a v6e-8 (~45 chip-h).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796533747.7567935,
+     "status": "ready",
+     "note": "User 2026-12-05 in session: 'Yes, start (v6e-32 or v6e-8)' to the question approving ~100 chip-h on the idle us-east5-b v6e-32 or ~45 on a v6e-8.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796533747.801873,
+     "status": "running",
+     "note": "Starting: register in Jobman, install and start gemma4-e4b-scp116k-science-sft.service.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796552662.7553256,
+     "status": "dropped",
+     "note": "User 2026-12-06: 'Stop the us-east5 copy' (duplicate of science-sft-e4b-central1, which finished 186/186). No checkpoint saved; unit stopped and disabled, run HELD.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1796533747.801871,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "science-eval-e4b",
+   "title": "Science eval of E4B base and science SFT epochs 2/4/6: GPQA Diamond avg@8 + MMLU-Pro sci 1K (protocol 4a7228da5b2e), one us-east5 v6e-8",
+   "status": "dropped",
+   "experiment": "e4b-science-eval",
+   "est_chip_hours": 64.0,
+   "depends_on": [
+    "science-sft-e4b"
+   ],
+   "launch": "systemctl --user enable --now gemma4-e4b-scp116k-science-eval.service (after ~/.venvs/jobman-v4/bin/python experiments/scp116k-science/eval_science.py register)",
+   "why": "User 2026-12-05 chose this eval set ('GPQA Diamond + MMLU-Pro sci 1K') for base + epochs 2/4/6 of science-sft-e4b. Protocol = math protocol 062355133fcc @ c2eeacf with only the benchmarks and n changed; letter re-score reported alongside Math-Verify. ~1-2 h per label on a v6e-8 (unverified until base runs).",
+   "history": [
+    {
+     "at": 1796534419.99342,
+     "status": "proposed",
+     "note": "User 2026-12-05 chose this eval set ('GPQA Diamond + MMLU-Pro sci 1K') for base + epochs 2/4/6 of science-sft-e4b. Protocol = math protocol 062355133fcc @ c2eeacf with only the benchmarks and n changed; letter re-score reported alongside Math-Verify. ~1-2 h per label on a v6e-8 (unverified until base runs).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796534437.410052,
+     "status": "dropped",
+     "note": "Re-proposed as science-eval-e4b2 without the dependency: the base label needs no SFT checkpoint and epoch labels already wait for theirs.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The science eval (~32-64 chip-h, 4 labels on one v6e-8) was started on its own as an auto eval item, using the GPQA Diamond + MMLU-Pro sci set you chose. OK to keep it running?"
+  },
+  {
+   "id": "science-eval-e4b2",
+   "title": "Science eval of E4B base and science SFT epochs 2/4/6: GPQA Diamond avg@8 + MMLU-Pro sci 1K (protocol 4a7228da5b2e), one us-east5 v6e-8",
+   "status": "done",
+   "experiment": "e4b-science-eval",
+   "est_chip_hours": 64.0,
+   "depends_on": [],
+   "launch": "systemctl --user enable --now gemma4-e4b-scp116k-science-eval.service (after ~/.venvs/jobman-v4/bin/python experiments/scp116k-science/eval_science.py register)",
+   "why": "User 2026-12-05 chose this eval set ('GPQA Diamond + MMLU-Pro sci 1K') for base + epochs 2/4/6 of science-sft-e4b. Protocol = math protocol 062355133fcc @ c2eeacf with only the benchmarks and n changed; letter re-score reported alongside Math-Verify. Epoch labels wait for their checkpoints. ~1-2 h per label on a v6e-8 (unverified until base runs).",
+   "history": [
+    {
+     "at": 1796534437.4554894,
+     "status": "proposed",
+     "note": "User 2026-12-05 chose this eval set ('GPQA Diamond + MMLU-Pro sci 1K') for base + epochs 2/4/6 of science-sft-e4b. Protocol = math protocol 062355133fcc @ c2eeacf with only the benchmarks and n changed; letter re-score reported alongside Math-Verify. Epoch labels wait for their checkpoints. ~1-2 h per label on a v6e-8 (unverified until base runs).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796534676.8143883,
+     "status": "running",
+     "note": "User 2026-12-05: 'Yes, start the eval' (budget raised to 3,050 for it).",
+     "by": "user-session",
+     "auto_started": true
+    },
+    {
+     "at": 1796568899.1663303,
+     "status": "done",
+     "note": "us-east5 site finished its only label (base): GPQA Diamond 6.7 +/- 0.7%, MMLU-Pro sci 7.3 +/- 0.8%.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796569082.9563935,
+     "status": "done",
+     "note": "Base label (the only one left after the us-east5 SFT was dropped) DONE 14:53Z under protocol 4a7228da5b2e: GPQA Diamond 106/1584 = 6.7 \u00b1 0.7% avg@8, MMLU-Pro sci 73/1000 = 7.3 \u00b1 0.8%; truncated 54%, format-valid 15%. v6e-8 released 14:56Z; unit exited.",
+     "by": "orchestrator:w20261206-065356"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The science eval (~32-64 chip-h, 4 labels on one v6e-8) was started on its own as an auto eval item, using the GPQA Diamond + MMLU-Pro sci set you chose. OK to keep it running?",
+   "started_at": 1796534676.8143866,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "science-eval-e4b-base-euw4",
+   "title": "Science eval of E4B base from its HF snapshot (protocol 4a7228da5b2e: GPQA Diamond x8 + MMLU-Pro sci 1K) on slot europe-west4-a-v6e8-seven-20261021:2",
+   "status": "dropped",
+   "experiment": null,
+   "est_chip_hours": 30.0,
+   "depends_on": [],
+   "launch": "eval_science.py --site euw4 register; systemctl --user enable --now gemma4-e4b-scp116k-science-eval-euw4.service",
+   "why": "User 2026-12-05: 'i only want to evaluate base e4b and olmicro 2.7b base for science test sets on euroep v6e-8'; budget 'raise to 10000 and start'. No cross-region data (HF snapshot); outputs to rebecca_europe_west4.",
+   "history": [
+    {
+     "at": 1796538233.604826,
+     "status": "proposed",
+     "note": "User 2026-12-05: 'i only want to evaluate base e4b and olmicro 2.7b base for science test sets on euroep v6e-8'; budget 'raise to 10000 and start'. No cross-region data (HF snapshot); outputs to rebecca_europe_west4.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538233.6831589,
+     "status": "ready",
+     "note": "User 2026-12-05: 'raise to 10000 and start'.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538258.9544368,
+     "status": "dropped",
+     "note": "Re-proposed with an experiment key to monitor.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval"
+  },
+  {
+   "id": "science-eval-olmicro-base-euw4",
+   "title": "Science eval of OLMicro-2.7B base (protocol olmicro-science-gpqa-mmlupro-v1 399d0bafa4c3: t 1.0, 32K) on slot europe-west4-a-v6e8-seven-20261021:2, after the E4B base eval",
+   "status": "dropped",
+   "experiment": null,
+   "est_chip_hours": 55.0,
+   "depends_on": [],
+   "launch": "OLMICRO_EVAL_DATA=.../science-data OLMICRO_CLAIM_ONLY=europe-west4-a-v6e8-seven-20261021:2 eval_driver.py ... --region europe-west4 --accs v6e-8 (see journal)",
+   "why": "Same user request; OLMicro's own decoding chosen by the user. Checkpoint already in rebecca_europe_west4 (base-maxtext-7a7826f1-unscanned).",
+   "history": [
+    {
+     "at": 1796538233.6432621,
+     "status": "proposed",
+     "note": "Same user request; OLMicro's own decoding chosen by the user. Checkpoint already in rebecca_europe_west4 (base-maxtext-7a7826f1-unscanned).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538233.7714133,
+     "status": "ready",
+     "note": "User 2026-12-05: 'raise to 10000 and start'.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538258.9980996,
+     "status": "dropped",
+     "note": "Re-proposed with an experiment key to monitor.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval"
+  },
+  {
+   "id": "science-eval-e4b-base-euw4b",
+   "title": "Science eval of E4B base from its HF snapshot (protocol 4a7228da5b2e: GPQA Diamond x8 + MMLU-Pro sci 1K) on slot europe-west4-a-v6e8-seven-20261021:2",
+   "status": "dropped",
+   "experiment": "e4b-science-eval-euw4",
+   "est_chip_hours": 30.0,
+   "depends_on": [],
+   "launch": "eval_science.py --site euw4 register; systemctl --user enable --now gemma4-e4b-scp116k-science-eval-euw4.service",
+   "why": "User 2026-12-05: 'i only want to evaluate base e4b and olmicro 2.7b base for science test sets on euroep v6e-8'; 'raise to 10000 and start'. HF snapshot, no cross-region data.",
+   "history": [
+    {
+     "at": 1796538259.039146,
+     "status": "proposed",
+     "note": "User 2026-12-05: 'i only want to evaluate base e4b and olmicro 2.7b base for science test sets on euroep v6e-8'; 'raise to 10000 and start'. HF snapshot, no cross-region data.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538259.123216,
+     "status": "ready",
+     "note": "User 2026-12-05/06: 'raise to 10000 and start'.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538259.1678736,
+     "status": "running",
+     "note": "Starting; waits for the named Europe slot.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796569015.0726066,
+     "status": "dropped",
+     "note": "Redundant: E4B base finished on the us-east5 site (science-eval-e4b2). Stopped at the overnight coordinator's request (allocation session, under the user's overnight mandate); the Europe slot never came back.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "started_at": 1796538259.1678717,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "science-eval-olmicro-base-euw4b",
+   "title": "Science eval of OLMicro-2.7B base (olmicro-science-gpqa-mmlupro-v1 399d0bafa4c3: t 1.0, 32K) on slot europe-west4-a-v6e8-seven-20261021:2, after E4B base",
+   "status": "done",
+   "experiment": "olmicro-science-eval-base-euw4",
+   "est_chip_hours": 55.0,
+   "depends_on": [],
+   "launch": "OLMICRO_EVAL_DATA=<AN>/olmicro-eval/science-data OLMICRO_CLAIM_ONLY=europe-west4-a-v6e8-seven-20261021:2 nohup python3 eval_driver.py <AN>/olmicro-rl/bundle <AN>/olmicro-eval/science-olmicro27b-base-euw4 --label olmicro27b-base-science --ckpt gs://rebecca_europe_west4/afterpretraining/olmicro-2.7b/base-maxtext-7a7826f1-unscanned/0/items --eval-out gs://rebecca_europe_west4/olmicro-label-budget/eval/399d0bafa4c3/olmicro27b-base --region europe-west4 --accs v6e-8 --cap inf --max-wait-h inf",
+   "why": "Same user request; OLMicro's own decoding chosen by the user; checkpoint already in rebecca_europe_west4.",
+   "history": [
+    {
+     "at": 1796538259.080017,
+     "status": "proposed",
+     "note": "Same user request; OLMicro's own decoding chosen by the user; checkpoint already in rebecca_europe_west4.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538259.2049677,
+     "status": "ready",
+     "note": "User 2026-12-05/06: 'raise to 10000 and start'.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796538259.248915,
+     "status": "running",
+     "note": "Starting; waits for the named Europe slot.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796589839.039096,
+     "status": "done",
+     "note": "GPQA Diamond 5.1 +/- 0.6%, MMLU-Pro sci 4.7 +/- 0.7% (OLMicro protocol 399d0bafa4c3); 42.4 chip-h.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "started_at": 1796538259.2489135,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "science-sft-e4b-central1",
+   "title": "Science SFT of E4B base, us-central1 site: same 3,968-row set and recipe as science-sft-e4b (const 3e-5, 6 epochs, 186 updates), fresh, rebecca_central1, us-central1-b v6e-32",
+   "status": "done",
+   "experiment": "e4b-science-sft-central1",
+   "est_chip_hours": 100.0,
+   "depends_on": [],
+   "launch": "~/.venvs/jobman-v4/bin/python experiments/scp116k-science/sft_e4b.py --site central1 register; systemctl --user enable --now gemma4-e4b-scp116k-science-sft-central1.service",
+   "why": "User 2026-12-06 in this session: 'Yes, add the central1 run' (relayed from the allocation session: 'run them in parallel, no need to stop the e4b science sft in us-east5'). Base = the RL-Zero central1 conversion of E4B @ 11b8250e; the run releases the slice if that base is missing.",
+   "history": [
+    {
+     "at": 1796545091.767483,
+     "status": "proposed",
+     "note": "User 2026-12-06 in this session: 'Yes, add the central1 run' (relayed from the allocation session: 'run them in parallel, no need to stop the e4b science sft in us-east5'). Base = the RL-Zero central1 conversion of E4B @ 11b8250e; the run releases the slice if that base is missing.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796545091.9648945,
+     "status": "ready",
+     "note": "User 2026-12-06: 'Yes, add the central1 run'.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796545092.1678562,
+     "status": "running",
+     "note": "Register and start the central1 unit.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796552662.817357,
+     "status": "done",
+     "note": "Trained 186/186, final loss 0.341; Jobman COMPLETED 10:13Z; checkpoints in rebecca_central1.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1796545092.1678483,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "vero26b-s0-central1",
+   "title": "Gemma 4 26B-A4B Vero stage 0 (image SFT gate) on one us-central1-b v6e-32: base conversion with the vision tower, HF logit check (bf16 weights), ~21 image SFT updates at 19,456 tokens (fsdp16 x tp2, half a row per chip) with one resume, export, 64-question ChartQA serve; uncapped",
+   "status": "dropped",
+   "experiment": "vero26b-stage0",
+   "est_chip_hours": 130.0,
+   "depends_on": [],
+   "launch": "python3 experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/driver.py experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-32 --acc v6e-32 --region us-central1 --cap inf --max-wait-h inf (stage0/README.md)",
+   "why": "User 2026-12-05 'Approve stage 0'; 2026-12-06 'do both region' (v6e-32 in us-central1-b as well as the us-east5-a v5p-32) and 'no need to cap. give it unlimited'. Design experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md. Tests whether image SFT of the 26B with fp32 weights fits 31.25 GB chips; v6e-32 is the only live slice type. Estimate ~4 h of 32 chips.",
+   "history": [
+    {
+     "at": 1796546854.2929275,
+     "status": "proposed",
+     "note": "User 2026-12-05 'Approve stage 0'; 2026-12-06 'do both region' (v6e-32 in us-central1-b as well as the us-east5-a v5p-32) and 'no need to cap. give it unlimited'. Design experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md. Tests whether image SFT of the 26B with fp32 weights fits 31.25 GB chips; v6e-32 is the only live slice type. Estimate ~4 h of 32 chips.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796546876.1326835,
+     "status": "ready",
+     "note": "User 2026-12-06 in this session: 'do both region' (answering 'Move stage 0 to a us-central1-b v6e-32 with a 160 chip-hour cap, or keep the approved us-east5-a v5p-32?'), then 'no need to cap. give it unlimited'. Stage 0 itself: 'Approve stage 0' (2026-12-05). Launch waits for the Codex review of the launcher.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796547704.6183875,
+     "status": "blocked",
+     "note": "HOLD, do not start: the launcher has unfixed Codex P0/P1 findings (review c20261206-004650: restart kill could hit a reassigned slice; claim receipt collisions; early durable step records). The user session that owns this item (vero stage 0 build) starts it itself after the fixes and a re-review. The user's approvals stand ('Approve stage 0', 'do both region', 'no need to cap. give it unlimited').",
+     "by": "user-session"
+    },
+    {
+     "at": 1796551059.820378,
+     "status": "dropped",
+     "note": "Superseded: user 2026-12-06 'v6e-64 instead' (the us-central1 gate runs on a v6e-64, not the v6e-32). Replaced by vero26b-s0-central1-v6e64. Never started.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "vero26b-s0-east5",
+   "title": "Gemma 4 26B-A4B Vero stage 0 (image SFT gate) on one us-east5-a v5p-32: base conversion with the vision tower, HF logit check (fp32 weights), ~21 image SFT updates at 19,456 tokens (fsdp16, one row per chip) with one resume, export, 64-question ChartQA serve; uncapped",
+   "status": "blocked",
+   "experiment": "vero26b-stage0",
+   "est_chip_hours": 65.0,
+   "depends_on": [],
+   "launch": "python3 experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/driver.py experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-east5-v5p-32 --acc v5p-32 --region us-east5 --cap inf --max-wait-h inf (stage0/README.md)",
+   "why": "User 2026-12-05 'Approve stage 0' (one us-east5-a v5p-32); 2026-12-06 'do both region' and 'no need to cap. give it unlimited'. Design experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md. Waits for a live v5p-32 (none on 2026-12-06). Estimate ~4 h of 16 chips.",
+   "history": [
+    {
+     "at": 1796546854.9530783,
+     "status": "proposed",
+     "note": "User 2026-12-05 'Approve stage 0' (one us-east5-a v5p-32); 2026-12-06 'do both region' and 'no need to cap. give it unlimited'. Design experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md. Waits for a live v5p-32 (none on 2026-12-06). Estimate ~4 h of 16 chips.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796546876.3689957,
+     "status": "ready",
+     "note": "User 2026-12-05 in this session: 'Approve stage 0' (one us-east5-a v5p-32); 2026-12-06: 'do both region' and 'no need to cap. give it unlimited'. Launch waits for the Codex review of the launcher and for a live v5p-32.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796547704.802618,
+     "status": "blocked",
+     "note": "HOLD, do not start: same launcher fixes pending as vero26b-s0-central1 (Codex review c20261206-004650). The owning user session starts it after the fixes and a re-review, when a us-east5-a v5p-32 is live. The user's approvals stand.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796552613.1231663,
+     "status": "ready",
+     "note": "User 2026-12-05 'Approve stage 0', 2026-12-06 'do both region', 'no need to cap. give it unlimited', 'launch as soon as the launcher is fixed' (launcher fixes done and checked).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796552613.2416146,
+     "status": "running",
+     "note": "Launching driver.py --acc v5p-32 --region us-east5 --cap inf --max-wait-h inf --steps setup,base,data,logits; out experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-east5-v5p-32/. No v5p-32 is live yet: the driver waits for one.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796644307.305364,
+     "status": "blocked",
+     "note": "logit KL gate failed 11:48Z: training-format prompts pass (max 0.0286/0.0201, top-1 99.3/99.2%), MaxText test prompt 0 fails (max 1.10, 4 text positions); run stopped, claim released",
+     "by": "user-session"
+    },
+    {
+     "at": 1796644307.3443234,
+     "status": "blocked",
+     "note": "asked: Stage 0 logit gate: the two training-format prompts pass (max KL 0.029/0.020, top-1 99.3%/99.2%), MaxText's own 4-token test prompt fails (max KL 1.10). Judge the gate on the training-format prompts and continue to sft/export/serve, or fix the checker's prompt-0 comparison and rerun the logit step first? (offline id check in progress)",
+     "by": "user-session"
+    },
+    {
+     "at": 1796670298.4396372,
+     "status": "blocked",
+     "note": "user answered \"Stage 0 logit gate: the two training-format prompts pass (max KL 0.029/0.020, top-1 99.3%/99.2%), MaxText's own 4-token test prompt fails (max KL 1.10). Judge the gate on the training-format prompts and continue to sft/export/serve, or fix the checker's prompt-0 comparison and rerun the logit step first? (offline id check in progress)\": User 2026-12-07 ~19:00Z (relayed by local_2eb0bdfb): 'Yes, add <bos>' -- add <bos> to prompt 0 and rerun the logit check; gate rule unchanged (max text KL < 0.03 over 3 prompts); covers prompt 0's <bos> plus log-only diagnostics only.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797059716.3052726,
+     "status": "blocked",
+     "note": "asked: Stage 0 SFT failed closed (final_unverified) after the 2026-12-11 preemption: final checkpoint committed, end records missing. Check the bucket records first (A), rerun SFT into a new prefix (B), or accept the checkpoint and go on to export/serve (C)?",
+     "by": "user-session"
+    },
+    {
+     "at": 1797145201.5208275,
+     "status": "blocked",
+     "note": "user answered 'Stage 0 SFT failed closed (final_unverified) after the 2026-12-11 preemption: final checkpoint committed, end records missing. Check the bucket records first (A), rerun SFT into a new prefix (B), or accept the checkpoint and go on to export/serve (C)?': User 2026-12-13 ~07:05Z in session, replying to the A/B/C question and to 'Can we do vero chart and spatial runs also': 'Run on central 1'. Read as: run Vero (stage 0 and the chart/spatial runs) in us-central1 rather than finishing the us-east5 copy; the Vero session confirms the reading with the user if unsure.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1796552613.2416117,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "science-eval-e4b-central1",
+   "title": "Science eval of the us-central1 science SFT epochs 2/4/6 (GPQA Diamond x8 + MMLU-Pro sci 1K, protocol 4a7228da5b2e), one us-central1-b v6e-32",
+   "status": "done",
+   "experiment": "e4b-science-eval-central1",
+   "est_chip_hours": 140.0,
+   "depends_on": [],
+   "launch": "eval_science.py --site central1 register; systemctl --user enable --now gemma4-e4b-scp116k-science-eval-central1.service",
+   "why": "User 2026-12-06: 'Yes, build it' (a us-central1 eval site for the central1 run's epochs). ~24-40 chip-h per label + ~16 setup (16 of 32 engines generate: the protocol fixes 16 chunks).",
+   "history": [
+    {
+     "at": 1796547878.5351415,
+     "status": "proposed",
+     "note": "User 2026-12-06: 'Yes, build it' (a us-central1 eval site for the central1 run's epochs). ~24-40 chip-h per label + ~16 setup (16 of 32 engines generate: the protocol fixes 16 chunks).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796548313.7040896,
+     "status": "ready",
+     "note": "User 2026-12-06: 'Yes, start it' (asked after the auto cap refused it).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796548313.8686874,
+     "status": "running",
+     "note": "Waits for the central1 run's epoch checkpoints.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796598189.1891704,
+     "status": "done",
+     "note": "Epochs 2/4/6: GPQA 10.1/6.7/19.7%, MMLU-Pro sci 15.7/16.3/21.9% (protocol 4a7228da5b2e).",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The us-central1 science eval (~90-140 chip-h for epochs 2/4/6 on a v6e-32; only 16 of 32 chips generate because the protocol fixes 16 chunks) was started as an auto eval item. OK to keep it, or evaluate only the us-east5 run's epochs?",
+   "started_at": 1796548313.8686807,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "vero26b-s0-central1-v6e64",
+   "title": "Gemma 4 26B-A4B Vero stage 0 (image SFT gate) on one us-central1-b v6e-64: base conversion with the vision tower, HF logit check (bf16 weights), ~21 image SFT updates at 19,456 tokens (fsdp32 x tp2, half a row per chip) with one resume, export, 64-question ChartQA serve; uncapped",
+   "status": "blocked",
+   "experiment": "vero26b-stage0",
+   "est_chip_hours": 250.0,
+   "depends_on": [],
+   "launch": "python3 experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/driver.py experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64 --acc v6e-64 --region us-central1 --cap inf --max-wait-h inf (stage0/README.md). HELD: the owning user session marks it ready and starts it itself after the launcher's Codex fixes and re-review; do not start it from the orchestrator.",
+   "why": "User 2026-12-05 'Approve stage 0'; 2026-12-06 'do both region', 'no need to cap. give it unlimited', 'Yes, add v6e-64', then 'v6e-64 instead' (answering 'Should the us-central1 gate run on a v6e-64 instead of the v6e-32, or on both?') after requesting 16 spot v6e-64 in us-central1-b for the visual experiments. Design experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md. Estimate ~4 h of 64 chips.",
+   "history": [
+    {
+     "at": 1796551060.0255709,
+     "status": "proposed",
+     "note": "User 2026-12-05 'Approve stage 0'; 2026-12-06 'do both region', 'no need to cap. give it unlimited', 'Yes, add v6e-64', then 'v6e-64 instead' (answering 'Should the us-central1 gate run on a v6e-64 instead of the v6e-32, or on both?') after requesting 16 spot v6e-64 in us-central1-b for the visual experiments. Design experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md. Estimate ~4 h of 64 chips.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796552613.0801356,
+     "status": "ready",
+     "note": "User 2026-12-06: 'v6e-64 instead', 'no need to cap. give it unlimited', 'launch as soon as the launcher is fixed' (launcher Codex P0/P1 fixes done; 64 tests pass; the two P0 fixes checked in the code by this session).",
+     "by": "user-session"
+    },
+    {
+     "at": 1796552613.1836786,
+     "status": "running",
+     "note": "Launching driver.py --acc v6e-64 --region us-central1 --cap inf --max-wait-h inf --steps setup,base,data,logits (sft/export/serve follow once their Codex fixes land); out experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/. No v6e-64 is live yet: the driver waits for one.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797141879.9325254,
+     "status": "blocked",
+     "note": "Driver ended 2026-12-13T05:51:16Z: logits FAIL not retried, kl_gate max 0.03208 > gate 0.03 with bf16 weights (prompt 1: 0.0321, prompt 2: 0.0238; the us-east5 fp32 run passed at 0.0286). v6e-64 released; 296.97 chip-h total for this driver. Waits on the user.",
+     "by": "orchestrator:w20261212-220348"
+    },
+    {
+     "at": 1797141879.977366,
+     "status": "blocked",
+     "note": "asked: The us-central1 v6e-64 stage-0 logit check failed narrowly with bf16 weights (max KL 0.0321 vs gate 0.03; the us-east5 v5p-32 fp32 run passed at 0.0286). Options: (A) rerun the check with fp32 weights on the v6e-64, if memory allows; (B) accept 0.032 for bf16 and continue to SFT; (C) drop the us-central1 copy and rely on us-east5. Which?",
+     "by": "orchestrator:w20261212-220348"
+    },
+    {
+     "at": 1797142233.6822438,
+     "status": "blocked",
+     "note": "user answered 'The us-central1 v6e-64 stage-0 logit check failed narrowly with bf16 weights (max KL 0.0321 vs gate 0.03; the us-east5 v5p-32 fp32 run passed at 0.0286). Options: (A) rerun the check with fp32 weights on the v6e-64, if memory allows; (B) accept 0.032 for bf16 and continue to SFT; (C) drop the us-central1 copy and rely on us-east5. Which?': User 2026-12-13 ~06:12Z in session: 'rerun stage 0 with fp32 weights' (option A).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142391.6692724,
+     "status": "blocked",
+     "note": "asked: Correction: the failed us-central1 logit check already used fp32 weights (on worker 0's CPU; launch.json logit_weight_dtype=float32), not bf16, so an fp32 rerun would repeat KL 0.032 (TPU fp32 in us-east5: 0.0286; pre-image text KL 0.018 on both). Accept 0.032 for the CPU path and continue to SFT (B), or drop the us-central1 copy (C)?",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142569.8057005,
+     "status": "blocked",
+     "note": "user answered \"Correction: the failed us-central1 logit check already used fp32 weights (on worker 0's CPU; launch.json logit_weight_dtype=float32), not bf16, so an fp32 rerun would repeat KL 0.032 (TPU fp32 in us-east5: 0.0286; pre-image text KL 0.018 on both). Accept 0.032 for the CPU path and continue to SFT (B), or drop the us-central1 copy (C)?\": User 2026-12-13 in session: 'Accept the difference.' (option B: accept the CPU-path fp32 logit check at max KL 0.0321 and continue us-central1 stage 0 to SFT). Relaunch with --kl-gate 0.033, logit check rerun under the new key, then sft/export/serve; uncapped as before.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142775.2618716,
+     "status": "ready",
+     "note": "User 2026-12-13 in this session: 'Accept the difference.' then 'Run the command for me' (mark ready to continue us-central1 stage 0 past the 0.0321 logit check to SFT)",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142779.6831276,
+     "status": "running",
+     "note": "Relaunch driver.py --acc v6e-64 --region us-central1 --cap inf --max-wait-h inf --kl-gate 0.033 (only the gate changes; setup/base/data reused; logits rerun under key c10607de10ea, then sft/export/serve)",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511567.496544,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797142779.6831214,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "vero26b-base-eval-math",
+   "title": "Gemma 4 26B-A4B base: math eval (E4B protocol e7af1eda6396) on europe-west4-a v6e-8",
+   "status": "done",
+   "experiment": "vero26b-base-eval-math",
+   "est_chip_hours": 170.0,
+   "depends_on": [],
+   "launch": "base-eval/launcher/supervisor.py run --suite math --experiment gemma4-26b-a4b-base-eval-20261207 (systemd-run user unit g426b-base-eval-math)",
+   "why": "User 2026-12-07 (relayed by local_2eb0bdfb, journaled): 'i want europe v6e-8 i have available to be running base eval for math and visual reasoning chart and spatial'; 'make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints'; 'can math science code start running first?'. Estimate 75-120 chip-h, worst case 170; uncapped by the user's standing rule.",
+   "history": [
+    {
+     "at": 1796616843.8104837,
+     "status": "proposed",
+     "note": "User 2026-12-07 (relayed by local_2eb0bdfb, journaled): 'i want europe v6e-8 i have available to be running base eval for math and visual reasoning chart and spatial'; 'make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints'; 'can math science code start running first?'. Estimate 75-120 chip-h, worst case 170; uncapped by the user's standing rule.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796616869.289558,
+     "status": "running",
+     "note": "launched as systemd user unit g426b-base-eval-math; Jobman gemma4-26b-a4b-base-eval-20261207; manifest 812f69614361; protocol e7af1eda6396; tp4x2",
+     "by": "user-session",
+     "auto_started": true
+    },
+    {
+     "at": 1796638541.4275825,
+     "status": "done",
+     "note": "AIME 0.8 / MATH-500 19.8 / GSM8K-P 27.9 / OMEGA 3.2 (%), ~75 chip-h",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The 26B base math eval ran under the E4B math protocol (e7af1eda6396; matches 062355133fcc on the original three benchmarks, OMEGA-500 extra) with two TP4 engines per v6e-8 instead of one engine per chip. OK to keep this as the math protocol for every Vero checkpoint?",
+   "started_at": 1796616869.2895563,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "vero26b-base-eval-science",
+   "title": "Gemma 4 26B-A4B base: science eval (E4B protocol 4a7228da5b2e) on europe-west4-a v6e-8",
+   "status": "done",
+   "experiment": "vero26b-base-eval-science",
+   "est_chip_hours": 75.0,
+   "depends_on": [],
+   "launch": "base-eval/launcher/supervisor.py run --suite science --experiment gemma4-26b-a4b-base-eval-20261207 --layout tp8x1 (unit g426b-base-eval-science)",
+   "why": "User 2026-12-07 (relayed, journaled): 'hmm how about code? and maybe eval for gemma4-26b-a4b on math and science'; 'can math science code start running first?'. Same protocol file and sha as the E4B science rows; placement tp8x1. Estimate 50-75 chip-h.",
+   "history": [
+    {
+     "at": 1796619702.8255498,
+     "status": "proposed",
+     "note": "User 2026-12-07 (relayed, journaled): 'hmm how about code? and maybe eval for gemma4-26b-a4b on math and science'; 'can math science code start running first?'. Same protocol file and sha as the E4B science rows; placement tp8x1. Estimate 50-75 chip-h.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796619712.5697658,
+     "status": "running",
+     "note": "launched as systemd user unit g426b-base-eval-science, --layout tp8x1, Jobman gemma4-26b-a4b-base-eval-20261207",
+     "by": "user-session",
+     "auto_started": true
+    },
+    {
+     "at": 1796852335.5042567,
+     "status": "done",
+     "note": "GPQA Diamond 172/1584 = 10.9 +- 1.0% (trunc 26.6%, no-answer 883 = 55.7%); MMLU-Pro sci 233/1000 = 23.3 +- 1.3% (trunc 29.2%, no-answer 530); protocol 4a7228da5b2e, manifest 2f170f85943f, hf google/gemma-4-26B-A4B@24548b62, tp8x1, 37.4 chip-h; finished 2026-12-09 13:23 PST",
+     "by": "orchestrator:w20261209-133814"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The 26B base science eval ran under the E4B science protocol (4a7228da5b2e) on one TP8 engine per v6e-8; GPQA completions (which may echo the question) are kept in the private rebecca_europe_west4 bucket, as the E4B runner kept full graded records. OK?",
+   "started_at": 1796619712.5697644,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "vero26b-base-eval-code",
+   "title": "Gemma 4 26B-A4B base: Codeforces eval (E4B provisional protocol 2d7ed07f1532) on europe-west4-a v6e-8",
+   "status": "done",
+   "experiment": "vero26b-base-eval-code",
+   "est_chip_hours": 25.0,
+   "depends_on": [],
+   "launch": "base-eval/launcher/supervisor.py run --suite code --experiment gemma4-26b-a4b-base-eval-20261207 --layout tp8x1 --max-slices 1 (unit g426b-base-eval-code)",
+   "why": "User 2026-12-07 (relayed, journaled): 'hmm how about code?'. Same protocol file and sha as the E4B Codeforces rows (still provisional); placement tp8x1. Estimate 18-25 chip-h.",
+   "history": [
+    {
+     "at": 1796619702.8670108,
+     "status": "proposed",
+     "note": "User 2026-12-07 (relayed, journaled): 'hmm how about code?'. Same protocol file and sha as the E4B Codeforces rows (still provisional); placement tp8x1. Estimate 18-25 chip-h.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796619712.6249354,
+     "status": "running",
+     "note": "launched as systemd user unit g426b-base-eval-code, --layout tp8x1, Jobman gemma4-26b-a4b-base-eval-20261207",
+     "by": "user-session",
+     "auto_started": true
+    },
+    {
+     "at": 1796630022.9007378,
+     "status": "done",
+     "note": "12/400 = 3.00 +- 1.34% pass@1 (provisional protocol 2d7ed07f1532), ~9 chip-h",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The 26B base Codeforces eval ran under the still-provisional E4B protocol 2d7ed07f1532 (100 held-out problems x 4) on one TP8 engine per v6e-8. Confirm the protocol?",
+   "started_at": 1796619712.6249337,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "vero26b-base-eval-visual",
+   "title": "Gemma 4 26B-A4B base: Vero visual eval (visual_protocol 8a7b2bcdd80e) on europe-west4-a v6e-8, after the text suites",
+   "status": "blocked",
+   "experiment": "vero26b-base-eval-visual",
+   "est_chip_hours": 250.0,
+   "depends_on": [],
+   "launch": "base-eval/launcher/supervisor.py run --suite visual --experiment gemma4-26b-a4b-base-eval-20261207 (unit g426b-base-eval-visual)",
+   "why": "User 2026-12-07 (relayed, journaled): 'i want europe v6e-8 i have available to be running base eval for math and visual reasoning chart and spatial'; 'make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints'; 'can math science code start running first? since visual seems to need more time'. Same protocol file as the chart-sft checkpoint auto-eval. Estimate very uncertain: 35-1,250 chip-h depending on base-model output length and throughput; the smoke run measures both; 250 is the per-item auto cap, so this item is re-estimated after the smoke.",
+   "history": [
+    {
+     "at": 1796620396.7662938,
+     "status": "proposed",
+     "note": "User 2026-12-07 (relayed, journaled): 'i want europe v6e-8 i have available to be running base eval for math and visual reasoning chart and spatial'; 'make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints'; 'can math science code start running first? since visual seems to need more time'. Same protocol file as the chart-sft checkpoint auto-eval. Estimate very uncertain: 35-1,250 chip-h depending on base-model output length and throughput; the smoke run measures both; 250 is the per-item auto cap, so this item is re-estimated after the smoke.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796620412.133713,
+     "status": "running",
+     "note": "launched as systemd user unit g426b-base-eval-visual; claims only when no text suite waits; smoke-gated",
+     "by": "user-session",
+     "auto_started": true
+    },
+    {
+     "at": 1796620469.6880338,
+     "status": "running",
+     "note": "asked: The 26B base visual eval uses eval/visual_protocol.json (8a7b2bcdd80e), the same file as the chart-sft checkpoint auto-eval; judge-free benchmarks only (CharXiv and ChartMuseum wait on design decision 3). It runs uncapped until done (user's standing rule: no chip-hour caps); the 250 chip-h estimate is a placeholder, re-estimated after the smoke run measures throughput and output lengths. Feedback only, nothing waits on it.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797147653.0017977,
+     "status": "running",
+     "note": "user answered \"The 26B base visual eval uses eval/visual_protocol.json (8a7b2bcdd80e), the same file as the chart-sft checkpoint auto-eval; judge-free benchmarks only (CharXiv and ChartMuseum wait on design decision 3). It runs uncapped until done (user's standing rule: no chip-hour caps); the 250 chip-h estimate is a placeholder, re-estimated after the smoke run measures throughput and output lengths. Feedback only, nothing waits on it.\": User 2026-12-13 ~07:37Z (relayed by local_2eb0bdfb, 'yes, recommended for the other four'): visual protocol c046ece4 + JAX_PLATFORMS=tpu,cpu, TP4 on the us-east5-a v5p-16, for the base visual eval and the chart auto-evals; judge-free benchmarks first (07:25Z).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511567.6212661,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "started_at": 1796620412.133711,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "qwen35-v6e8-smoke",
+   "title": "Qwen3.5-4B-Base v6e-8 fit smoke: 4 SFT updates (17,408 tokens, fp32 weights, fsdp8-pdbs1) then 2 RL-Zero steps (OLMicro recipe, 4K-token response cap) on one us-east5 v6e-8",
+   "status": "dropped",
+   "experiment": "qwen35-v6e8-fit",
+   "est_chip_hours": 40.0,
+   "depends_on": [],
+   "launch": "python3 experiments/qwen3.5-4b/v6e8-fit/driver.py $AN/olmicro14b-rl/bundle $AN/qwen35-v6e8-fit-smoke --run qwen35-v6e8-smoke-20261210 --num-batches 2 --data experiments/olmicro/label-budget/rl/data/census-smoke.parquet --max-target 5120 --region us-east5 --accs v6e-8 --cap 40 --sft-data $AN/qwen35-v6e8-fit-smoke/sft512.jsonl (AN = runs/gemma4-e4b-openr1-sftrl-20261112/analysis); one retry of the RL phase at --max-target 3072 --phases rl if the update runs out of memory",
+   "why": "User 2026-12-09 via the overnight coordinator session: 'try Qwen3.5-4B-Base' as a base model that can do both SFT and RL on a single v6e-8 (us-east5 v6e-32 spot slices die after a median of 13 min). DESIGN.md estimate: SFT fits (~18-20 of 31 GB/chip); RL at 16K responses does not fit on the current RL stack (33-80 GB per 17K sequence measured on OLMicro-1.4B and E4B), so the RL smoke tests a 4K cap.",
+   "history": [
+    {
+     "at": 1796868830.0520282,
+     "status": "proposed",
+     "note": "User 2026-12-09 via the overnight coordinator session: 'try Qwen3.5-4B-Base' as a base model that can do both SFT and RL on a single v6e-8 (us-east5 v6e-32 spot slices die after a median of 13 min). DESIGN.md estimate: SFT fits (~18-20 of 31 GB/chip); RL at 16K responses does not fit on the current RL stack (33-80 GB per 17K sequence measured on OLMicro-1.4B and E4B), so the RL smoke tests a 4K cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1796869182.8033957,
+     "status": "ready",
+     "note": "User 2026-12-09 in this session: 'Yes, run smoke'",
+     "by": "user-session"
+    },
+    {
+     "at": 1796869989.4302692,
+     "status": "running",
+     "note": "Launched from the Qwen3.5 session after Codex c20261209-181249 / -182256 / -182942 / -183141 fixes; RL cap 5120 (user: 'ok yeah try that')",
+     "by": "user-session"
+    },
+    {
+     "at": 1796875644.624448,
+     "status": "running",
+     "note": "asked: May the Qwen3.5-4B v6e-8 smoke claim us-east5-b-v6e8-two-20261203:1 (TPU rebecca-spare-us-east5-b-v6e8-re1eeb3..., assigned to the stopped e4b-sweep)? It is the only idle us-east5 v6e-8; if yes, restart driver.py with OLMICRO_CLAIM_ALLOW=us-east5-b-v6e8-two-20261203:1.",
+     "by": "orchestrator:w20261209-200606"
+    },
+    {
+     "at": 1796898014.7540538,
+     "status": "dropped",
+     "note": "User 2026-12-10: 'don't use qwen. Use the olmicro 2.7b'; driver stopped before any slice was claimed, 0 chip-hours. Replaced by the OLMicro-2.7B v6e-8 SFT and RL smokes.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1796869989.4302673,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "question": "May the Qwen3.5-4B v6e-8 smoke claim us-east5-b-v6e8-two-20261203:1 (TPU rebecca-spare-us-east5-b-v6e8-re1eeb3..., assigned to the stopped e4b-sweep)? It is the only idle us-east5 v6e-8; if yes, restart driver.py with OLMICRO_CLAIM_ALLOW=us-east5-b-v6e8-two-20261203:1."
+  },
+  {
+   "id": "olmicro-27b-rlzero-b20k-euw4",
+   "title": "OLMicro-2.7B RL-Zero on B=20K, europe-west4-a v6e-8 (fresh run from update 0, 400 steps, 16K responses)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rlzero-b20k-euw4",
+   "est_chip_hours": 2500.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rlzero-b20k-euw4 --run olmicro27b-rlzero-b20k-euw4-v6e8-16k-20261211 --num-batches 400 --max-target 17408 --data <analysis>/olmicro-pool-v1/rl-b20000.parquet --region europe-west4 --accs v6e-8 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-11: 'run math B=20k rl-zero on the europe v6e-8' (after the v6e-8 RL-Zero fit smoke passed at 17,408 tokens on 12-10). Same recipe as olmicro-27b-rlzero-b20k-east5. Estimate: 400 steps x ~42 min (smoke step 2) x 8 chips = ~2,240 chip-h plus startup on spot restarts; no cap (user 2026-12-06 'don't use cap for any jobs').",
+   "history": [
+    {
+     "at": 1797002657.4245045,
+     "status": "proposed",
+     "note": "User 2026-12-11: 'run math B=20k rl-zero on the europe v6e-8' (after the v6e-8 RL-Zero fit smoke passed at 17,408 tokens on 12-10). Same recipe as olmicro-27b-rlzero-b20k-east5. Estimate: 400 steps x ~42 min (smoke step 2) x 8 chips = ~2,240 chip-h plus startup on spot restarts; no cap (user 2026-12-06 'don't use cap for any jobs').",
+     "by": "user-session"
+    },
+    {
+     "at": 1797002657.4811866,
+     "status": "ready",
+     "note": "User 2026-12-11 in session: 'run math B=20k rl-zero on the europe v6e-8'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797002657.5551598,
+     "status": "running",
+     "note": "driver launched by the user session, europe-west4 v6e-8",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511567.7397976,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797002657.5551572,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-b20k-east5",
+   "title": "OLMicro-2.7B RL on B=20K from the B=20K SFT lr4e-5 epoch-3 checkpoint, us-east5 (400 steps, 16K responses)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-b20k-east5",
+   "est_chip_hours": 2500.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rl-sftinit-b20k-east5 --run olmicro27b-rl-sftinit-b20k-e5-16k-20261212 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-lr4e-05/checkpoints/1872/model_params --num-batches 400 --max-target 17408 --data <analysis>/olmicro-pool-v1/rl-b20000.parquet --region us-east5 --accs v6e-32,v5p-64,v5p-32,v5p-16 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-12: 'have another that does Math B=20k but starting fro the finished SFT checkpoint'. The only finished B=20K SFT in us-east5 is lr 4e-5 (3 epochs, checkpoint dir 1872 = epoch 3); the same RL recipe, data and prompt as olmicro-27b-rlzero-b20k-east5, only the initial weights differ. Estimate: 400 steps x ~9 min x 32 chips = ~1,900 chip-h plus spot restarts; no cap (user 2026-12-06 'don't use cap for any jobs').",
+   "history": [
+    {
+     "at": 1797106395.2149675,
+     "status": "proposed",
+     "note": "User 2026-12-12: 'have another that does Math B=20k but starting fro the finished SFT checkpoint'. The only finished B=20K SFT in us-east5 is lr 4e-5 (3 epochs, checkpoint dir 1872 = epoch 3); the same RL recipe, data and prompt as olmicro-27b-rlzero-b20k-east5, only the initial weights differ. Estimate: 400 steps x ~9 min x 32 chips = ~1,900 chip-h plus spot restarts; no cap (user 2026-12-06 'don't use cap for any jobs').",
+     "by": "user-session"
+    },
+    {
+     "at": 1797106395.2564738,
+     "status": "ready",
+     "note": "User 2026-12-12 in session: 'have another that does Math B=20k but starting fro the finished SFT checkpoint'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797106421.3033853,
+     "status": "running",
+     "note": "driver launched by the user session (us-east5, accs v6e-32,v5p-64,v5p-32,v5p-16)",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511567.8571045,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797106421.3033829,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-science-c1",
+   "title": "OLMicro-2.7B science RL from the science SFT checkpoint, us-central1 v6e-32/v6e-64",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-science-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rl-sftinit-science-c1 --task science --run olmicro27b-rl-sftinit-science-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-science-lr3e-05/checkpoints/744/model_params --num-batches 124 --max-target 18432 --data <analysis>/olmicro-science-rl-v2/pool.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13: 'Use them for the science continuation runs. Since the science sft checkpoint is in us central rifht'. Same recipe as the central1 science RL-Zero run; only the initial weights differ (final SFT epoch, checkpoint verified in rebecca_central1). Estimate: ~248 steps x ~10-15 min x 32 chips plus spot restarts; no cap (user 2026-12-06).",
+   "history": [
+    {
+     "at": 1797142487.4398584,
+     "status": "proposed",
+     "note": "User 2026-12-13: 'Use them for the science continuation runs. Since the science sft checkpoint is in us central rifht'. Same recipe as the central1 science RL-Zero run; only the initial weights differ (final SFT epoch, checkpoint verified in rebecca_central1). Estimate: ~248 steps x ~10-15 min x 32 chips plus spot restarts; no cap (user 2026-12-06).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142487.4882176,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Use them for the science continuation runs'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142772.9986856,
+     "status": "running",
+     "note": "driver launched by the user session, us-central1 v6e-32/v6e-64",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511568.014043,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797142772.9986804,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-science-full-c1",
+   "title": "OLMicro-2.7B science-full RL from the science-full SFT checkpoint, us-central1 v6e-32/v6e-64",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-science-full-c1",
+   "est_chip_hours": 3000.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rl-sftinit-science-full-c1 --task science-full --run olmicro27b-rl-sftinit-science-full-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-sciencefull-lr3e-05/checkpoints/888/model_params --num-batches 148 --max-target 18432 --data experiments/scp116k-science/runs/sft-full-olmicro-v5/pool.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13: 'Use them for the science continuation runs. Since the science sft checkpoint is in us central rifht'. Same recipe as the central1 science-full RL-Zero run; only the initial weights differ (final SFT epoch, checkpoint verified in rebecca_central1). Estimate: ~296 steps x ~10-15 min x 32 chips plus spot restarts; no cap (user 2026-12-06).",
+   "history": [
+    {
+     "at": 1797142487.5394795,
+     "status": "proposed",
+     "note": "User 2026-12-13: 'Use them for the science continuation runs. Since the science sft checkpoint is in us central rifht'. Same recipe as the central1 science-full RL-Zero run; only the initial weights differ (final SFT epoch, checkpoint verified in rebecca_central1). Estimate: ~296 steps x ~10-15 min x 32 chips plus spot restarts; no cap (user 2026-12-06).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142487.5910664,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Use them for the science continuation runs'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797142773.1251144,
+     "status": "running",
+     "note": "driver launched by the user session, us-central1 v6e-32/v6e-64",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511568.182187,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797142773.1251094,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-b20k-lr1e-4-c1",
+   "title": "OLMicro-2.7B math B=20K RL from the us-central1 SFT lr 1e-4 epoch-3 checkpoint, v6e-32/v6e-64",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-b20k-lr1e-4-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rl-sftinit-b20k-lr1e-4-c1 --run olmicro27b-rl-sftinit-b20k-lr1e-4-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-lr0.0001/checkpoints/1872/model_params --num-batches 400 --max-target 17408 --data <analysis>/olmicro-pool-v1/rl-b20000.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13: 'no need to do us central 1 copy. Replace those slots with sft continuation runs', then 'Yes do the continuation runs' to adding a math B=20K RL run from the central1 SFT lr 1e-4 epoch-3 checkpoint (dir 1872 verified in rebecca_central1). Estimate: 400 steps x ~8-12 min x 32 chips plus spot restarts; no cap (user 2026-12-06).",
+   "history": [
+    {
+     "at": 1797144826.6122162,
+     "status": "proposed",
+     "note": "User 2026-12-13: 'no need to do us central 1 copy. Replace those slots with sft continuation runs', then 'Yes do the continuation runs' to adding a math B=20K RL run from the central1 SFT lr 1e-4 epoch-3 checkpoint (dir 1872 verified in rebecca_central1). Estimate: 400 steps x ~8-12 min x 32 chips plus spot restarts; no cap (user 2026-12-06).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797144826.6580722,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Yes do the continuation runs'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797145011.9558327,
+     "status": "running",
+     "note": "driver launched by the user session, us-central1 v6e-32/v6e-64",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511568.4082313,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797145011.9558306,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-science-full-ep2-c1",
+   "title": "OLMicro-2.7B full-science RL from the full-science SFT epoch-2 checkpoint, us-central1",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-science-full-ep2-c1",
+   "est_chip_hours": 3000.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rl-sftinit-science-full-ep2-c1 --run olmicro27b-rl-sftinit-science-full-ep2-c1-16k-20261213 --task science-full --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-sciencefull-lr3e-05/checkpoints/296/model_params --num-batches 148 --max-target 18432 --data <repo>/experiments/scp116k-science/runs/sft-full-olmicro-v5/pool.parquet --region us-central1 --accs v6e-64,v6e-32 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13: 'A full-science RL run from the full-science SFT epoch-2 checkpoint' (best science SFT eval: GPQA 32.64, MMLU-Pro sci 49.8). Same as olmicro-27b-rl-sftinit-science-full-c1 except the init epoch. Codex c20261212-235244 clean. Estimate ~296 steps x ~10-15 min x 32-64 chips; no cap.",
+   "history": [
+    {
+     "at": 1797148467.1381688,
+     "status": "proposed",
+     "note": "User 2026-12-13: 'A full-science RL run from the full-science SFT epoch-2 checkpoint' (best science SFT eval: GPQA 32.64, MMLU-Pro sci 49.8). Same as olmicro-27b-rl-sftinit-science-full-c1 except the init epoch. Codex c20261212-235244 clean. Estimate ~296 steps x ~10-15 min x 32-64 chips; no cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797148467.255348,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'A full-science RL run from the full-science SFT epoch-2 checkpoint'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797148467.3941932,
+     "status": "running",
+     "note": "driver launched by the user session",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511569.3444803,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797148467.3941877,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rlzero-science-full-c1-resume",
+   "title": "OLMicro-2.7B full-science RL-Zero, us-central1, resumed from step 10 (the only copy of that arm)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rlzero-science-full",
+   "est_chip_hours": 2500.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rlzero-science-full-central1 --run olmicro27b-rlzero-science-full-c1-16k-20261206 --task science-full --num-batches 148 --max-target 18432 --data <repo>/experiments/scp116k-science/runs/sft-full-olmicro-v5/pool.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13: 'Yes, start it' to filling the science full RL-Zero gap (its us-central1 copy was stopped at step 10 with the other central1 RL-Zero copies; there is no other copy). Resumed in us-central1 from its own checkpoints; GDN placement and speed-ups on from this launch (Codex c20261213-010711). Remaining ~286 steps; no cap.",
+   "history": [
+    {
+     "at": 1797153267.8503165,
+     "status": "proposed",
+     "note": "User 2026-12-13: 'Yes, start it' to filling the science full RL-Zero gap (its us-central1 copy was stopped at step 10 with the other central1 RL-Zero copies; there is no other copy). Resumed in us-central1 from its own checkpoints; GDN placement and speed-ups on from this launch (Codex c20261213-010711). Remaining ~286 steps; no cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797153267.9085631,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Yes, start it'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797153267.99014,
+     "status": "running",
+     "note": "driver relaunched by the user session",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511569.739931,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797153267.990137,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "vero26b-2a-chart-sft",
+   "title": "Gemma 4 26B-A4B Vero stage 2a: chart SFT LR sweep 5e-6/1e-5/3e-5, vision encoder trained at the same LR, one us-central1-b v6e-64 per run in parallel, plus auto-eval of every committed checkpoint (dev + ChartQA, protocol dae69947373e); uncapped",
+   "status": "blocked",
+   "experiment": "vero26b-chart-sft",
+   "est_chip_hours": 1500.0,
+   "depends_on": [
+    "vero26b-s0-central1-v6e64"
+   ],
+   "launch": "cd experiments/gemma4-26b-a4b/vero-chart-spatial; for each LR: nohup setsid python3 stage0-dev/driver.py runs/chart-sft/train/cs-lr<LR> --profile chart-sft/profiles/train-lr<LR>.json --cap inf --max-wait-h inf; then nohup setsid python3 chart-sft/auto_eval.py (defaults: up to 3 evals at once). Starts after stage 0 us-central1 records sft/export/serve (profile require_done).",
+   "why": "DESIGN.md stage 2a (user 2026-12-06: 'for sft i meant sft for chart reasoning. add that. and also do learning rate sweep and add autoeval.'); user 2026-12-13 relayed: 'Can we do vero chart and spatial runs also', 'Run on central 1', 'no we want to train vision encoder', same LR for encoder and LM, 'all three at once'; and in this session 2026-12-13 ~09:30Z chose 'Vero chart SFT (2a)' to run now. Estimate (unmeasured): training about 400 chip-h (3 x ~1,925 updates at 5,376 tokens, scaled from stage 0's 7.9 s/update at 19,456), auto-evals about 1,100 (15 checkpoints x export + dev/ChartQA serve on a v6e-64).",
+   "history": [
+    {
+     "at": 1797154290.5714045,
+     "status": "proposed",
+     "note": "DESIGN.md stage 2a (user 2026-12-06: 'for sft i meant sft for chart reasoning. add that. and also do learning rate sweep and add autoeval.'); user 2026-12-13 relayed: 'Can we do vero chart and spatial runs also', 'Run on central 1', 'no we want to train vision encoder', same LR for encoder and LM, 'all three at once'; and in this session 2026-12-13 ~09:30Z chose 'Vero chart SFT (2a)' to run now. Estimate (unmeasured): training about 400 chip-h (3 x ~1,925 updates at 5,376 tokens, scaled from stage 0's 7.9 s/update at 19,456), auto-evals about 1,100 (15 checkpoints x export + dev/ChartQA serve on a v6e-64).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797157862.6982262,
+     "status": "blocked",
+     "note": "Parked by the user 2026-12-13 ~10:02Z ('nevermind then, let's focus on finishing science and math'; confirmed in session e6bcd9cd: 'Let it finish, then park'). Not to be started until the user resumes Vero.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "Vero 2a chart SFT sweep launched with the trained encoder, 3 runs at once plus auto-evals; estimate ~1,500 chip-h (unmeasured). Keep going?"
+  },
+  {
+   "id": "olmicro-27b-rlzero-b20k-of-east5",
+   "title": "OLMicro-2.7B math RL-Zero B=20K with overlong filtering (us-east5)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rlzero-b20k-of-east5",
+   "est_chip_hours": 2100.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rlzero-b20k-of-east5 --run olmicro27b-rlzero-b20k-of-e5-16k-20261213 --num-batches 400 --max-target 17408 --data <analysis>/olmicro-pool-v1/rl-b20000.parquet --region us-east5 --accs v6e-32,v5p-64,v5p-32,v5p-16 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13: 'add overlong filtering to the math RL-Zero recipe', choosing 'New B=20K run' (fresh from the base, compares cleanly with olmicro27b-rlzero-b20k-e5-16k-20261208, whose reward peaked ~0.46 near step 65 and fell to ~0.32 as length collapsed). Only change: entry.py install_overlong_filter (truncated completions get no loss; Codex c20261213-014229, 52 tests). Estimate: 400 steps x ~10 min x 32 chips = ~2,100 chip-h plus spot restarts; no cap.",
+   "history": [
+    {
+     "at": 1797155354.1465373,
+     "status": "proposed",
+     "note": "User 2026-12-13: 'add overlong filtering to the math RL-Zero recipe', choosing 'New B=20K run' (fresh from the base, compares cleanly with olmicro27b-rlzero-b20k-e5-16k-20261208, whose reward peaked ~0.46 near step 65 and fell to ~0.32 as length collapsed). Only change: entry.py install_overlong_filter (truncated completions get no loss; Codex c20261213-014229, 52 tests). Estimate: 400 steps x ~10 min x 32 chips = ~2,100 chip-h plus spot restarts; no cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797155527.0185065,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Yes, launch it' (after the ~2,100 chip-h estimate, no cap).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797155527.1041298,
+     "status": "running",
+     "note": "Launching rl_driver.py in us-east5 (user 'Yes, launch it').",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511570.5351799,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797155527.1041262,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-rl-auto-eval",
+   "title": "OLMicro RL checkpoint evals: every 50 steps + final, domain benchmarks (math: AIME 2026/MATH-500/GSM8K-P; science: GPQA Diamond/MMLU-Pro sci), v6e-32 path, 9 runs",
+   "status": "dropped",
+   "experiment": null,
+   "est_chip_hours": 3000.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_auto_eval.py",
+   "why": "User 2026-12-13 'Every 50 steps + final' (after 'let's focus on finishing science and math'). Estimate: ~50 evals x ~60 chip-h (v6e-32, 1-2.5 h) = ~3,000 chip-h over the runs' remaining steps; no cap.",
+   "history": [
+    {
+     "at": 1797157060.4147732,
+     "status": "proposed",
+     "note": "User 2026-12-13 'Every 50 steps + final' (after 'let's focus on finishing science and math'). Estimate: ~50 evals x ~60 chip-h (v6e-32, 1-2.5 h) = ~3,000 chip-h over the runs' remaining steps; no cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797157060.4870155,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Every 50 steps + final'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797157087.5947003,
+     "status": "dropped",
+     "note": "re-proposed with --experiment (the first proposal named no experiment key)",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval"
+  },
+  {
+   "id": "olmicro-rl-auto-eval-50",
+   "title": "OLMicro RL checkpoint evals: every 50 steps + final, domain benchmarks, v6e-32 path, 9 runs",
+   "status": "blocked",
+   "experiment": "olmicro-rl-auto-eval",
+   "est_chip_hours": 3000.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_auto_eval.py",
+   "why": "User 2026-12-13 'Every 50 steps + final'. ~50 evals x ~60 chip-h = ~3,000 chip-h; no cap.",
+   "history": [
+    {
+     "at": 1797157087.6412728,
+     "status": "proposed",
+     "note": "User 2026-12-13 'Every 50 steps + final'. ~50 evals x ~60 chip-h = ~3,000 chip-h; no cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797157087.68888,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'Every 50 steps + final'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797157087.7525687,
+     "status": "running",
+     "note": "watcher pid 2178662 started by the user session",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511571.3614912,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "started_at": 1797157087.7525659,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-sft-b20k-r050",
+   "title": "OLMicro-2.7B SFT at share r=0.5 of B=20K: first 10000 rows of the pool (traces), LR 4e-5, 3 epochs; SFT stage of the r sweep",
+   "status": "blocked",
+   "experiment": "olmicro-27b-sft-b20k-r050-central1",
+   "est_chip_hours": 150.0,
+   "depends_on": [],
+   "launch": "To build: sft-b20000-r050.jsonl = the first 10000 lines of olmicro-pool-v1/sft-b20000-r1.jsonl (a pool prefix, so it keeps the source mix to within ~1 row per source; 78 updates per epoch at batch 128), uploaded from a us-east5 host; recipe-olmicro27b-sft-b20k-r050.json = recipe-olmicro27b-sft-b20k.json with that file, training_rows 10000, learning_rates [4e-5] only, 3 epochs. Run: OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r050.json OLMICRO_SFT_REGION=us-east5 python3 experiments/olmicro/label-budget/sft/supervise_sft.py run (register first). Eval every epoch under olmicro-label-budget-math-v1 (bfa94f857fc4); the epoch-3 checkpoint initializes the RL stage. No cap.",
+   "why": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". SFT stage of the r=0.5 point of the r sweep at B=20K (r=0 RL-Zero and r=1 SFT-then-RL already run). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Same SFT recipe as the r=1 LR 4e-5 run that initialized olmicro-27b-rl-sftinit-b20k-east5, so only the number of traced problems differs. Estimate: training about 0.5 x the B=20K cost per LR (~17 chip-h at 3 epochs, from ~5.7 chip-h per epoch) plus 3 epoch evals at ~45 chip-h each.",
+   "history": [
+    {
+     "at": 1797158249.32036,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". SFT stage of the r=0.5 point of the r sweep at B=20K (r=0 RL-Zero and r=1 SFT-then-RL already run). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Same SFT recipe as the r=1 LR 4e-5 run that initialized olmicro-27b-rl-sftinit-b20k-east5, so only the number of traced problems differs. Estimate: training about 0.5 x the B=20K cost per LR (~17 chip-h at 3 epochs, from ~5.7 chip-h per epoch) plus 3 epoch evals at ~45 chip-h each.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797158263.6806748,
+     "status": "proposed",
+     "note": "asked: SFT for every r point: 3 epochs at LR 4e-5 (same passes per traced problem as r=1, RL starts from epoch 3), or the same number of updates as r=1? Applies to r025/r050/r075.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797164796.8393817,
+     "status": "proposed",
+     "note": "Data order (user 2026-12-13 \"Reshuffle every epoch\"): each epoch sees a new full permutation of its k rows (seeds 42, 43, 44), written into the training file as 3 orders back to back, read once by MaxText (num_epoch=1, shuffle off, so the resume skip is unchanged). Not the enable_data_shuffling flag: MaxText streams the JSONL and IterableDataset.shuffle mixes only within a 1,000-row buffer (toy test, datasets 5.2.0, 20K rows, 8 hosts: corr 0.992 with file order, rows move at most ~990 earlier). Needs a recipe flag in run_sft.py and the 3-order files; not built.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797169259.366399,
+     "status": "proposed",
+     "note": "Built 2026-12-13 (user \"Yes, build them\"), supersedes the launch text above: data olmicro-pool-v1-rsweep/sft-b20000-r050-ep3.jsonl (local: runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-pool-v1-rsweep/, data/build_reshuffled_sft.py), sha256 4614c0a41911924452e83d80589c61dbfe3f0239d80b6a5450f24399abb0f918, 29,968 lines: the first 10,000 pool rows, each epoch a new full permutation (seeds 42, 43, 44) trained on its first 9,984 rows (drop_last, 16 dropped per epoch, 0 never trained), then an untrained 16-row tail; 78 updates per epoch, 234 total. Recipe sft/recipe-olmicro27b-sft-b20k-r050.json (epochs_in_file: run_sft.py checks the layout, MaxText num_epoch=1). Launch: stage the file into rebecca_east5 olmicro-label-budget/data/ from a us-east5 host first (controller->host is ingress; sha checked on the host), then supervise_sft.py run with OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r050.json OLMICRO_SFT_REGION=us-east5 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r050-us-east5 OLMICRO_SFT_ACCS=v6e-32,v5p-64 (one 8-host layout, so a resume before the layout pin cannot replay other rows: Codex c20261213-052842/053627, a pre-existing supervisor gap), its own systemd unit and harness/experiments.json entry. Evals: the auto-eval watcher (tpu-parity/tools/mh_auto_eval.py) scans us-central1 only, so the epoch-3 eval needs its own wiring in us-east5.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176948.8639984,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key None -> 'olmicro-27b-sft-b20k-r050-east5' (its own harness entry, unit olmicro27b-sft-b20k-r050-us-east5.service, Jobman olmicro27b-sft-b20k-r050-us-east5), for the launch"
+    },
+    {
+     "at": 1797176978.3988879,
+     "status": "proposed",
+     "note": "user answered 'SFT for every r point: 3 epochs at LR 4e-5 (same passes per traced problem as r=1, RL starts from epoch 3), or the same number of updates as r=1? Applies to r025/r050/r075.': User 2026-12-13: \"stage the files and launch the r sweep\", after the four recipes were built at 3 epochs, LR 4e-5, a new order every epoch (r025/r050/r075/r100: 117/234/351/468 updates). Read as: launch as built, 3 epochs for every r point (not matched updates).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176978.7553344,
+     "status": "ready",
+     "note": "User 2026-12-13: \"stage the files and launch the r sweep\". SFT stage only, as built (3 epochs, LR 4e-5, epochs_in_file); the RL stages stay proposed.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797177784.121108,
+     "status": "running",
+     "note": "User 2026-12-13 \"stage the files and launch the r sweep\", then \"just start these runs\". Unit olmicro27b-sft-b20k-r050-us-east5.service (OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r050.json, REGION us-east5, EXPERIMENT olmicro27b-sft-b20k-r050-us-east5, MAX_SLICES 1, ACCS v6e-32,v5p-64, YIELD_TO the overlong-filter B=20K RL-Zero driver on v6e-32/v5p-64); Jobman olmicro27b-sft-b20k-r050-us-east5 ACTIVE; harness key olmicro-27b-sft-b20k-r050-east5. Data staged into rebecca_east5 from the r100 slice. No chip-hour cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797177946.762611,
+     "status": "running",
+     "by": "user-session",
+     "note": "User 2026-12-13 \"yes, move them to central1\" (offered because us-east5 had no free v6e-32 for r025/r050 while five us-central1-b v6e-32 sat idle). Moved before any training: the us-east5 supervisor had claimed a slice at 16:04Z (CLONE), released by pausing Jobman olmicro27b-sft-b20k-r050-us-east5. Now unit olmicro27b-sft-b20k-r050-us-central1.service, Jobman olmicro27b-sft-b20k-r050-us-central1, data staged into rebecca_central1, experiment key olmicro-27b-sft-b20k-r050-east5 -> olmicro-27b-sft-b20k-r050-central1. The RL stage from this checkpoint then runs in us-central1 too."
+    },
+    {
+     "at": 1797511572.5017595,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797177784.1211019,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-b20k-r050",
+   "title": "OLMicro-2.7B RL on all B=20K problems from the r=0.5 SFT epoch-3 checkpoint (400 steps, 16K responses, overlong filtering); RL stage of the r sweep",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-b20k-r050-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [
+    "olmicro-27b-sft-b20k-r050"
+   ],
+   "launch": "R=/home/chenyenru/repo/sft-rl-code; AN=$R/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis; O=$AN/olmicro-rl-sftinit-b20k-r050-c1; mkdir -p $O; cd $R/experiments/olmicro/tpu-parity/tools && setsid nohup /home/chenyenru/anaconda3/bin/python3.10 rl_driver.py $AN/olmicro-rl/bundle $O --run olmicro27b-rl-sftinit-b20k-r050-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r050-lr4e-05/checkpoints/936/model_params --num-batches 400 --max-target 17408 --data $AN/olmicro-pool-v1/rl-b20000.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf >> $O/nohup.out 2>&1 < /dev/null &",
+   "why": "RL stage of the r sweep at B=20K, r=0.5: math RL on all 20,000 problems from the r SFT epoch-3 checkpoint, overlong filtering, 400 steps. User 2026-12-13 \"start RL stages when each SFT finishes\": start as soon as olmicro-27b-sft-b20k-r050 is done (no RL-Zero stability gate). Before launching, check experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r050-us-central1/supervisor-status.json shows run olmicro27b-sft-b20k-r050-lr4e-05 DONE at 234 updates (epoch-3 checkpoint dir 936 = 234 x 4 microbatches, fsdp32-pdbs1; Codex c20261213-081437 verified the path). After launch, restart rl_auto_eval.py so its RUNS (which list this run) load. Estimate ~2,500 chip-h, no cap.",
+   "history": [
+    {
+     "at": 1797158249.459232,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". RL stage of the r=0.5 point: RL trains on all 20K problems at every r (overlap design), recipe identical to olmicro-27b-rlzero-b20k-of-east5 (r=0) and olmicro-27b-rl-sftinit-b20k-east5 (r=1). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Gate: start only once the overlong-filter RL-Zero B=20K run stays stable past the step ~60-120 region where the unfiltered math RL-Zero runs collapsed. Estimate as the r=1 run: 400 steps x ~9 min x 32 chips ~1,900 chip-h plus spot restarts.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797158263.809381,
+     "status": "proposed",
+     "note": "asked: Start the RL stages of the r sweep only after the overlong-filter RL-Zero B=20K run stays stable past step ~120, so all five r points share one working recipe? Applies to r025/r050/r075.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178229.8516345,
+     "status": "proposed",
+     "note": "Region: the r050 SFT moved to us-central1 before training (user 2026-12-13 \"yes, move them to central1\"), so this RL stage runs in us-central1 from gs://rebecca_central1/olmicro-label-budget/sft/olmicro27b-sft-b20k-r050-lr4e-05/checkpoints/<epoch-3 dir> (rl_driver.py --region us-central1, out <analysis>/olmicro-rl-sftinit-b20k-r050-c1). Not auto: waiting on the user (start each RL stage when its SFT epoch 3 is saved, or after the overlong-filter RL-Zero gate).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178239.1923852,
+     "status": "proposed",
+     "note": "asked: Start each r-sweep RL stage (r=0.25/0.5/0.75/1, ~2,500 chip-h each, 400 steps on all 20K problems with overlong filtering) automatically when its SFT epoch-3 checkpoint is saved, or only once the overlong-filter RL-Zero B=20K run is stable past step ~120? Applies to all four RL items.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178460.0406108,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key None -> 'olmicro-27b-rl-sftinit-b20k-r050-c1'; launch set to the exact rl_driver.py command (run olmicro27b-rl-sftinit-b20k-r050-c1-16k-20261213, init olmicro-label-budget/sft/olmicro27b-sft-b20k-r050-lr4e-05/checkpoints/936/model_params, us-central1) for user 2026-12-13 \"start RL stages when each SFT finishes\"."
+    },
+    {
+     "at": 1797178460.1706858,
+     "status": "proposed",
+     "note": "user answered 'Start each r-sweep RL stage (r=0.25/0.5/0.75/1, ~2,500 chip-h each, 400 steps on all 20K problems with overlong filtering) automatically when its SFT epoch-3 checkpoint is saved, or only once the overlong-filter RL-Zero B=20K run is stable past step ~120? Applies to all four RL items.': User 2026-12-13: \"start RL stages when each SFT finishes\" (each RL stage starts once its own SFT epoch 3 is saved; not gated on the overlong-filter RL-Zero run).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178460.3543835,
+     "status": "ready",
+     "note": "User 2026-12-13: \"start RL stages when each SFT finishes\". Starts when olmicro-27b-sft-b20k-r050 is done, per the launch field (est ~2,500 chip-h, no cap).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178544.1971688,
+     "status": "ready",
+     "note": "user answered None: User 2026-12-13 (session 3285316f): 'start automatically as each SFT finishes' -> option (a): each r-sweep RL stage (r025/r050/r075/r100) starts when its SFT epoch-3 checkpoint is saved; do not wait for the overlong-filter RL-Zero run.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178764.7935314,
+     "status": "ready",
+     "by": "user-session",
+     "note": "launch now holds only the shell command (bash -n clean); the precondition moved to why, which no longer carries the superseded RL-Zero stability gate (Codex c20261213-081437)."
+    },
+    {
+     "at": 1797511573.0985103,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "olmicro-27b-sft-b20k-r025",
+   "title": "OLMicro-2.7B SFT at share r=0.25 of B=20K: first 5000 rows of the pool (traces), LR 4e-5, 3 epochs; SFT stage of the r sweep",
+   "status": "done",
+   "experiment": "olmicro-27b-sft-b20k-r025-central1",
+   "est_chip_hours": 150.0,
+   "depends_on": [],
+   "launch": "To build: sft-b20000-r025.jsonl = the first 5000 lines of olmicro-pool-v1/sft-b20000-r1.jsonl (a pool prefix, so it keeps the source mix to within ~1 row per source; 39 updates per epoch at batch 128), uploaded from a us-east5 host; recipe-olmicro27b-sft-b20k-r025.json = recipe-olmicro27b-sft-b20k.json with that file, training_rows 5000, learning_rates [4e-5] only, 3 epochs. Run: OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r025.json OLMICRO_SFT_REGION=us-east5 python3 experiments/olmicro/label-budget/sft/supervise_sft.py run (register first). Eval every epoch under olmicro-label-budget-math-v1 (bfa94f857fc4); the epoch-3 checkpoint initializes the RL stage. No cap.",
+   "why": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". SFT stage of the r=0.25 point of the r sweep at B=20K (r=0 RL-Zero and r=1 SFT-then-RL already run). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Same SFT recipe as the r=1 LR 4e-5 run that initialized olmicro-27b-rl-sftinit-b20k-east5, so only the number of traced problems differs. Estimate: training about 0.25 x the B=20K cost per LR (~17 chip-h at 3 epochs, from ~5.7 chip-h per epoch) plus 3 epoch evals at ~45 chip-h each.",
+   "history": [
+    {
+     "at": 1797158249.6251233,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". SFT stage of the r=0.25 point of the r sweep at B=20K (r=0 RL-Zero and r=1 SFT-then-RL already run). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Same SFT recipe as the r=1 LR 4e-5 run that initialized olmicro-27b-rl-sftinit-b20k-east5, so only the number of traced problems differs. Estimate: training about 0.25 x the B=20K cost per LR (~17 chip-h at 3 epochs, from ~5.7 chip-h per epoch) plus 3 epoch evals at ~45 chip-h each.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797164796.778864,
+     "status": "proposed",
+     "note": "Data order (user 2026-12-13 \"Reshuffle every epoch\"): each epoch sees a new full permutation of its k rows (seeds 42, 43, 44), written into the training file as 3 orders back to back, read once by MaxText (num_epoch=1, shuffle off, so the resume skip is unchanged). Not the enable_data_shuffling flag: MaxText streams the JSONL and IterableDataset.shuffle mixes only within a 1,000-row buffer (toy test, datasets 5.2.0, 20K rows, 8 hosts: corr 0.992 with file order, rows move at most ~990 earlier). Needs a recipe flag in run_sft.py and the 3-order files; not built.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797169259.311923,
+     "status": "proposed",
+     "note": "Built 2026-12-13 (user \"Yes, build them\"), supersedes the launch text above: data olmicro-pool-v1-rsweep/sft-b20000-r025-ep3.jsonl (local: runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-pool-v1-rsweep/, data/build_reshuffled_sft.py), sha256 0d69f17dc2e8bfc593344a333fd6b348f5ebaebb704772d8c7f3307010d9e119, 14,984 lines: the first 5,000 pool rows, each epoch a new full permutation (seeds 42, 43, 44) trained on its first 4,992 rows (drop_last, 8 dropped per epoch, 0 never trained), then an untrained 8-row tail; 39 updates per epoch, 117 total. Recipe sft/recipe-olmicro27b-sft-b20k-r025.json (epochs_in_file: run_sft.py checks the layout, MaxText num_epoch=1). Launch: stage the file into rebecca_east5 olmicro-label-budget/data/ from a us-east5 host first (controller->host is ingress; sha checked on the host), then supervise_sft.py run with OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r025.json OLMICRO_SFT_REGION=us-east5 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r025-us-east5 OLMICRO_SFT_ACCS=v6e-32,v5p-64 (one 8-host layout, so a resume before the layout pin cannot replay other rows: Codex c20261213-052842/053627, a pre-existing supervisor gap), its own systemd unit and harness/experiments.json entry. Evals: the auto-eval watcher (tpu-parity/tools/mh_auto_eval.py) scans us-central1 only, so the epoch-3 eval needs its own wiring in us-east5.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176948.8389657,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key None -> 'olmicro-27b-sft-b20k-r025-east5' (its own harness entry, unit olmicro27b-sft-b20k-r025-us-east5.service, Jobman olmicro27b-sft-b20k-r025-us-east5), for the launch"
+    },
+    {
+     "at": 1797176978.642704,
+     "status": "ready",
+     "note": "User 2026-12-13: \"stage the files and launch the r sweep\". SFT stage only, as built (3 epochs, LR 4e-5, epochs_in_file); the RL stages stay proposed.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797177783.969173,
+     "status": "running",
+     "note": "User 2026-12-13 \"stage the files and launch the r sweep\", then \"just start these runs\". Unit olmicro27b-sft-b20k-r025-us-east5.service (OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r025.json, REGION us-east5, EXPERIMENT olmicro27b-sft-b20k-r025-us-east5, MAX_SLICES 1, ACCS v6e-32,v5p-64, YIELD_TO the overlong-filter B=20K RL-Zero driver on v6e-32/v5p-64); Jobman olmicro27b-sft-b20k-r025-us-east5 ACTIVE; harness key olmicro-27b-sft-b20k-r025-east5. Data staged into rebecca_east5 from the r100 slice. No chip-hour cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797177946.7520008,
+     "status": "running",
+     "by": "user-session",
+     "note": "User 2026-12-13 \"yes, move them to central1\" (offered because us-east5 had no free v6e-32 for r025/r050 while five us-central1-b v6e-32 sat idle). Moved before any training: the us-east5 supervisor had claimed a slice at 16:04Z (CLONE), released by pausing Jobman olmicro27b-sft-b20k-r025-us-east5. Now unit olmicro27b-sft-b20k-r025-us-central1.service, Jobman olmicro27b-sft-b20k-r025-us-central1, data staged into rebecca_central1, experiment key olmicro-27b-sft-b20k-r025-east5 -> olmicro-27b-sft-b20k-r025-central1. The RL stage from this checkpoint then runs in us-central1 too."
+    },
+    {
+     "at": 1797242689.2111099,
+     "status": "done",
+     "note": "r025 SFT finished 117/117 updates in us-central1 (supervisor DONE 2026-12-14T09:41Z, final loss 0.268); epoch checkpoints at 39/78/117 updates",
+     "by": "orchestrator:w20261214-020429"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797177783.9691668,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-b20k-r025",
+   "title": "OLMicro-2.7B RL on all B=20K problems from the r=0.25 SFT epoch-3 checkpoint (400 steps, 16K responses, overlong filtering); RL stage of the r sweep",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-b20k-r025-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [
+    "olmicro-27b-sft-b20k-r025"
+   ],
+   "launch": "R=/home/chenyenru/repo/sft-rl-code; AN=$R/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis; O=$AN/olmicro-rl-sftinit-b20k-r025-c1; mkdir -p $O; cd $R/experiments/olmicro/tpu-parity/tools && setsid nohup /home/chenyenru/anaconda3/bin/python3.10 rl_driver.py $AN/olmicro-rl/bundle $O --run olmicro27b-rl-sftinit-b20k-r025-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r025-lr4e-05/checkpoints/468/model_params --num-batches 400 --max-target 17408 --data $AN/olmicro-pool-v1/rl-b20000.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf >> $O/nohup.out 2>&1 < /dev/null &",
+   "why": "RL stage of the r sweep at B=20K, r=0.25: math RL on all 20,000 problems from the r SFT epoch-3 checkpoint, overlong filtering, 400 steps. User 2026-12-13 \"start RL stages when each SFT finishes\": start as soon as olmicro-27b-sft-b20k-r025 is done (no RL-Zero stability gate). Before launching, check experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r025-us-central1/supervisor-status.json shows run olmicro27b-sft-b20k-r025-lr4e-05 DONE at 117 updates (epoch-3 checkpoint dir 468 = 117 x 4 microbatches, fsdp32-pdbs1; Codex c20261213-081437 verified the path). After launch, restart rl_auto_eval.py so its RUNS (which list this run) load. Estimate ~2,500 chip-h, no cap.",
+   "history": [
+    {
+     "at": 1797158249.7804983,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". RL stage of the r=0.25 point: RL trains on all 20K problems at every r (overlap design), recipe identical to olmicro-27b-rlzero-b20k-of-east5 (r=0) and olmicro-27b-rl-sftinit-b20k-east5 (r=1). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Gate: start only once the overlong-filter RL-Zero B=20K run stays stable past the step ~60-120 region where the unfiltered math RL-Zero runs collapsed. Estimate as the r=1 run: 400 steps x ~9 min x 32 chips ~1,900 chip-h plus spot restarts.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178229.7037716,
+     "status": "proposed",
+     "note": "Region: the r025 SFT moved to us-central1 before training (user 2026-12-13 \"yes, move them to central1\"), so this RL stage runs in us-central1 from gs://rebecca_central1/olmicro-label-budget/sft/olmicro27b-sft-b20k-r025-lr4e-05/checkpoints/<epoch-3 dir> (rl_driver.py --region us-central1, out <analysis>/olmicro-rl-sftinit-b20k-r025-c1). Not auto: waiting on the user (start each RL stage when its SFT epoch 3 is saved, or after the overlong-filter RL-Zero gate).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178460.0159645,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key None -> 'olmicro-27b-rl-sftinit-b20k-r025-c1'; launch set to the exact rl_driver.py command (run olmicro27b-rl-sftinit-b20k-r025-c1-16k-20261213, init olmicro-label-budget/sft/olmicro27b-sft-b20k-r025-lr4e-05/checkpoints/468/model_params, us-central1) for user 2026-12-13 \"start RL stages when each SFT finishes\"."
+    },
+    {
+     "at": 1797178460.2645252,
+     "status": "ready",
+     "note": "User 2026-12-13: \"start RL stages when each SFT finishes\". Starts when olmicro-27b-sft-b20k-r025 is done, per the launch field (est ~2,500 chip-h, no cap).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178764.7921116,
+     "status": "ready",
+     "by": "user-session",
+     "note": "launch now holds only the shell command (bash -n clean); the precondition moved to why, which no longer carries the superseded RL-Zero stability gate (Codex c20261213-081437)."
+    },
+    {
+     "at": 1797242689.3331218,
+     "status": "running",
+     "note": "r025 SFT done 117/117 (status DONE 09:41Z); launching rl_driver per launch field (user 2026-12-13 'start RL stages when each SFT finishes')",
+     "by": "orchestrator:w20261214-020429"
+    },
+    {
+     "at": 1797511574.6092088,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797242689.3331177,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-sft-b20k-r075",
+   "title": "OLMicro-2.7B SFT at share r=0.75 of B=20K: first 15000 rows of the pool (traces), LR 4e-5, 3 epochs; SFT stage of the r sweep",
+   "status": "blocked",
+   "experiment": "olmicro-27b-sft-b20k-r075-east5",
+   "est_chip_hours": 150.0,
+   "depends_on": [],
+   "launch": "To build: sft-b20000-r075.jsonl = the first 15000 lines of olmicro-pool-v1/sft-b20000-r1.jsonl (a pool prefix, so it keeps the source mix to within ~1 row per source; 117 updates per epoch at batch 128), uploaded from a us-east5 host; recipe-olmicro27b-sft-b20k-r075.json = recipe-olmicro27b-sft-b20k.json with that file, training_rows 15000, learning_rates [4e-5] only, 3 epochs. Run: OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r075.json OLMICRO_SFT_REGION=us-east5 python3 experiments/olmicro/label-budget/sft/supervise_sft.py run (register first). Eval every epoch under olmicro-label-budget-math-v1 (bfa94f857fc4); the epoch-3 checkpoint initializes the RL stage. No cap.",
+   "why": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". SFT stage of the r=0.75 point of the r sweep at B=20K (r=0 RL-Zero and r=1 SFT-then-RL already run). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Same SFT recipe as the r=1 LR 4e-5 run that initialized olmicro-27b-rl-sftinit-b20k-east5, so only the number of traced problems differs. Estimate: training about 0.75 x the B=20K cost per LR (~17 chip-h at 3 epochs, from ~5.7 chip-h per epoch) plus 3 epoch evals at ~45 chip-h each.",
+   "history": [
+    {
+     "at": 1797158249.9299123,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". SFT stage of the r=0.75 point of the r sweep at B=20K (r=0 RL-Zero and r=1 SFT-then-RL already run). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Same SFT recipe as the r=1 LR 4e-5 run that initialized olmicro-27b-rl-sftinit-b20k-east5, so only the number of traced problems differs. Estimate: training about 0.75 x the B=20K cost per LR (~17 chip-h at 3 epochs, from ~5.7 chip-h per epoch) plus 3 epoch evals at ~45 chip-h each.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797164796.8996432,
+     "status": "proposed",
+     "note": "Data order (user 2026-12-13 \"Reshuffle every epoch\"): each epoch sees a new full permutation of its k rows (seeds 42, 43, 44), written into the training file as 3 orders back to back, read once by MaxText (num_epoch=1, shuffle off, so the resume skip is unchanged). Not the enable_data_shuffling flag: MaxText streams the JSONL and IterableDataset.shuffle mixes only within a 1,000-row buffer (toy test, datasets 5.2.0, 20K rows, 8 hosts: corr 0.992 with file order, rows move at most ~990 earlier). Needs a recipe flag in run_sft.py and the 3-order files; not built.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797169259.4127069,
+     "status": "proposed",
+     "note": "Built 2026-12-13 (user \"Yes, build them\"), supersedes the launch text above: data olmicro-pool-v1-rsweep/sft-b20000-r075-ep3.jsonl (local: runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-pool-v1-rsweep/, data/build_reshuffled_sft.py), sha256 4de5170261c5ab13a2a4a608a99b2e8cd7da6f456610c6cb4b09994c4e07e81e, 44,952 lines: the first 15,000 pool rows, each epoch a new full permutation (seeds 42, 43, 44) trained on its first 14,976 rows (drop_last, 24 dropped per epoch, 0 never trained), then an untrained 24-row tail; 117 updates per epoch, 351 total. Recipe sft/recipe-olmicro27b-sft-b20k-r075.json (epochs_in_file: run_sft.py checks the layout, MaxText num_epoch=1). Launch: stage the file into rebecca_east5 olmicro-label-budget/data/ from a us-east5 host first (controller->host is ingress; sha checked on the host), then supervise_sft.py run with OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r075.json OLMICRO_SFT_REGION=us-east5 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r075-us-east5 OLMICRO_SFT_ACCS=v6e-32,v5p-64 (one 8-host layout, so a resume before the layout pin cannot replay other rows: Codex c20261213-052842/053627, a pre-existing supervisor gap), its own systemd unit and harness/experiments.json entry. Evals: the auto-eval watcher (tpu-parity/tools/mh_auto_eval.py) scans us-central1 only, so the epoch-3 eval needs its own wiring in us-east5.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176948.8883674,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key None -> 'olmicro-27b-sft-b20k-r075-east5' (its own harness entry, unit olmicro27b-sft-b20k-r075-us-east5.service, Jobman olmicro27b-sft-b20k-r075-us-east5), for the launch"
+    },
+    {
+     "at": 1797176978.8627431,
+     "status": "ready",
+     "note": "User 2026-12-13: \"stage the files and launch the r sweep\". SFT stage only, as built (3 epochs, LR 4e-5, epochs_in_file); the RL stages stay proposed.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797177784.2968569,
+     "status": "running",
+     "note": "User 2026-12-13 \"stage the files and launch the r sweep\", then \"just start these runs\". Unit olmicro27b-sft-b20k-r075-us-east5.service (OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r075.json, REGION us-east5, EXPERIMENT olmicro27b-sft-b20k-r075-us-east5, MAX_SLICES 1, ACCS v6e-32,v5p-64, YIELD_TO the overlong-filter B=20K RL-Zero driver on v6e-32/v5p-64); Jobman olmicro27b-sft-b20k-r075-us-east5 ACTIVE; harness key olmicro-27b-sft-b20k-r075-east5. Data staged into rebecca_east5 from the r100 slice. No chip-hour cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797180755.5518794,
+     "status": "running",
+     "by": "user-session",
+     "note": "This us-east5 copy is a fallback: the RL stage olmicro-27b-rl-sftinit-b20k-r075 now starts from the us-central1 copy olmicro-27b-sft-b20k-r075-c1 (decided without the user 2026-12-13, journal), so this copy's epoch-3 checkpoint does not initialize RL unless that decision is reversed. Older launch/why text saying otherwise is superseded."
+    },
+    {
+     "at": 1797511575.1915693,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797177784.2968493,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-b20k-r075",
+   "title": "OLMicro-2.7B RL on all B=20K problems from the r=0.75 SFT epoch-3 checkpoint (400 steps, 16K responses, overlong filtering); RL stage of the r sweep",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-b20k-r075-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [
+    "olmicro-27b-sft-b20k-r075-c1"
+   ],
+   "launch": "R=/home/chenyenru/repo/sft-rl-code; AN=$R/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis; O=$AN/olmicro-rl-sftinit-b20k-r075-c1; mkdir -p $O; cd $R/experiments/olmicro/tpu-parity/tools && setsid nohup /home/chenyenru/anaconda3/bin/python3.10 rl_driver.py $AN/olmicro-rl/bundle $O --run olmicro27b-rl-sftinit-b20k-r075-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r075-lr4e-05/checkpoints/1404/model_params --num-batches 400 --max-target 17408 --data $AN/olmicro-pool-v1/rl-b20000.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf >> $O/nohup.out 2>&1 < /dev/null &",
+   "why": "RL stage of the r sweep at B=20K, r=0.75: math RL on all 20,000 problems from the r SFT epoch-3 checkpoint, overlong filtering, 400 steps. User 2026-12-13 \"start RL stages when each SFT finishes\": start as soon as olmicro-27b-sft-b20k-r075-c1 (the us-central1 copy) is done (no RL-Zero stability gate). Before launching, check experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r075-us-central1/supervisor-status.json shows run olmicro27b-sft-b20k-r075-lr4e-05 DONE at 351 updates (epoch-3 checkpoint dir 1404 = 351 x 4 microbatches, fsdp32-pdbs1; Codex c20261213-081437 verified the path). After launch, restart rl_auto_eval.py so its RUNS (which list this run) load. Estimate ~2,500 chip-h, no cap.",
+   "history": [
+    {
+     "at": 1797158250.0705695,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"For the experiment we want to establish a trend, so I think it will be varying the portion from the mixture sft can access\". RL stage of the r=0.75 point: RL trains on all 20K problems at every r (overlap design), recipe identical to olmicro-27b-rlzero-b20k-of-east5 (r=0) and olmicro-27b-rl-sftinit-b20k-east5 (r=1). design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP; overlap design, user 2026-12-13 \"Yes, update the doc\"). Gate: start only once the overlong-filter RL-Zero B=20K run stays stable past the step ~60-120 region where the unfiltered math RL-Zero runs collapsed. Estimate as the r=1 run: 400 steps x ~9 min x 32 chips ~1,900 chip-h plus spot restarts.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178230.0200202,
+     "status": "proposed",
+     "note": "Region: us-east5 (its SFT runs there), init from gs://rebecca_east5/olmicro-label-budget/sft/olmicro27b-sft-b20k-r075-lr4e-05/checkpoints/<epoch-3 dir>. Not auto: waiting on the user (start each RL stage when its SFT epoch 3 is saved, or after the overlong-filter RL-Zero gate).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178460.0652356,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key None -> 'olmicro-27b-rl-sftinit-b20k-r075-east5'; launch set to the exact rl_driver.py command (run olmicro27b-rl-sftinit-b20k-r075-e5-16k-20261213, init olmicro-label-budget/sft/olmicro27b-sft-b20k-r075-lr4e-05/checkpoints/1404/model_params, us-east5) for user 2026-12-13 \"start RL stages when each SFT finishes\"."
+    },
+    {
+     "at": 1797178460.445986,
+     "status": "ready",
+     "note": "User 2026-12-13: \"start RL stages when each SFT finishes\". Starts when olmicro-27b-sft-b20k-r075 is done, per the launch field (est ~2,500 chip-h, no cap).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178764.794944,
+     "status": "ready",
+     "by": "user-session",
+     "note": "launch now holds only the shell command (bash -n clean); the precondition moved to why, which no longer carries the superseded RL-Zero stability gate (Codex c20261213-081437)."
+    },
+    {
+     "at": 1797180503.8826492,
+     "status": "ready",
+     "by": "user-session",
+     "note": "Decided without the user (journal): this RL stage starts from the us-central1 SFT copy olmicro-27b-sft-b20k-r075-c1 (checkpoint dir 1404 in rebecca_central1), run olmicro27b-rl-sftinit-b20k-r075-c1-16k-20261213, us-central1 v6e-32/v6e-64. Was {'experiment': 'olmicro-27b-rl-sftinit-b20k-r075-east5', 'depends_on': ['olmicro-27b-sft-b20k-r075']}. Reverse: point experiment/launch/depends_on back at the us-east5 copy."
+    },
+    {
+     "at": 1797180535.1425116,
+     "status": "ready",
+     "note": "asked: Decided while you were away: the r=0.75 and r=1 RL stages start from the us-central1 SFT copies (us-east5 kept getting preempted); the us-east5 copies keep training as fallbacks. Keep it that way, or also run RL from the us-east5 copies (+~2,500 chip-h each)?",
+     "by": "user-session"
+    },
+    {
+     "at": 1797244574.5523047,
+     "status": "running",
+     "note": "SFT olmicro-27b-sft-b20k-r075-c1 DONE 351/351 (status file, supervisor.log 10:17:33Z). Launched per launch field (user 2026-12-13 'start RL stages when each SFT finishes'), via systemd-run --user so the driver survives the orchestrator unit's exit.",
+     "by": "orchestrator:w20261214-023519"
+    },
+    {
+     "at": 1797511575.8586864,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "question": "Decided while you were away: the r=0.75 and r=1 RL stages start from the us-central1 SFT copies (us-east5 kept getting preempted); the us-east5 copies keep training as fallbacks. Keep it that way, or also run RL from the us-east5 copies (+~2,500 chip-h each)?",
+   "started_at": 1797244574.5523033,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-sft-b20k-r100",
+   "title": "OLMicro-2.7B SFT at share r=1 of B=20K, reshuffled each epoch: all 20000 pool rows, LR 4e-5, 3 epochs (redo of the fixed-order r=1 SFT)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-sft-b20k-r100-east5",
+   "est_chip_hours": 150.0,
+   "depends_on": [],
+   "launch": "To build: olmicro-pool-v1/sft-b20000-r100-ep3.jsonl = 3 full permutations (seeds 42, 43, 44) of sft-b20000-r1.jsonl back to back (60000 lines, 156 updates per epoch at batch 128), staged from a us-east5 host; recipe-olmicro27b-sft-b20k-r100.json = recipe-olmicro27b-sft-b20k.json with that file, learning_rates [4e-5] and the epochs-in-file flag; supervise_sft.py with OLMICRO_SFT_RECIPE set to it, us-east5.",
+   "why": "User 2026-12-13 \"Reshuffle every epoch\" for the r sweep. The r=1 point (olmicro-27b-sft-b20k, LR 4e-5) trained in one fixed order every epoch; rerunning it with the same per-epoch reshuffle as r=0.25/0.5/0.75 keeps data order out of the r comparison. Design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP).",
+   "history": [
+    {
+     "at": 1797164796.9641953,
+     "status": "proposed",
+     "note": "User 2026-12-13 \"Reshuffle every epoch\" for the r sweep. The r=1 point (olmicro-27b-sft-b20k, LR 4e-5) trained in one fixed order every epoch; rerunning it with the same per-epoch reshuffle as r=0.25/0.5/0.75 keeps data order out of the r comparison. Design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797164797.102871,
+     "status": "proposed",
+     "note": "asked: Rerun r=1 with per-epoch reshuffling (~150 SFT + ~2,500 RL chip-h) so all r points share one data order? The fixed-order r=1 run would stay as a reference.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797169259.4641733,
+     "status": "proposed",
+     "note": "Built 2026-12-13 (user \"Yes, build them\"), supersedes the launch text above: data olmicro-pool-v1-rsweep/sft-b20000-r100-ep3.jsonl (local: runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-pool-v1-rsweep/, data/build_reshuffled_sft.py), sha256 5c7a7eeb834b49924ee98c658afbb78cafbee0d8b779a90d7ac597a7e52293eb, 59,936 lines: the first 20,000 pool rows, each epoch a new full permutation (seeds 42, 43, 44) trained on its first 19,968 rows (drop_last, 32 dropped per epoch, 0 never trained), then an untrained 32-row tail; 156 updates per epoch, 468 total. Recipe sft/recipe-olmicro27b-sft-b20k-r100.json (epochs_in_file: run_sft.py checks the layout, MaxText num_epoch=1). Launch: stage the file into rebecca_east5 olmicro-label-budget/data/ from a us-east5 host first (controller->host is ingress; sha checked on the host), then supervise_sft.py run with OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r100.json OLMICRO_SFT_REGION=us-east5 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r100-us-east5 OLMICRO_SFT_ACCS=v6e-32,v5p-64 (one 8-host layout, so a resume before the layout pin cannot replay other rows: Codex c20261213-052842/053627, a pre-existing supervisor gap), its own systemd unit and harness/experiments.json entry. Evals: the auto-eval watcher (tpu-parity/tools/mh_auto_eval.py) scans us-central1 only, so the epoch-3 eval needs its own wiring in us-east5.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176948.9117,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key 'olmicro-27b-sft-b20k' -> 'olmicro-27b-sft-b20k-r100-east5' (its own harness entry, unit olmicro27b-sft-b20k-r100-us-east5.service, Jobman olmicro27b-sft-b20k-r100-us-east5), for the launch"
+    },
+    {
+     "at": 1797176978.5165033,
+     "status": "proposed",
+     "note": "user answered 'Rerun r=1 with per-epoch reshuffling (~150 SFT + ~2,500 RL chip-h) so all r points share one data order? The fixed-order r=1 run would stay as a reference.': User 2026-12-13: \"stage the files and launch the r sweep\" (the r100 reshuffled file is one of the four built files): rerun r=1 with per-epoch reshuffling; the fixed-order r=1 run stays as a reference.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176978.9645112,
+     "status": "ready",
+     "note": "User 2026-12-13: \"stage the files and launch the r sweep\". SFT stage only, as built (3 epochs, LR 4e-5, epochs_in_file); the RL stages stay proposed.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797177253.6390896,
+     "status": "running",
+     "note": "User 2026-12-13 \"stage the files and launch the r sweep\". Unit olmicro27b-sft-b20k-r100-us-east5.service (OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r100.json, REGION us-east5, EXPERIMENT olmicro27b-sft-b20k-r100-us-east5, MAX_SLICES 1, ACCS v6e-32,v5p-64, YIELD_TO the overlong-filter B=20K RL-Zero driver on v6e-32/v5p-64); Jobman olmicro27b-sft-b20k-r100-us-east5 ACTIVE; harness key olmicro-27b-sft-b20k-r100-east5. Started first: its first slice stages all four files into rebecca_east5 (Codex c20261213-074930), then r025/r050/r075 start. No chip-hour cap (estimate ~80 training + evals).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797180755.5518968,
+     "status": "running",
+     "by": "user-session",
+     "note": "This us-east5 copy is a fallback: the RL stage olmicro-27b-rl-sftinit-b20k-r100 now starts from the us-central1 copy olmicro-27b-sft-b20k-r100-c1 (decided without the user 2026-12-13, journal), so this copy's epoch-3 checkpoint does not initialize RL unless that decision is reversed. Older launch/why text saying otherwise is superseded."
+    },
+    {
+     "at": 1797511576.7421656,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797177253.6390865,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-b20k-r100",
+   "title": "OLMicro-2.7B RL on all B=20K problems from the reshuffled r=1 SFT epoch-3 checkpoint (400 steps, 16K responses, overlong filtering), us-central1 (from the us-central1 SFT copy)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-b20k-r100-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [
+    "olmicro-27b-sft-b20k-r100-c1"
+   ],
+   "launch": "R=/home/chenyenru/repo/sft-rl-code; AN=$R/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis; O=$AN/olmicro-rl-sftinit-b20k-r100-c1; mkdir -p $O; cd $R/experiments/olmicro/tpu-parity/tools && setsid nohup /home/chenyenru/anaconda3/bin/python3.10 rl_driver.py $AN/olmicro-rl/bundle $O --run olmicro27b-rl-sftinit-b20k-r100-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r100-lr4e-05/checkpoints/1872/model_params --num-batches 400 --max-target 17408 --data $AN/olmicro-pool-v1/rl-b20000.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf >> $O/nohup.out 2>&1 < /dev/null &",
+   "why": "RL stage of the r sweep at B=20K, r=1: math RL on all 20,000 problems from the r SFT epoch-3 checkpoint, overlong filtering, 400 steps. User 2026-12-13 \"start RL stages when each SFT finishes\": start as soon as olmicro-27b-sft-b20k-r100-c1 (the us-central1 copy) is done (no RL-Zero stability gate). Before launching, check experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r100-us-central1/supervisor-status.json shows run olmicro27b-sft-b20k-r100-lr4e-05 DONE at 468 updates (epoch-3 checkpoint dir 1872 = 468 x 4 microbatches, fsdp32-pdbs1; Codex c20261213-081437 verified the path). After launch, restart rl_auto_eval.py so its RUNS (which list this run) load. Estimate ~2,500 chip-h, no cap.",
+   "history": [
+    {
+     "at": 1797164797.0356386,
+     "status": "proposed",
+     "note": "User 2026-12-13 \"Reshuffle every epoch\" for the r sweep. The r=1 point (olmicro-27b-sft-b20k, LR 4e-5) trained in one fixed order every epoch; rerunning it with the same per-epoch reshuffle as r=0.25/0.5/0.75 keeps data order out of the r comparison. Design doc \"OLMicro SFT-then-RLVR under a label budget\" (https://claude.ai/artifact/Y6pSDKLGVgbs3gRLtadTGP). RL stage: same RL recipe as the other r points; same gate as olmicro-27b-rl-sftinit-b20k-r050 (a stable overlong-filter RL-Zero).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178230.2093139,
+     "status": "proposed",
+     "note": "Region: us-east5 (its SFT runs there), init from gs://rebecca_east5/olmicro-label-budget/sft/olmicro27b-sft-b20k-r100-lr4e-05/checkpoints/<epoch-3 dir>. Not auto: waiting on the user (start each RL stage when its SFT epoch 3 is saved, or after the overlong-filter RL-Zero gate).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178460.0899727,
+     "status": "proposed",
+     "by": "user-session",
+     "note": "experiment key 'olmicro-27b-rl-sftinit-b20k-east5' -> 'olmicro-27b-rl-sftinit-b20k-r100-east5'; launch set to the exact rl_driver.py command (run olmicro27b-rl-sftinit-b20k-r100-e5-16k-20261213, init olmicro-label-budget/sft/olmicro27b-sft-b20k-r100-lr4e-05/checkpoints/1872/model_params, us-east5) for user 2026-12-13 \"start RL stages when each SFT finishes\"."
+    },
+    {
+     "at": 1797178460.5395796,
+     "status": "ready",
+     "note": "User 2026-12-13: \"start RL stages when each SFT finishes\". Starts when olmicro-27b-sft-b20k-r100 is done, per the launch field (est ~2,500 chip-h, no cap).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797178764.7962105,
+     "status": "ready",
+     "by": "user-session",
+     "note": "launch now holds only the shell command (bash -n clean); the precondition moved to why, which no longer carries the superseded RL-Zero stability gate (Codex c20261213-081437)."
+    },
+    {
+     "at": 1797180503.9037507,
+     "status": "ready",
+     "by": "user-session",
+     "note": "Decided without the user (journal): this RL stage starts from the us-central1 SFT copy olmicro-27b-sft-b20k-r100-c1 (checkpoint dir 1872 in rebecca_central1), run olmicro27b-rl-sftinit-b20k-r100-c1-16k-20261213, us-central1 v6e-32/v6e-64. Was {'experiment': 'olmicro-27b-rl-sftinit-b20k-r100-east5', 'depends_on': ['olmicro-27b-sft-b20k-r100']}. Reverse: point experiment/launch/depends_on back at the us-east5 copy."
+    },
+    {
+     "at": 1797180755.5518477,
+     "status": "ready",
+     "by": "user-session",
+     "note": "title: region now us-central1 (was 'OLMicro-2.7B RL on all B=20K problems from the reshuffled r=1 SFT epoch-3 checkpoint (400 steps, 16K responses, overlong filtering), us-east5'); Codex c20261213-084854"
+    },
+    {
+     "at": 1797511577.5862727,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "olmicro-27b-rl-sftinit-full-ep2-c1",
+   "title": "OLMicro-2.7B math full-pool RL from full-pool SFT lr4e-5 epoch 2, us-central1",
+   "status": "blocked",
+   "experiment": "olmicro-27b-rl-sftinit-full-ep2-c1",
+   "est_chip_hours": 2500.0,
+   "depends_on": [],
+   "launch": "cd experiments/olmicro/tpu-parity/tools && setsid nohup python3 rl_driver.py <analysis>/olmicro-rl/bundle <analysis>/olmicro-rl-sftinit-full-lr4e-5-ep2-c1 --run olmicro27b-rl-sftinit-full-lr4e-5-ep2-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-full-lr4e-05/checkpoints/3608/model_params --num-batches 400 --max-target 17408 --data <analysis>/olmicro-pool-v1/pool.parquet --region us-central1 --accs v6e-32,v6e-64 --cap inf --max-wait-h inf",
+   "why": "User 2026-12-13 'start it now from epoch 2' (math full SFT -> RLVR arm; full-pool SFT epoch 3 not done). Codex c20261213-073217 (no blocker with --cap inf). Est ~400 steps x ~10-15 min x 32 chips; no cap.",
+   "history": [
+    {
+     "at": 1797176118.0770445,
+     "status": "proposed",
+     "note": "User 2026-12-13 'start it now from epoch 2' (math full SFT -> RLVR arm; full-pool SFT epoch 3 not done). Codex c20261213-073217 (no blocker with --cap inf). Est ~400 steps x ~10-15 min x 32 chips; no cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176118.2907288,
+     "status": "ready",
+     "note": "User 2026-12-13 in session: 'start it now from epoch 2'",
+     "by": "user-session"
+    },
+    {
+     "at": 1797176118.5657372,
+     "status": "running",
+     "note": "driver launched by the user session",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511578.014269,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797176118.565728,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-sft-b20k-r075-c1",
+   "title": "OLMicro-2.7B r-sweep SFT r=0.75 at B=20K, us-central1 copy (same recipe and data as olmicro-27b-sft-b20k-r075 in us-east5)",
+   "status": "done",
+   "experiment": "olmicro-27b-sft-b20k-r075-central1",
+   "est_chip_hours": 150.0,
+   "depends_on": [],
+   "launch": "systemctl --user enable --now olmicro27b-sft-b20k-r075-us-central1.service (OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r075.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r075-us-central1 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32, yield to the central1 RL-Zero drivers; Jobman olmicro27b-sft-b20k-r075-us-central1; data staged into rebecca_central1 from its first central1 slice with stage_rsweep.sh)",
+   "why": "User 2026-12-13: \"have r075 and r100 run in both east5 and central1 as two separate copies\" (us-east5 v6e-32s were preempted en masse ~16:06-16:15Z). Same run name olmicro27b-sft-b20k-r075-lr4e-05 in a different bucket; 351 updates, ~60 chip-h without preemption. No cap.",
+   "history": [
+    {
+     "at": 1797179095.6743612,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"have r075 and r100 run in both east5 and central1 as two separate copies\" (us-east5 v6e-32s were preempted en masse ~16:06-16:15Z). Same run name olmicro27b-sft-b20k-r075-lr4e-05 in a different bucket; 351 updates, ~60 chip-h without preemption. No cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797179095.734784,
+     "status": "ready",
+     "note": "User 2026-12-13: \"have r075 and r100 run in both east5 and central1 as two separate copies\".",
+     "by": "user-session"
+    },
+    {
+     "at": 1797179101.12603,
+     "status": "ready",
+     "by": "user-session",
+     "note": "title typo fixed (r value)"
+    },
+    {
+     "at": 1797179108.7032578,
+     "status": "running",
+     "note": "User 2026-12-13 \"have r075 and r100 run in both east5 and central1 as two separate copies\". Unit olmicro27b-sft-b20k-r075-us-central1.service, Jobman olmicro27b-sft-b20k-r075-us-central1 ACTIVE.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797244574.4964914,
+     "status": "done",
+     "note": "DONE 351/351 updates at 2026-12-14T10:17:33Z (loss 0.283), us-central1; epoch-3 checkpoint dir 1404 initializes the RL stage.",
+     "by": "orchestrator:w20261214-023519"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797179108.703252,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-27b-sft-b20k-r100-c1",
+   "title": "OLMicro-2.7B r-sweep SFT r=1 at B=20K, us-central1 copy (same recipe and data as olmicro-27b-sft-b20k-r100 in us-east5)",
+   "status": "blocked",
+   "experiment": "olmicro-27b-sft-b20k-r100-central1",
+   "est_chip_hours": 150.0,
+   "depends_on": [],
+   "launch": "systemctl --user enable --now olmicro27b-sft-b20k-r100-us-central1.service (OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r100.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r100-us-central1 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32, yield to the central1 RL-Zero drivers; Jobman olmicro27b-sft-b20k-r100-us-central1; data staged into rebecca_central1 from its first central1 slice with stage_rsweep.sh)",
+   "why": "User 2026-12-13: \"have r075 and r100 run in both east5 and central1 as two separate copies\" (us-east5 v6e-32s were preempted en masse ~16:06-16:15Z). Same run name olmicro27b-sft-b20k-r100-lr4e-05 in a different bucket; 468 updates, ~80 chip-h without preemption. No cap.",
+   "history": [
+    {
+     "at": 1797179095.801731,
+     "status": "proposed",
+     "note": "User 2026-12-13: \"have r075 and r100 run in both east5 and central1 as two separate copies\" (us-east5 v6e-32s were preempted en masse ~16:06-16:15Z). Same run name olmicro27b-sft-b20k-r100-lr4e-05 in a different bucket; 468 updates, ~80 chip-h without preemption. No cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797179095.8705614,
+     "status": "ready",
+     "note": "User 2026-12-13: \"have r075 and r100 run in both east5 and central1 as two separate copies\".",
+     "by": "user-session"
+    },
+    {
+     "at": 1797179101.126054,
+     "status": "ready",
+     "by": "user-session",
+     "note": "title typo fixed (r value)"
+    },
+    {
+     "at": 1797179108.8692348,
+     "status": "running",
+     "note": "User 2026-12-13 \"have r075 and r100 run in both east5 and central1 as two separate copies\". Unit olmicro27b-sft-b20k-r100-us-central1.service, Jobman olmicro27b-sft-b20k-r100-us-central1 ACTIVE.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797511578.2582674,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "started_at": 1797179108.8692293,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "olmicro-rl-fill-evals",
+   "title": "OLMicro RL fill evals: every 10-step pin (not multiples of 50) on spare v6e-32s only, same protocols as the every-50 evals",
+   "status": "proposed",
+   "experiment": "olmicro-rl-auto-eval",
+   "est_chip_hours": 3000.0,
+   "depends_on": [],
+   "launch": "rl_auto_eval.py fill mode (FILL_PERIOD 10, FILL_MAX 8 per region, reserve 1, --max-wait-h 0.5 per fill driver); the running rl_auto_eval.py process launches them",
+   "why": "User 2026-12-13 ~16:25Z (going to bed): 'you should take charge as a coordinator in making sure the experiments are running smoothly, ALL TPUS are utilized (except the v4). in cases where there's still slots after assinging the training, run eval on the TPU'. Est ~3,000 chip-h over the next days, only on slices that would otherwise sit idle.",
+   "history": [
+    {
+     "at": 1797179149.1471436,
+     "status": "proposed",
+     "note": "User 2026-12-13 ~16:25Z (going to bed): 'you should take charge as a coordinator in making sure the experiments are running smoothly, ALL TPUS are utilized (except the v4). in cases where there's still slots after assinging the training, run eval on the TPU'. Est ~3,000 chip-h over the next days, only on slices that would otherwise sit idle.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval"
+  },
+  {
+   "id": "olmicro-base-difficulty-b20k",
+   "title": "OLMicro-2.7B base difficulty of the B=20K SFT problems: 4 samples per problem (80,000) at RL-Zero sampling (T 1.0, top-p 1.0, 16K), per-problem pass rate",
+   "status": "blocked",
+   "experiment": "olmicro-base-difficulty-b20k",
+   "est_chip_hours": 800.0,
+   "depends_on": [],
+   "launch": "detached mh_auto_eval.py --region us-east5 --labels-file experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-difficulty/data/labels.json --base experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-difficulty/watch --max-launches 20 --yield-to experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-b20k-of-east5 (8 partition labels base-difficulty-b20k-p0..p7, protocols built by experiments/olmicro/label-budget/eval/build_difficulty_protocol.py; v6e-32 mh_eval_driver or v6e-8 eval_driver, training first)",
+   "why": "User 2026-12-14 in the OLMicro SFT-vs-RL coordinator session chose 'All 20K \u00d7 4' (over '2K \u00d7 8'): per-problem base-model difficulty for data selection, beside SFT trace length. Estimate 800 chip-h is unmeasured (range ~400-1,500: base eval made ~18M tokens in ~77 v6e-8 chip-h; 80K samples x ~4-5K tokens); refined after the first shards.",
+   "history": [
+    {
+     "at": 1797233525.7021186,
+     "status": "proposed",
+     "note": "User 2026-12-14 in the OLMicro SFT-vs-RL coordinator session chose 'All 20K \u00d7 4' (over '2K \u00d7 8'): per-problem base-model difficulty for data selection, beside SFT trace length. Estimate 800 chip-h is unmeasured (range ~400-1,500: base eval made ~18M tokens in ~77 v6e-8 chip-h; 80K samples x ~4-5K tokens); refined after the first shards.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797233571.4660234,
+     "status": "running",
+     "note": "detached mh_auto_eval.py --labels-file watcher (own ledger under analysis/olmicro-difficulty/watch); Codex c20261213-232301, -232924",
+     "by": "user-session",
+     "auto_started": true
+    },
+    {
+     "at": 1797511578.4777517,
+     "status": "blocked",
+     "note": "Paused by the user 2026-12-17 ('Yes, pause all'; TPU capacity requests continue). Was running/ready; resume only on the user's word.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "auto": true,
+   "auto_by": "user-session",
+   "question": "The base-difficulty run (80K samples) is estimated at ~800 chip-h, range 400-1,500, refined once the first shards report; OK to run it to completion with no cap?",
+   "started_at": 1797233571.466018,
+   "chip_hours_at_start": 0.0,
+   "ran": true,
+   "auto_started": true
+  },
+  {
+   "id": "olmicro-27b-rl-diffsplit-r0",
+   "title": "OLMicro-2.7B difficulty split R0 (random-disjoint): RL 200 steps on pool rows 10,000-19,999 from the r=0.5 SFT epoch 3",
+   "status": "dropped",
+   "experiment": null,
+   "est_chip_hours": 2600.0,
+   "depends_on": [
+    "olmicro-27b-diffsplit-build",
+    "olmicro-27b-sft-b20k-r050-c1"
+   ],
+   "launch": "rl_driver.py with --init-ckpt the r050 SFT epoch-3 checkpoint, RL data = R0 RL parquet, r-sweep RL recipe (DAPO, drgrpo, 32x8, LR 1e-6, 16,384 tokens, overlong filtering), --num-batches 200; evals at RL steps 50/100/200 + reuse the SFT ep3 eval; see experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md",
+   "why": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 200 steps x 12 chip-h (measured RL-from-SFT rate) + evals.",
+   "history": [
+    {
+     "at": 1797236803.5384831,
+     "status": "proposed",
+     "note": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 200 steps x 12 chip-h (measured RL-from-SFT rate) + evals.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797236823.513531,
+     "status": "dropped",
+     "note": "wrong dependency id (olmicro-27b-sft-b20k-r050-c1 does not exist); replaced by olmicro-27b-rl-diffsplit-r0-rl",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "olmicro-27b-sft-diffsplit-r1",
+   "title": "OLMicro-2.7B difficulty split R1 (routed): SFT on the 10,000 hardest B=20K problems, lr 4e-5, 3 epochs",
+   "status": "proposed",
+   "experiment": null,
+   "est_chip_hours": 200.0,
+   "depends_on": [
+    "olmicro-27b-diffsplit-build"
+   ],
+   "launch": "supervise_sft.py with the R1 SFT file (r-sweep SFT recipe: reshuffled per epoch, 17,408 tokens, fp32 weights), plus the epoch-3 math eval; see experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md",
+   "why": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 150 SFT (plan basis with spot overhead) + 50 eval.",
+   "history": [
+    {
+     "at": 1797236803.5802996,
+     "status": "proposed",
+     "note": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 150 SFT (plan basis with spot overhead) + 50 eval.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "olmicro-27b-rl-diffsplit-r1",
+   "title": "OLMicro-2.7B difficulty split R1 (routed): RL 200 steps on the 10,000 easiest B=20K problems from the R1 SFT epoch 3",
+   "status": "proposed",
+   "experiment": null,
+   "est_chip_hours": 2600.0,
+   "depends_on": [
+    "olmicro-27b-sft-diffsplit-r1"
+   ],
+   "launch": "rl_driver.py with --init-ckpt the R1 SFT epoch-3 checkpoint, RL data = R1 RL parquet, same recipe as R0, --num-batches 200; evals at RL steps 50/100/200; see experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md",
+   "why": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 200 steps x 12 chip-h + evals.",
+   "history": [
+    {
+     "at": 1797236803.6220329,
+     "status": "proposed",
+     "note": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 200 steps x 12 chip-h + evals.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "olmicro-27b-diffsplit-build",
+   "title": "OLMicro-2.7B difficulty split: build the R0/R1 split files (no TPU; est nominal)",
+   "status": "proposed",
+   "experiment": null,
+   "est_chip_hours": 1.0,
+   "depends_on": [
+    "olmicro-base-difficulty-b20k"
+   ],
+   "launch": "a builder like data/build_reshuffled_sft.py reading the base-difficulty per_problem.parquet: R1 SFT = 10K hardest B=20K problems by base pass rate (ties: trace length, then hash), R1 RL = the other 10K; R0 SFT = existing r050 set (pool rows 0-9,999), R0 RL = rows 10,000-19,999; Codex review; see experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md",
+   "why": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md ('B: 2 arms, 200 steps').",
+   "history": [
+    {
+     "at": 1797236809.9331973,
+     "status": "proposed",
+     "note": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md ('B: 2 arms, 200 steps').",
+     "by": "user-session"
+    }
+   ],
+   "kind": "analysis"
+  },
+  {
+   "id": "olmicro-27b-rl-diffsplit-r0-rl",
+   "title": "OLMicro-2.7B difficulty split R0 (random-disjoint): RL 200 steps on pool rows 10,000-19,999 from the r=0.5 SFT epoch 3",
+   "status": "proposed",
+   "experiment": null,
+   "est_chip_hours": 2600.0,
+   "depends_on": [
+    "olmicro-27b-diffsplit-build",
+    "olmicro-27b-sft-b20k-r050"
+   ],
+   "launch": "rl_driver.py with --init-ckpt the r050 SFT epoch-3 checkpoint (us-central1 copy), RL data = R0 RL parquet, r-sweep RL recipe (DAPO, drgrpo, 32x8, LR 1e-6, 16,384 tokens, overlong filtering), --num-batches 200; evals at RL steps 50/100/200 + reuse the SFT ep3 eval; see experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md",
+   "why": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 200 steps x 12 chip-h (measured RL-from-SFT rate) + evals.",
+   "history": [
+    {
+     "at": 1797236830.7235394,
+     "status": "proposed",
+     "note": "User 2026-12-14 chose option B of experiments/olmicro/label-budget/DESIGN-DIFFICULTY-SPLIT.md. Est: 200 steps x 12 chip-h (measured RL-from-SFT rate) + evals.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
+  },
+  {
+   "id": "qwen35-08b-mix-arms",
+   "title": "Qwen3.5-0.8B full fine-tuning on a mixed 5-domain pool (math, science, OCR, PaperScorer ICLR 2025-26, fifth TBD): full SFT vs full RLVR vs half SFT then half RLVR, with a stage-0 base gate (no looping, base accuracy >~10% per domain)",
+   "status": "dropped",
+   "experiment": null,
+   "est_chip_hours": 900.0,
+   "depends_on": [],
+   "launch": "Not launchable yet: design experiments/qwen3.5-0.8b/mixed-domain-arms/DESIGN.md is unapproved and all experiments are paused (2026-12-17). Stage 0 base gate first (~20 chip-h), then data, then arms A1/A2/A3; launcher not written.",
+   "why": "User 'hobbyist training' notes 2026-12-17: 'Full SFT vs Full RLVR vs Half data on SFT half data on RLVR. Qwen3.5 0.8B ... Do a mixture of problems on all the domains. Get a sense of accuracy on each domain.' Estimate ~620 chip-h unmeasured, ~800-900 with spot churn; estimate, not a cap.",
+   "history": [
+    {
+     "at": 1797530909.2824972,
+     "status": "proposed",
+     "note": "User 'hobbyist training' notes 2026-12-17: 'Full SFT vs Full RLVR vs Half data on SFT half data on RLVR. Qwen3.5 0.8B ... Do a mixture of problems on all the domains. Get a sense of accuracy on each domain.' Estimate ~620 chip-h unmeasured, ~800-900 with spot churn; estimate, not a cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797530909.3389328,
+     "status": "proposed",
+     "note": "asked: Hobbyist mix design (experiments/qwen3.5-0.8b/mixed-domain-arms/DESIGN.md), approve once these are answered: (1) the notes say 5 domains but name 4 (Math, Science, OCR, PaperScorer ICLR 2025-26): what is the fifth? (2) Qwen/Qwen3.5-0.8B-Base or the post-trained Qwen/Qwen3.5-0.8B, or gate both? (3) where does the PaperScorer data come from, and what are its target and input? (4) TPU (MaxText/Tunix; OCR needs a Qwen3.5 vision port) or GPU (Della/Neuronic from your laptop)? (5) which OCR task and source? (6) disjoint SFT/RL halves? (7) teacher for SFT traces? (8) 2,000 problems/domain, 8K cap, gate bar 10 pts above chance for closed-choice domains?",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531417.9078283,
+     "status": "dropped",
+     "note": "Superseded (user 2026-12-17: 'we're doing the training per domain. but then before trying, we want to run eval on a subset of each domain'): replaced by qwen35-08b-domain-subset-eval and qwen35-08b-per-domain-arms; never ran, 0 chip-h",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training",
+   "question": "Hobbyist mix design (experiments/qwen3.5-0.8b/mixed-domain-arms/DESIGN.md), approve once these are answered: (1) the notes say 5 domains but name 4 (Math, Science, OCR, PaperScorer ICLR 2025-26): what is the fifth? (2) Qwen/Qwen3.5-0.8B-Base or the post-trained Qwen/Qwen3.5-0.8B, or gate both? (3) where does the PaperScorer data come from, and what are its target and input? (4) TPU (MaxText/Tunix; OCR needs a Qwen3.5 vision port) or GPU (Della/Neuronic from your laptop)? (5) which OCR task and source? (6) disjoint SFT/RL halves? (7) teacher for SFT traces? (8) 2,000 problems/domain, 8K cap, gate bar 10 pts above chance for closed-choice domains?"
+  },
+  {
+   "id": "qwen35-08b-domain-subset-eval",
+   "title": "Qwen3.5-0.8B stage 0: eval on a subset of each domain (200 dev problems per domain x 5 domains, mixed into one set, plus MATH-500 / GPQA-D / OCR benchmark subsets), Base and post-trained checkpoints, n=4, 8K cap; gate per domain: accuracy >=~10% (10 pts above chance for closed-choice), cap-hit <=10%, end-loop <=5%",
+   "status": "running",
+   "experiment": "qwen35-08b-stage0",
+   "est_chip_hours": 20.0,
+   "depends_on": [],
+   "launch": "Not launchable yet: design experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md unapproved, experiments paused since 2026-12-17, eval data and launcher not built (needs answers on the fifth domain, PaperScorer and OCR sources, platform).",
+   "why": "User 2026-12-17: 'before trying, we want to run eval on a subset of each domain'; notes: 'Make sure the starting model is usable (no looping etc). And have base accuracy > ~10%'. Estimate ~20 chip-h (10-40), unmeasured; estimate, not a cap.",
+   "history": [
+    {
+     "at": 1797531417.9484122,
+     "status": "proposed",
+     "note": "User 2026-12-17: 'before trying, we want to run eval on a subset of each domain'; notes: 'Make sure the starting model is usable (no looping etc). And have base accuracy > ~10%'. Estimate ~20 chip-h (10-40), unmeasured; estimate, not a cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531418.0302715,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md): to build it, (1) the notes say 5 domains but name 4 (Math, Science, OCR, PaperScorer ICLR 2025-26): what is the fifth? (2) Qwen/Qwen3.5-0.8B-Base or the post-trained Qwen/Qwen3.5-0.8B (proposed: eval both)? (3) PaperScorer data source, target (decision/rating) and input (abstract or truncated full text)? (4) run on TPU or GPU (Della/Neuronic)? (5) which OCR task and source? (8) 200 problems per domain, 8K cap, and for closed-choice domains a bar of 10 points above chance? Plus your go-ahead once experiments resume.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531728.6584785,
+     "status": "proposed",
+     "note": "user answered 'Stage-0 subset eval (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md): to build it, (1) the notes say 5 domains but name 4 (Math, Science, OCR, PaperScorer ICLR 2025-26): what is the fifth? (2) Qwen/Qwen3.5-0.8B-Base or the post-trained Qwen/Qwen3.5-0.8B (proposed: eval both)? (3) PaperScorer data source, target (decision/rating) and input (abstract or truncated full text)? (4) run on TPU or GPU (Della/Neuronic)? (5) which OCR task and source? (8) 200 problems per domain, 8K cap, and for closed-choice domains a bar of 10 points above chance? Plus your go-ahead once experiments resume.': Partial, user 2026-12-17: fifth domain 'Charts'; checkpoint 'use the post-trained. the goal now is no longer to start from base model. we're targeting real use cases where people want to finetune model for their specialized tasks'. Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531728.6985383,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) thinking mode by default (non-thinking where it loops), or let the stage-0 table pick each domain's mode; card sampling with presence penalty? (3) PaperScorer data source, target (decision/rating) and input (abstract or truncated full text)? (4) TPU (needs a Qwen3.5 vision port for OCR and charts) or GPU (Della/Neuronic)? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains? Plus your go-ahead once experiments resume.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531916.7445133,
+     "status": "proposed",
+     "note": "user answered \"Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) thinking mode by default (non-thinking where it loops), or let the stage-0 table pick each domain's mode; card sampling with presence penalty? (3) PaperScorer data source, target (decision/rating) and input (abstract or truncated full text)? (4) TPU (needs a Qwen3.5 vision port for OCR and charts) or GPU (Della/Neuronic)? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains? Plus your go-ahead once experiments resume.\": Partial, user 2026-12-17: PaperScorer data = https://huggingface.co/collections/zlab-princeton/paperscorer (design uses skonan/PaperScorer-Text @ c39ba04e, openreview-iclr, accept/reject). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531916.7838323,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) thinking mode by default (non-thinking where it loops), or let the stage-0 table pick each domain's mode; card sampling with presence penalty? (3) PaperScorer: text variant (not Vision), full text capped at 24K tokens, eval on iclr-balanced-test? (4) TPU (needs a Qwen3.5 vision port for OCR and charts) or GPU (Della/Neuronic)? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead once experiments resume.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532087.0193782,
+     "status": "proposed",
+     "note": "user answered \"Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) thinking mode by default (non-thinking where it loops), or let the stage-0 table pick each domain's mode; card sampling with presence penalty? (3) PaperScorer: text variant (not Vision), full text capped at 24K tokens, eval on iclr-balanced-test? (4) TPU (needs a Qwen3.5 vision port for OCR and charts) or GPU (Della/Neuronic)? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead once experiments resume.\": Partial, user 2026-12-17: platform 'TPU'. Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532087.0598888,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) thinking mode by default (non-thinking where it loops), or let the stage-0 table pick each domain's mode; card sampling with presence penalty? (3) PaperScorer: text variant, full text capped at 24K tokens, eval on iclr-balanced-test? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532202.7137232,
+     "status": "proposed",
+     "note": "user answered \"Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) thinking mode by default (non-thinking where it loops), or let the stage-0 table pick each domain's mode; card sampling with presence penalty? (3) PaperScorer: text variant, full text capped at 24K tokens, eval on iclr-balanced-test? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).\": Partial, user 2026-12-17: mode 'Thinking, fall back' (thinking mode for the study; non-thinking for a domain whose thinking fails the gate). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532202.753435,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) evals at the card's sampling with presence penalty 1.5, or at penalty 0 as RL samples? (3) PaperScorer: text variant, full text capped at 24K tokens, eval on iclr-balanced-test? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532252.8633602,
+     "status": "proposed",
+     "note": "user answered \"Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (2) evals at the card's sampling with presence penalty 1.5, or at penalty 0 as RL samples? (3) PaperScorer: text variant, full text capped at 24K tokens, eval on iclr-balanced-test? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).\": Partial, user 2026-12-17: eval sampling 'Card's 1.5' (card settings per mode with presence penalty 1.5 for the gate and every eval; a penalty-0 run is diagnostic only). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532252.9066105,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback, card sampling with presence penalty 1.5) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (3) PaperScorer: text variant, full text capped at 24K tokens, eval on iclr-balanced-test? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532327.5374758,
+     "status": "proposed",
+     "note": "user answered \"Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback, card sampling with presence penalty 1.5) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (3) PaperScorer: text variant, full text capped at 24K tokens, eval on iclr-balanced-test? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).\": Partial, user 2026-12-17: PaperScorer variant 'maybe try both' (PS-Text and PS-Vision, same papers, both in stage 0). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532327.5774786,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback, card sampling with presence penalty 1.5) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer Text + Vision, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (3) PaperScorer 24K-token prompt cap (~1,000 tokens per page for Vision) and iclr-balanced-test for the eval? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532597.1408162,
+     "status": "proposed",
+     "note": "user answered \"Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback, card sampling with presence penalty 1.5) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR, PaperScorer Text + Vision, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (3) PaperScorer 24K-token prompt cap (~1,000 tokens per page for Vision) and iclr-balanced-test for the eval? (5) OCR task and source; take OCR from the non-chart sources of Vero 'Chart and OCR'? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).\": Partial, user 2026-12-17: OCR task 'Page parsing, unit tests' (olmOCR-synthmix-1025 for training/dev, olmOCR-Bench for test). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532597.1960592,
+     "status": "proposed",
+     "note": "asked: Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback, card sampling with presence penalty 1.5) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR page parsing (olmOCR-Bench), PaperScorer Text + Vision, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (3) PaperScorer 24K-token prompt cap (~1,000 tokens per page for Vision) and iclr-balanced-test for the eval? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532832.8462372,
+     "status": "proposed",
+     "note": "user answered 'Stage-0 subset eval of Qwen/Qwen3.5-0.8B (post-trained, thinking mode with non-thinking fallback, card sampling with presence penalty 1.5) on TPU (us-east5 v6e-8, vLLM-TPU) on math, science, OCR page parsing (olmOCR-Bench), PaperScorer Text + Vision, charts (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (3) PaperScorer 24K-token prompt cap (~1,000 tokens per page for Vision) and iclr-balanced-test for the eval? (8) 200 problems per domain, 8K cap, bar 10 points above chance for closed-choice domains (60% for PaperScorer)? Plus your go-ahead, once experiments resume, for the ~2 chip-h vLLM-TPU serving check and then stage 0 (~20).': User 2026-12-17: 'keep these sources, use the defaults' (PaperScorer 24,576-token prompt cap, ~1,000 tokens/page for Vision, iclr-balanced-test; 200 per domain in stage 0; 8K response cap; gate 10 points above chance for closed-choice domains). All design questions answered; see Decisions in experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532832.883976,
+     "status": "proposed",
+     "note": "asked: Design settled (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md, Decisions). To run stage 0, resume experiments and mark this item ready: a vLLM-TPU serving check for Qwen3.5-0.8B (~2 chip-h), then the stage-0 subset eval (~20 chip-h) on one us-east5 v6e-8.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797555429.5230353,
+     "status": "ready",
+     "note": "User 2026-12-17 in this design's session: 'start on those tpus already' (stage 0 only: serving check, then the subset eval, on us-east5 v6e-8; the pause stays for every other experiment)",
+     "by": "user-session"
+    },
+    {
+     "at": 1797555429.5680854,
+     "status": "ready",
+     "note": "user answered 'Design settled (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md, Decisions). To run stage 0, resume experiments and mark this item ready: a vLLM-TPU serving check for Qwen3.5-0.8B (~2 chip-h), then the stage-0 subset eval (~20 chip-h) on one us-east5 v6e-8.': User 2026-12-17: 'start on those tpus already' -> go-ahead for stage 0 on us-east5 v6e-8 (defaults accepted earlier: 'keep these sources, use the defaults').",
+     "by": "user-session"
+    },
+    {
+     "at": 1797562416.3325653,
+     "status": "running",
+     "note": "User in coordinator session 2026-12-17 18:22 PST: 'Start it'. Launched 02:52Z: launch_drivers.sh 16 under user unit q35s0-drivers.service; run s0-e7b681344307; d01 on us-east5-b v6e-8 r954e45d5. Codex rounds 5-9 (last c20261217-184959: fit to launch).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797579911.5355587,
+     "status": "blocked",
+     "note": "Stage 0 stopped at the serving check (by design: stop and report). Run s0-7b63fd2b16a0: Qwen3.5-0.8B loads and generates on vllm-tpu 0.35.0 on a v6e-8, but the image test failed: the image shows 7342 (PIL default font, 96 px) and the model read it as 13. Two VMs were preempted mid-check. About 9 chip-h actually used; the ledger shows ~36 because d01's record stayed open for 3 h after its claim closed. Waiting on the user: how to handle vision serving.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797579911.5813909,
+     "status": "blocked",
+     "note": "asked: Stage 0's serving check: Qwen3.5-0.8B serves text on vLLM-TPU 0.35.0 (v6e-8), but it read the test image '7342' as '13', so images probably reach the model garbled. Options: (a) debug image serving (another vllm-tpu version, or compare against the HF processor on CPU), then rerun; (b) run stage 0 now on the text domains only (math, science, PaperScorer Text) and leave OCR, charts and PS-Vision for later; (c) something else.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797580182.03753,
+     "status": "blocked",
+     "note": "user answered \"Stage 0's serving check: Qwen3.5-0.8B serves text on vLLM-TPU 0.35.0 (v6e-8), but it read the test image '7342' as '13', so images probably reach the model garbled. Options: (a) debug image serving (another vllm-tpu version, or compare against the HF processor on CPU), then rerun; (b) run stage 0 now on the text domains only (math, science, PaperScorer Text) and leave OCR, charts and PS-Vision for later; (c) something else.\": User 2026-12-18 in the design session: 'No, use ChartQA'. The serving check's image test becomes 20 real ChartQA test rows (gate 5/20, non-thinking VL card sampling, the eval's ChartQA scorer); all domains stay in stage 0, and the ChartQA check decides whether images work. The user's Ollama run also misreads the synthetic '7342' image. Also 'Yes, card exactly' (sampling per mode and modality) and a shared compile cache. Relaunch after Codex review.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797580356.8648005,
+     "status": "ready",
+     "note": "User 2026-12-18 in the design session: 'launch it now, don't wait for codex. do the inference first' (stage 0 with card-exact sampling, the ChartQA serving check and the shared compile cache)",
+     "by": "user-session"
+    },
+    {
+     "at": 1797580356.9229035,
+     "status": "running",
+     "note": "relaunch: 16 drivers (q35s0-drivers.service), first free slot us-east5-b v6e-8 us-east5-b-v6e8-two-20261203:0",
+     "by": "user-session"
+    }
+   ],
+   "kind": "eval",
+   "started_at": 1797580356.9229014,
+   "chip_hours_at_start": 0.0,
+   "ran": true
+  },
+  {
+   "id": "qwen35-08b-per-domain-arms",
+   "title": "Qwen3.5-0.8B full fine-tuning per domain (math, science, OCR, PaperScorer ICLR 2025-26, fifth TBD): per domain A1 full SFT on 2,000 problems, A2 full RLVR on 2,000, A3 SFT on 1,000 then RLVR on the other 1,000; 15 runs, only for domains that pass stage 0",
+   "status": "proposed",
+   "experiment": null,
+   "est_chip_hours": 1500.0,
+   "depends_on": [
+    "qwen35-08b-domain-subset-eval"
+   ],
+   "launch": "Not launchable yet: design experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md unapproved; starts only after stage 0 (qwen35-08b-domain-subset-eval) and the user's go-ahead per domain; launcher not written.",
+   "why": "User 'hobbyist training' notes 2026-12-17 ('Full SFT vs Full RLVR vs Half data on SFT half data on RLVR ... 0.8B full finetuning. On the 5 domains') and the clarification 'we're doing the training per domain'. Estimate ~1,240 chip-h unmeasured (RL 3 passes ~1,000), ~1,500-1,800 with spot churn; ~600 with one RL pass. Estimate, not a cap.",
+   "history": [
+    {
+     "at": 1797531417.9876573,
+     "status": "proposed",
+     "note": "User 'hobbyist training' notes 2026-12-17 ('Full SFT vs Full RLVR vs Half data on SFT half data on RLVR ... 0.8B full finetuning. On the 5 domains') and the clarification 'we're doing the training per domain'. Estimate ~1,240 chip-h unmeasured (RL 3 passes ~1,000), ~1,500-1,800 with spot churn; ~600 with one RL pass. Estimate, not a cap.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531418.0687022,
+     "status": "proposed",
+     "note": "asked: Per-domain arms (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md), after stage 0: (6) disjoint SFT/RL halves per domain, and RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) teacher for SFT traces: R1 traces for math/science + a new teacher for OCR/PaperScorer, or one multimodal teacher for all? (8) 2,000 training problems per domain OK? Approve per domain after seeing the stage-0 table.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531728.74034,
+     "status": "proposed",
+     "note": "user answered 'Per-domain arms (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md), after stage 0: (6) disjoint SFT/RL halves per domain, and RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) teacher for SFT traces: R1 traces for math/science + a new teacher for OCR/PaperScorer, or one multimodal teacher for all? (8) 2,000 training problems per domain OK? Approve per domain after seeing the stage-0 table.': Partial, user 2026-12-17: fifth domain 'Charts'; start from the post-trained Qwen/Qwen3.5-0.8B ('targeting real use cases where people want to finetune model for their specialized tasks'). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531728.7802534,
+     "status": "proposed",
+     "note": "asked: Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained), after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) teacher for SFT traces: reuse R1 (math, science) and Qwen3.8-27B Vero (charts, maybe OCR) traces plus a new teacher for PaperScorer, or one teacher for all? (8) 2,000 training problems per domain? Approve per domain after the stage-0 table.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531916.8302283,
+     "status": "proposed",
+     "note": "user answered 'Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained), after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) teacher for SFT traces: reuse R1 (math, science) and Qwen3.8-27B Vero (charts, maybe OCR) traces plus a new teacher for PaperScorer, or one teacher for all? (8) 2,000 training problems per domain? Approve per domain after the stage-0 table.': Partial, user 2026-12-17: PaperScorer data = the zlab-princeton/paperscorer collection (skonan/PaperScorer-Text, ICLR). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797531916.8742485,
+     "status": "proposed",
+     "note": "asked: Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained), after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts, maybe OCR), answer-only for PaperScorer as in its own SFT; or one teacher with rationales everywhere? (8) 2,000 training problems per domain (PaperScorer 2,000 balanced papers from iclr-21k train)? Approve per domain after the stage-0 table.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532087.098546,
+     "status": "proposed",
+     "note": "user answered 'Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained), after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts, maybe OCR), answer-only for PaperScorer as in its own SFT; or one teacher with rationales everywhere? (8) 2,000 training problems per domain (PaperScorer 2,000 balanced papers from iclr-21k train)? Approve per domain after the stage-0 table.': Partial, user 2026-12-17: platform 'TPU'. Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532087.1399717,
+     "status": "proposed",
+     "note": "asked: Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained) on TPU, after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts, maybe OCR), answer-only for PaperScorer; or one teacher with rationales everywhere? (8) 2,000 training problems per domain? OCR and Charts also wait on a Qwen3.5 vision port in MaxText (engineering, cost unknown); text domains can go first. Approve per domain after the stage-0 table.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532327.6149814,
+     "status": "proposed",
+     "note": "user answered 'Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained) on TPU, after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md). Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes (~1,000 chip-h for all RL) or 1 pass (~330)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts, maybe OCR), answer-only for PaperScorer; or one teacher with rationales everywhere? (8) 2,000 training problems per domain? OCR and Charts also wait on a Qwen3.5 vision port in MaxText (engineering, cost unknown); text domains can go first. Approve per domain after the stage-0 table.': Partial, user 2026-12-17: PaperScorer 'maybe try both' (Text and Vision variants; each trained if it passes stage 0). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532327.6530888,
+     "status": "proposed",
+     "note": "asked: Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained) on TPU, after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md): 15 runs, or 18 with PaperScorer Vision; estimate ~1,300 chip-h (15) or ~1,600 (18), ~1,900-2,300 with churn, above this item's 1,500 placeholder. Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes or 1 pass (about halves the total)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts, maybe OCR), answer-only for PaperScorer; or one teacher with rationales everywhere? (8) 2,000 training problems per domain? OCR, Charts and PS-Vision also wait on a Qwen3.5 vision port in MaxText (cost unknown). Approve per domain after the stage-0 table.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532597.2553504,
+     "status": "proposed",
+     "note": "user answered \"Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained) on TPU, after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md): 15 runs, or 18 with PaperScorer Vision; estimate ~1,300 chip-h (15) or ~1,600 (18), ~1,900-2,300 with churn, above this item's 1,500 placeholder. Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes or 1 pass (about halves the total)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts, maybe OCR), answer-only for PaperScorer; or one teacher with rationales everywhere? (8) 2,000 training problems per domain? OCR, Charts and PS-Vision also wait on a Qwen3.5 vision port in MaxText (cost unknown). Approve per domain after the stage-0 table.\": Partial, user 2026-12-17: OCR = page parsing scored by unit tests (olmOCR-synthmix-1025, olmOCR-Bench). Remaining questions re-asked.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532597.3176355,
+     "status": "proposed",
+     "note": "asked: Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained) on TPU, after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md): 15 runs, or 18 with PaperScorer Vision; estimate ~1,280 chip-h (15) or ~1,580 (18), ~1,900-2,300 with churn, above this item's 1,500 placeholder. Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes or 1 pass (about halves the total)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts), olmOCR ground-truth markdown (OCR), answer-only (PaperScorer); or one teacher with rationales everywhere? (8) 2,000 training problems per domain, but 1,800 pages for OCR (the synthetic set has 2,186)? OCR, Charts and PS-Vision also wait on a Qwen3.5 vision port in MaxText (cost unknown). Approve per domain after the stage-0 table.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532832.9230478,
+     "status": "proposed",
+     "note": "user answered \"Per-domain arms from Qwen/Qwen3.5-0.8B (post-trained) on TPU, after stage 0 (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md): 15 runs, or 18 with PaperScorer Vision; estimate ~1,280 chip-h (15) or ~1,580 (18), ~1,900-2,300 with churn, above this item's 1,500 placeholder. Still open: (6) disjoint SFT/RL halves per domain; RL 3 passes or 1 pass (about halves the total)? (7) SFT targets: R1 traces (math, science), Qwen3.8-27B Vero traces (charts), olmOCR ground-truth markdown (OCR), answer-only (PaperScorer); or one teacher with rationales everywhere? (8) 2,000 training problems per domain, but 1,800 pages for OCR (the synthetic set has 2,186)? OCR, Charts and PS-Vision also wait on a Qwen3.5 vision port in MaxText (cost unknown). Approve per domain after the stage-0 table.\": User 2026-12-17: 'keep these sources, use the defaults': disjoint halves, RL 3 passes, SFT targets R1 (math, science) / Qwen3.8-27B Vero (charts) / olmOCR ground truth (OCR) / labels (PaperScorer), 2,000 problems per domain (OCR 1,800), LR sweep 3e-6/1e-5/3e-5 on math. All design questions answered; see Decisions in experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md.",
+     "by": "user-session"
+    },
+    {
+     "at": 1797532832.963507,
+     "status": "proposed",
+     "note": "asked: Training waits for stage 0: after the stage-0 table, approve the domains to train (15 runs, or 18 with PaperScorer Vision; ~1,280-1,580 chip-h estimate, ~1,900-2,300 with churn, not a cap). OCR, Charts and PS-Vision also need the Qwen3.5 vision port in MaxText first (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md).",
+     "by": "user-session"
+    },
+    {
+     "at": 1797623096.9960463,
+     "status": "proposed",
+     "note": "user answered 'Training waits for stage 0: after the stage-0 table, approve the domains to train (15 runs, or 18 with PaperScorer Vision; ~1,280-1,580 chip-h estimate, ~1,900-2,300 with churn, not a cap). OCR, Charts and PS-Vision also need the Qwen3.5 vision port in MaxText first (experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md).': User 2026-12-18: finalized domains (Math, Text-to-SQL SQaLe, Charts & OCR, PaperScorer Vision; see experiments/qwen3.5-0.8b/per-domain-arms/TRAINING-PLAN.md) and 'start the runs immediately. you are a harness, monitor the runs and fix them'. Build tracks T/D/V started; runs launch as each path passes its gate.",
+     "by": "user-session"
+    }
+   ],
+   "kind": "training"
   }
  ]
 }

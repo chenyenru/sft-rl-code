@@ -830,7 +830,7 @@
    },
    "jobman_experiment": "olmicro27b-label-budget-sft-us-east5",
    "unit": "olmicro27b-sft-b20k-us-east5.service",
-   "expect_running": true,
+   "expect_running": false,
    "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-us-east5/supervisor-status.json",
    "code_paths": [
     "experiments/olmicro/label-budget/sft/supervise_sft.py",
@@ -851,6 +851,135 @@
     "accelerators": [
      "v6e-32",
      "v5p-64"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-central1": {
+   "title": "OLMicro-2.7B SFT (r=1) on the B=20K pool, us-central1-b: lr 1e-4, 3e-4, 1e-3 from step 0 (no cross-region checkpoint copy), 3 epochs, packing off, 17,408 tokens, fp32 weights, v6e-32 fsdp32-pdbs1, up to 3 slices (user 2026-12-06 'run ... OLMicro 2.7B SFT ... on these five v6e-32')",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-label-budget-sft-us-central1",
+   "unit": "olmicro27b-sft-b20k-us-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_LRS=1e-4,3e-4,1e-3 OLMICRO_SFT_ACCS=v6e-32 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-sft-science-central1": {
+   "title": "OLMicro-2.7B science SFT on SCP-116K R1 traces (3,968 rows = the E4B science set minus 1 over 17,408 OLMicro tokens, trimmed to a batch multiple), 6 epochs (186 updates), constant 3e-5 after 3% warmup, us-central1-b v6e-32 (user 2026-12-06 'do the science run with olmicro' -> 'Science SFT of OLMicro')",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-science-us-central1",
+   "unit": "olmicro27b-sft-science-us-central1.service",
+   "expect_running": false,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-science-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-science.json",
+    "experiments/olmicro/label-budget/data/build_science.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-science.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-science-us-central1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_MAX_SLICES=1 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-sft-sciencefull-central1": {
+   "title": "OLMicro-2.7B full-science SFT: SCP-116K open + multiple choice (4,736 rows = 4,088 open + 648 MC, built by the science session, sha f8f3d00c), 6 epochs (222 updates), constant 3e-5, us-central1-b v6e-32 (user 2026-12-06 'also do full science sft and rl-zero (which uses both free-response and multiple choice)'; 'Open + multiple choice', OLMicro only)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-sciencefull-us-central1",
+   "unit": "olmicro27b-sft-sciencefull-us-central1.service",
+   "expect_running": false,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-sciencefull-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-sciencefull.json"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-sciencefull.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-sciencefull-us-central1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_MAX_SLICES=1 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-sft-full-central1": {
+   "title": "OLMicro-2.7B SFT on the full olmicro-pool-v1 (57,728 rows; the B=20K file is its first 20,000 rows), 3 epochs (1,353 updates per LR), LRs 4e-5 and 1e-4, b20k recipe otherwise, us-central1-b v6e-32, up to 2 slices (user 2026-12-06 'do both' + '4e-5 and 1e-4')",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-full-us-central1",
+   "unit": "olmicro27b-sft-full-us-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-full-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-full.json",
+    "experiments/olmicro/label-budget/data/build_full_sft.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-full.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-full-us-central1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_MAX_SLICES=2 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
     ]
    }
   },
@@ -948,10 +1077,11 @@
    }
   },
   "e4b-rlzero": {
-   "title": "Gemma 4 E4B RL-Zero (RL from base 11b8250e) on the E4B RL-half pool (rl/zero/pool.parquet, 14,273): OLMicro RL-Zero recipe (DAPO/drgrpo, 32x8, LR 1e-6), 1,024 + 16,384 tokens; one us-east5-a v5p-32 (or v5p-64), driven by experiments/gemma4-e4b/openr1-sftrl/rl/zero/driver.py (smoke, pilot, run share this entry; DESIGN-RL-ZERO.md)",
+   "title": "Gemma 4 E4B RL-Zero (RL from base 11b8250e) on the E4B RL-half pool (rl/zero/pool.parquet, 14,273): OLMicro RL-Zero recipe (DAPO/drgrpo, 32x8, LR 1e-6), 1,024 + 16,384 tokens; one us-east5-a v5p-32 (or v5p-64), driven by experiments/gemma4-e4b/openr1-sftrl/rl/zero/driver.py (smoke, pilot, run share this entry; DESIGN-RL-ZERO.md) Also a separate fresh-start smoke in us-central1-b on v6e-32 (rebecca_central1, base converted there; user 2026-12-06 \"Both regions\"; out analysis/e4b-rlzero-smoke-central1).",
    "kind": "training",
    "regions": {
-    "us-east5": "rebecca_east5"
+    "us-east5": "rebecca_east5",
+    "us-central1": "rebecca_central1"
    },
    "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
    "expect_running": false,
@@ -969,19 +1099,22 @@
    "launcher": "experiments/gemma4-e4b/openr1-sftrl/rl/zero/driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/e4b-rlzero-<stage>/: driver.log, state.json, result.txt)",
    "placement": {
     "zones": [
-     "us-east5-a"
+     "us-central1-b",
+     "us-east5-a",
+     "us-east5-b"
     ],
     "accelerators": [
      "v5p-32",
-     "v5p-64"
+     "v5p-64",
+     "v6e-32"
     ]
    }
   },
   "olmicro-27b-rlzero": {
-   "title": "OLMicro-2.7B RL-Zero (r=0) on the whole 60K pool (olmicro-pool-v1, 57,799 problems): DAPO learner, drgrpo advantages, 32 prompts x 8, LR 1e-6, 32,768-token responses, up to 400 steps, one us-east5 v6e-32 (8 hosts), driven by experiments/olmicro/tpu-parity/tools/rl_driver.py",
+   "title": "OLMicro-2.7B RL-Zero (r=0) on the B=20K problems (olmicro-pool-v1/rl-b20000.parquet = the SFT b20k problems; moved from the whole pool 2026-12-06, user \"do both\"): DAPO learner, drgrpo advantages, 32 prompts x 8, LR 1e-6, 16,384-token responses (max target 17,408 = the SFT length; was 32,768, changed by the user 2026-12-06 after the 1.4B smoke ran out of memory at 33K), up to 400 steps, one us-central1-b v6e-32 (8 hosts; moved from us-east5 with 0 updates, user 2026-12-06), driven by experiments/olmicro/tpu-parity/tools/rl_driver.py",
    "kind": "training",
    "regions": {
-    "us-east5": "rebecca_east5"
+    "us-central1": "rebecca_central1"
    },
    "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
    "expect_running": false,
@@ -994,16 +1127,96 @@
     "experiments/olmicro/label-budget/runtime",
     "experiments/olmicro/tpu-parity/tools"
    ],
-   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero/: driver.log, state.json, result.txt)",
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --region us-central1 (run olmicro27b-rlzero-b20k-c1-16k-20261206 --data olmicro-pool-v1/rl-b20000.parquet --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-central1/: driver.log, state.json, result.txt; the us-east5 driver in olmicro-rlzero/ is stopped)",
    "placement": {
     "zones": [
-     "us-east5-a",
-     "us-east5-b",
-     "us-east5-c"
+     "us-central1-b"
     ],
     "accelerators": [
-     "v6e-32",
-     "v6e-64"
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-full": {
+   "title": "OLMicro-2.7B RL-Zero (r=0) on the whole olmicro-pool-v1 (57,799 problems), the RL counterpart of the full-pool SFT (user 2026-12-06 \"olmicro sft and rl-zero on full 60k for math\"); DAPO learner, drgrpo advantages, 32 prompts x 8, LR 1e-6, 16,384-token responses, up to 400 steps, one us-central1-b v6e-32",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --region us-central1 (run olmicro27b-rlzero-full-c1-16k-20261206 --data olmicro-pool-v1/pool.parquet --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-full-central1/: driver.log, state.json, result.txt)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-science": {
+   "title": "OLMicro-2.7B science RL-Zero (user 2026-12-06 'start olmicro science rl-zero in central1-b', design 'Mirror the science SFT'): the same 3,968 SCP-116K questions as the science SFT (prompt cap 2,048 so none drop, user via the science session), reward 0.8 x correct (verify_rules_v6, the SFT selection rule) + 0.2 x format, 16,384-token responses (max target 18,432), 124 steps = one pass, one us-central1-b v6e-32",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_science_rl_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --task science --region us-central1 (run olmicro27b-rlzero-science-c1-16k-20261206 --data olmicro-science-rl-v2/pool.parquet --num-batches 124 --max-target 18432; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-central1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-science-full": {
+   "title": "OLMicro-2.7B full-science RL-Zero: the same 4,736 SCP-116K open + multiple-choice questions as the full-science SFT, reward 0.8 x correct (frozen current verify_rules, sha ad5e338e; letter keys graded by letter) + 0.2 x format, 16K responses, 2 epochs (296 updates), one us-central1-b v6e-32 (user 2026-12-06 'also do full science sft and rl-zero (which uses both free-response and multiple choice)')",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_science_rl_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --task science-full --region us-central1 (run olmicro27b-rlzero-science-full-c1-16k-20261206 --data experiments/scp116k-science/runs/sft-full-olmicro-v5/pool.parquet --num-batches 148 --max-target 18432; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-full-central1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32"
     ]
    }
   },
@@ -1041,6 +1254,1343 @@
      "v5p-8"
     ]
    }
+  },
+  "e4b-science-sft": {
+   "title": "Gemma 4 E4B base, SCP-116K science R1 SFT (open-ended natural science, constant 3e-5, 6 epochs) on us-east5 v6e-8 or v6e-32",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-scp116k-science-sft",
+   "unit": "gemma4-e4b-scp116k-science-sft.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-sft/supervisor-status.json",
+   "readme": "experiments/scp116k-science/sft_e4b.py",
+   "code_paths": [
+    "experiments/scp116k-science/sft_e4b.py",
+    "experiments/scp116k-science/build_sft.py",
+    "experiments/scp116k-science/make_recipe.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-sft/worker"
+   ],
+   "launcher": "experiments/scp116k-science/sft_e4b.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8",
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-14b-rlzero": {
+   "title": "OLMicro-1.4B RL-Zero on the 60K pool (olmicro-pool-v1, 57,799 problems), the OLMicro-2.7B RL-Zero recipe with the 1.4B model; stages 0-2: base conversion + port gate + 2-step smoke at 33,792 tokens (cap 40); one europe-west4-a v6e-8; experiments/olmicro/rlzero-1.4b/DESIGN.md",
+   "kind": "training",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/olmicro/rlzero-1.4b/driver.py",
+    "experiments/olmicro/rlzero-1.4b/remote_rl.sh",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/rlzero-1.4b",
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/rlzero-1.4b/driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro14b-smoke/: driver.log, state.json, result.txt; bundle analysis/olmicro14b-rl/bundle)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-science-eval": {
+   "title": "Science eval of E4B base from its HF snapshot (protocol 4a7228da5b2e), us-east5 v6e-8 (the us-east5 SFT epochs were dropped with that run)",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-scp116k-science-eval",
+   "unit": "gemma4-e4b-scp116k-science-eval.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-eval/supervisor-status.json",
+   "readme": "experiments/scp116k-science/eval_science.py",
+   "code_paths": [
+    "experiments/scp116k-science/eval_science.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval"
+   ],
+   "launcher": "experiments/scp116k-science/eval_science.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-science-eval-euw4": {
+   "title": "Science eval of E4B base from its HF snapshot (protocol 4a7228da5b2e) on slot europe-west4-a-v6e8-seven-20261021:2",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-e4b-scp116k-science-eval-euw4",
+   "unit": "gemma4-e4b-scp116k-science-eval-euw4.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-eval-euw4/supervisor-status.json",
+   "readme": "experiments/scp116k-science/eval_science.py",
+   "code_paths": [
+    "experiments/scp116k-science/eval_science.py",
+    "experiments/scp116k-science/science_engine.sh"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval"
+   ],
+   "launcher": "experiments/scp116k-science/eval_science.py --site euw4 run",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "olmicro-science-eval-base-euw4": {
+   "title": "Science eval of OLMicro-2.7B base (protocol olmicro-science-gpqa-mmlupro-v1, 399d0bafa4c3) on a europe-west4-a v6e-8 (slot seven-20261021:0)",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-eval/science-olmicro27b-base-euw4/result.txt",
+   "readme": "experiments/olmicro/label-budget/eval/build_science_protocol.py",
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/eval_driver.py",
+    "experiments/olmicro/tpu-parity/tools/remote.sh",
+    "experiments/olmicro/label-budget/eval/olmicro_eval.py"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/eval_driver.py --region europe-west4 --accs v6e-8 (nohup, pid 1723084; OLMICRO_EVAL_DATA science-data)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-science-sft-central1": {
+   "title": "Gemma 4 E4B base, SCP-116K science R1 SFT, us-central1 site (fresh, parallel to us-east5; rebecca_central1; us-central1-b v6e-32)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-scp116k-science-sft-central1",
+   "unit": "gemma4-e4b-scp116k-science-sft-central1.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-sft-central1/supervisor-status.json",
+   "readme": "experiments/scp116k-science/sft_e4b.py",
+   "code_paths": [
+    "experiments/scp116k-science/sft_e4b.py",
+    "experiments/scp116k-science/build_sft.py",
+    "experiments/scp116k-science/make_recipe.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-sft-central1/worker"
+   ],
+   "launcher": "experiments/scp116k-science/sft_e4b.py --site central1 run",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "vero26b-stage0": {
+   "title": "Gemma 4 26B-A4B base, Vero chart + spatial stage 0: image SFT gate (base conversion with the vision tower, Hugging Face logit check, about 21 image SFT updates at 19,456 tokens with one resume, export, 64-question ChartQA serve). Two independent one-shot runs, uncapped (user 2026-12-06): s0-us-east5-v5p-32 on one us-east5-a v5p-32 and s0-us-central1-v6e-64 on one us-central1-b v6e-64 (user: 'v6e-64 instead' of the v6e-32), each in its own region's bucket; experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5",
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/driver.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/remote_s0.sh",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/data",
+    "data/prompts",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0/driver.py (out experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-<region>-<acc>/: driver.log, state.json, result.txt; both launch commands in stage0/README.md; MaxText fork bundle from ~/repo/maxtext-vero-sft)",
+   "placement": {
+    "zones": [
+     "us-central1-b",
+     "us-east5-a",
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v5p-32",
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "vero26b-base-eval-math": {
+   "title": "Gemma 4 26B-A4B base, math eval under the E4B protocol (e4b-openr1-math-benchmarks-v1 @ fd2ddfff, sha e7af1eda6396: AIME 2026 n=16, MATH-500 n=4, GSM8K-Platinum n=1, OMEGA-500 n=4), one TP8 engine per europe-west4-a v6e-8 (E4B rows: one engine per chip; two TP4 engines per v6e-8 failed on 12-07: vllm-torchtpu workers could not each acquire their chip), at most 3 slices for all text suites, uncapped (user 2026-12-07: 'i want europe v6e-8 i have available to be running base eval for math ...'); results stay in rebecca_europe_west4",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-26b-a4b-base-eval-20261207",
+   "unit": "g426b-base-eval-math.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/math/runs/gemma-4-26B-A4B-base-812f69614361/supervisor-status.json",
+   "readme": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/math/suite.py",
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/jobman_find.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/math/suite.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/math/manifest.json"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/math/host",
+    "experiments/gemma4-e4b/openr1-sftrl/eval",
+    "data/prompts"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py run --suite math --layout tp8x1 (systemd-run user unit g426b-base-eval-math; log base-eval/math/runs/supervisor.log; stop: systemctl --user stop g426b-base-eval-math, then supervisor.py release --suite math)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "vero26b-base-eval-science": {
+   "title": "Gemma 4 26B-A4B base, science eval under the E4B protocol (e4b-science-gpqa-mmlupro-v1, sha 4a7228da5b2e: GPQA Diamond 198 x 8, MMLU-Pro physics/chemistry/biology 1,000 x 1), one TP8 engine per europe-west4-a v6e-8 (E4B rows: one engine per chip), text suites share at most 3 slices, uncapped (user 2026-12-07: 'hmm how about code? and maybe eval for gemma4-26b-a4b on math and science'); results stay in rebecca_europe_west4",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-26b-a4b-base-eval-20261207",
+   "unit": "g426b-base-eval-science.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/science/runs/gemma-4-26B-A4B-base-2f170f85943f/supervisor-status.json",
+   "readme": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/science/suite.py",
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/science/suite.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/science/manifest.json"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/science/host",
+    "experiments/scp116k-science",
+    "data/prompts"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py run --suite science --layout tp8x1 (systemd-run user unit g426b-base-eval-science; log base-eval/science/runs/supervisor.log; stop: systemctl --user stop g426b-base-eval-science, then supervisor.py release --suite science)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "vero26b-base-eval-visual": {
+   "title": "Gemma 4 26B-A4B base, Vero visual eval (eval/visual_protocol.json sha 0c4a2dba8ad7, work key c397ad337777, shared with the chart-sft checkpoint auto-eval) on the us-east5-a v5p-16 olmo31-aime24-v5p16-x4-20260905-r1:3 (user 2026-12-07 ~11:30Z: 'can you run visual reasoning eval on the base on it'): smoke-gated ChartQA + chart dev, ChartQA-Pro, InfoVQA val, EvoChart, CV-Bench, EmbSpatial, GameQA-Lite, BLINK, ERQA (CharXiv, ChartMuseum wait on the judge decision); tpu-inference gemma4_mm, one TP4 engine per host (tp4xhosts); manifest-use5-v5p16 0efb0ddf; one job ledger with the other visual sites (suite.py LEDGER; user 2026-12-08 relayed: \"Yes, use v6e-8s\"): no job runs twice, an area's parts stay in one region, summary lines merged on the controller (finalize_local); outputs in rebecca_east5; uncapped",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-26b-a4b-base-eval-20261207",
+   "unit": "g426b-base-eval-visual-use5.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/runs/gemma-4-26B-A4B-base-0efb0ddf2ef6/supervisor-status.json",
+   "readme": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/suite.py",
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest-use5-v5p16.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest-use5b-v6e8.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/suite.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/make_manifest.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/eval",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft",
+    "data/prompts"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py run --suite visual --site use5-v5p16 --layout tp4xhosts --resources olmo31-aime24-v5p16-x4-20260905-r1:3 --max-slices 1 (systemd-run user unit g426b-base-eval-visual-use5; log base-eval/visual/runs/supervisor-use5.log; stop: systemctl --user stop g426b-base-eval-visual-use5, then supervisor.py release --suite visual --site use5-v5p16)",
+   "placement": {
+    "zones": [
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v5p-16"
+    ]
+   }
+  },
+  "vero26b-base-eval-visual-euw4": {
+   "title": "Gemma 4 26B-A4B base, Vero visual eval (eval/visual_protocol.json sha 0c4a2dba8ad7, work key c397ad337777, shared with the chart-sft checkpoint auto-eval) on free europe-west4-a v6e-8s (user 2026-12-08 relayed: \"Yes, use v6e-8s\"), behind the text suites as built (claims only beyond the text ceiling or when no text suite waits); two TP4 engines per v6e-8 (tp4x2); manifest.json a2fd7afa; one job ledger with the other visual sites (suite.py LEDGER; user 2026-12-08 relayed: \"Yes, use v6e-8s\"): no job runs twice, an area's parts stay in one region, summary lines merged on the controller (finalize_local); outputs in rebecca_europe_west4; uncapped",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-26b-a4b-base-eval-20261207",
+   "unit": "g426b-base-eval-visual-euw4.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/runs/gemma-4-26B-A4B-base-a2fd7afafe91/supervisor-status.json",
+   "readme": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/suite.py",
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest-use5-v5p16.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest-use5b-v6e8.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/suite.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/make_manifest.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/eval",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft",
+    "data/prompts"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py run --suite visual --site euw4-v6e8 --layout tp4x2 --max-slices 3 (systemd-run user unit g426b-base-eval-visual-euw4; log base-eval/visual/runs/supervisor-euw4.log; stop: systemctl --user stop g426b-base-eval-visual-euw4, then supervisor.py release --suite visual --site euw4-v6e8)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "vero26b-base-eval-visual-use5b": {
+   "title": "Gemma 4 26B-A4B base, Vero visual eval (eval/visual_protocol.json sha 0c4a2dba8ad7, work key c397ad337777, shared with the chart-sft checkpoint auto-eval) on free us-east5-b v6e-8s (user 2026-12-08 relayed: \"Yes, use v6e-8s\"), never a slot an OLMicro eval driver holds, and one free slot left to each of their waiting drivers (analysis/olmicro-eval*); one TP8 engine per v6e-8 (tp8x1, protocol chip group all; user 2026-12-13 TP8 session: \"Approve TP8 change (Recommended)\", slot olmo3-v6e8-retry4-east5b-20260826:2 \"Yes, claim that slot\"); manifest-use5b-v6e8 4d4f85b2; one job ledger with the other visual sites (suite.py LEDGER; user 2026-12-08 relayed: \"Yes, use v6e-8s\"): no job runs twice, an area's parts stay in one region, summary lines merged on the controller (finalize_local); outputs in rebecca_east5; uncapped",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-26b-a4b-base-eval-20261207",
+   "unit": "g426b-base-eval-visual-use5b.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/runs/gemma-4-26B-A4B-base-4d4f85b28eb9/supervisor-status.json",
+   "readme": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/suite.py",
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest-use5-v5p16.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/manifest-use5b-v6e8.json",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/suite.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/make_manifest.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/eval",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft",
+    "data/prompts"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py run --suite visual --site use5b-v6e8 --layout tp8x1 --resources olmo3-v6e8-retry4-east5b-20260826:2 --max-slices 1 (systemd-run user unit g426b-base-eval-visual-use5b; log base-eval/visual/runs/supervisor-use5b.log; stop: systemctl --user stop g426b-base-eval-visual-use5b, then supervisor.py release --suite visual --site use5b-v6e8)",
+   "placement": {
+    "zones": [
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "vero26b-base-eval-code": {
+   "title": "Gemma 4 26B-A4B base, Codeforces held-out eval under the E4B protocol (e4b-codeforces-holdout-v1-provisional, sha 2d7ed07f1532: 100 problems x 4, bubblewrap sandbox), one TP8 engine per europe-west4-a v6e-8 (E4B rows: one engine per chip), at most 1 slice, uncapped (user 2026-12-07: 'hmm how about code?'); results stay in rebecca_europe_west4",
+   "kind": "eval",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-26b-a4b-base-eval-20261207",
+   "unit": "g426b-base-eval-code.service",
+   "expect_running": false,
+   "status_path": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/code/runs/gemma-4-26B-A4B-base-843f1e1809cc/supervisor-status.json",
+   "readme": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/code/suite.py",
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/code/suite.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/code/manifest.json"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/code/host",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/science/host",
+    "experiments/open-r1-codeforces-sftrl/eval",
+    "data/prompts"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py run --suite code --layout tp8x1 --max-slices 1 (systemd-run user unit g426b-base-eval-code; log base-eval/code/runs/supervisor.log; stop: systemctl --user stop g426b-base-eval-code, then supervisor.py release --suite code)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "e4b-science-eval-central1": {
+   "title": "Science eval (protocol 4a7228da5b2e) of the us-central1 science SFT run's epochs 2/4/6 (science-c1-ep*), one us-central1-b v6e-32, rebecca_central1",
+   "kind": "eval",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-scp116k-science-eval-central1",
+   "unit": "gemma4-e4b-scp116k-science-eval-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-eval-central1/supervisor-status.json",
+   "readme": "experiments/scp116k-science/eval_science.py",
+   "code_paths": [
+    "experiments/scp116k-science/eval_science.py",
+    "experiments/gemma4-e4b/openr1-sftrl/controller/eval_60k.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/eval"
+   ],
+   "launcher": "experiments/scp116k-science/eval_science.py --site central1 run",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-b20k-east5": {
+   "title": "OLMicro-2.7B RL-Zero on the B=20K problems, us-east5 copy (user 2026-12-08 ~02:30Z: 'ok i want to run the science and math (B=20k and 60k) rl-zero of olmicro 2.7b in us-east5 also'): fresh run from update 0 (the us-central1 run's checkpoints stay in rebecca_central1; no cross-region copy), same recipe as olmicro-27b-rlzero (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, up to 400 steps), us-east5-b v6e-32 Restarted 2026-12-08 ~20:35Z with --accs v6e-32,v5p-64,v5p-32 (user: 'Yes, add v5p'; v5p layouts untested on TPU).",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v5p-64,v5p-32 --region us-east5 (run olmicro27b-rlzero-b20k-e5-16k-20261208 --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-b20k-east5/)",
+   "placement": {
+    "zones": [
+     "us-east5-b",
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64",
+     "v5p-32"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-full-east5": {
+   "title": "OLMicro-2.7B RL-Zero on the whole olmicro-pool-v1 (57,799 problems), us-east5 copy (user 2026-12-08 ~02:30Z: 'ok i want to run the science and math (B=20k and 60k) rl-zero of olmicro 2.7b in us-east5 also'): fresh run from update 0, same recipe as olmicro-27b-rlzero-full (up to 400 steps, max target 17,408), us-east5-b v6e-32 Restarted 2026-12-08 ~20:35Z with --accs v6e-32,v5p-64,v5p-32 (user: 'Yes, add v5p'; v5p layouts untested on TPU).",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v5p-64,v5p-32 --region us-east5 (run olmicro27b-rlzero-full-e5-16k-20261208 --data olmicro-pool-v1/pool.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-full-east5/)",
+   "placement": {
+    "zones": [
+     "us-east5-b",
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64",
+     "v5p-32"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-science-east5": {
+   "title": "OLMicro-2.7B science RL-Zero, us-east5 copy (user 2026-12-08 ~02:30Z: 'ok i want to run the science and math (B=20k and 60k) rl-zero of olmicro 2.7b in us-east5 also'): fresh run from update 0, same recipe as olmicro-27b-rlzero-science (3,968 SCP-116K questions, reward 0.8 x correct + 0.2 x format, max target 18,432, 124 steps per pass x 2 epochs), us-east5-b v6e-32 Restarted 2026-12-08 ~20:35Z with --accs v6e-32,v5p-64,v5p-32 (user: 'Yes, add v5p'; v5p layouts untested on TPU).",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_science_rl_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v5p-64,v5p-32,v5p-16 --task science --region us-east5 (run olmicro27b-rlzero-science-e5-16k-20261208 --data olmicro-science-rl-v2/pool.parquet --num-batches 124 --max-target 18432; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-east5/)",
+   "placement": {
+    "zones": [
+     "us-east5-b",
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64",
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "qwen35-v6e8-fit": {
+   "title": "Qwen3.5-4B-Base v6e-8 fit check: 4-update SFT smoke (17,408 tokens, fp32 weights) then 2-step RL-Zero smoke (OLMicro recipe, 4K-token response cap) on one us-east5 v6e-8; experiments/qwen3.5-4b/v6e8-fit/DESIGN.md",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/qwen3.5-4b/v6e8-fit/driver.py",
+    "experiments/qwen3.5-4b/v6e8-fit/remote_smoke.sh",
+    "experiments/olmicro/rlzero-1.4b/driver.py",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/qwen3.5-4b/v6e8-fit",
+    "experiments/olmicro/label-budget/rl",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/qwen3.5-4b/v6e8-fit/driver.py (out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/qwen35-v6e8-fit-smoke/: driver.log, state.json, result.txt, sft512.jsonl; bundle analysis/olmicro14b-rl/bundle)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "olmicro-27b-rl-v6e8-fit": {
+   "title": "OLMicro-2.7B RL-Zero v6e-8 fit smoke (user 2026-12-10 goal: 'Work until OLMicro 2.7b v6e-8 work for SFT and RL Zero ... by optimization and in the worst case reduce the max response token'): 2 rollout steps on the 512-problem census pool at 17,408 tokens (1,024 + 16,384, the RL-Zero recipe) on one us-east5 v6e-8 (layout fsdp8x1-micro1-rollout1x8x1) with XLA windowed einsum off for v6e-8 (rl_host.sh; ahead-of-time probe: update temporaries 11.68 GiB at 17,408 vs ~90 with it on). May claim us-east5-b-v6e8-two-20261203:1 (assigned to e4b-sweep; user 'Go ahead').",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-8 --region us-east5 (run olmicro27b-rl-v6e8-fit-l17k-20261210 --data experiments/olmicro/label-budget/rl/data/census-smoke.parquet --num-batches 2 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-v6e8-fit/; env OLMICRO_CLAIM_ALLOW=us-east5-b-v6e8-two-20261203:1)",
+   "placement": {
+    "zones": [
+     "us-east5-b",
+     "us-east5-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "olmicro-27b-sft-v6e8-fit": {
+   "title": "OLMicro-2.7B SFT v6e-8 fit smoke (user 2026-12-10 goal: 'Work until OLMicro 2.7b v6e-8 work for SFT and RL Zero ... by optimization and in the worst case reduce the max response token'): the B=20K SFT recipe (17,408 tokens, global batch 128, fp32 weights) at lr 4e-5, 1 epoch, on one v6e-8 (fsdp8-pdbs1, 16 micro batches per update) with XLA windowed einsum off for v6e-8 (supervise_sft.py extra_env; ahead-of-time probe: 33.58 GB of temporaries with it on vs 11.61 GiB off); stopped by hand after the update-5 checkpoint (step 80). Moved to europe-west4 2026-12-11 (user: 'do it on the other europe-west4-a v6e-8'; never trained in us-east5, whose Jobman experiment is now PAUSED); training file uploaded to rebecca_europe_west4 from a europe host (sha256 4924db73...).",
+   "kind": "training",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "olmicro27b-sft-v6e8fit-europe-west4",
+   "expect_running": true,
+   "status": "experiments/olmicro/label-budget/runs/olmicro27b-sft-v6e8fit-europe-west4/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-v6e8fit.json",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker",
+    "experiments/olmicro/label-budget/runtime"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-v6e8fit.json OLMICRO_SFT_REGION=europe-west4 OLMICRO_SFT_ACCS=v6e-8 OLMICRO_SFT_LRS=4e-5 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-v6e8fit-europe-west4 experiments/olmicro/label-budget/sft/supervise_sft.py run (detached; log runs/olmicro27b-sft-v6e8fit-europe-west4/supervisor.log)",
+   "placement": {
+    "zones": [
+     "europe-west4-a",
+     "europe-west4-b"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-b20k-euw4": {
+   "title": "OLMicro-2.7B RL-Zero on the B=20K problems, europe-west4 v6e-8 copy (user 2026-12-11: 'run math B=20k rl-zero on the europe v6e-8'): fresh run from update 0 in rebecca_europe_west4 (the us-east5 and us-central1 runs' checkpoints stay in their regions; no cross-region copy), same recipe as olmicro-27b-rlzero-b20k-east5 (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, up to 400 steps), one europe-west4-a v6e-8 (layout fsdp8x1-micro1-rollout1x8x1, XLA windowed einsum off as in the 2026-12-10 v6e-8 fit smoke; ~42 min/step measured there)",
+   "kind": "training",
+   "regions": {
+    "europe-west4": "rebecca_europe_west4"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-8 --region europe-west4 --cap inf --max-wait-h inf (run olmicro27b-rlzero-b20k-euw4-v6e8-16k-20261211 --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-b20k-euw4/)",
+   "placement": {
+    "zones": [
+     "europe-west4-a"
+    ],
+    "accelerators": [
+     "v6e-8"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-b20k-east5": {
+   "title": "OLMicro-2.7B RL on the B=20K problems starting from the finished B=20K SFT checkpoint (user 2026-12-12: 'have another that does Math B=20k but starting fro the finished SFT checkpoint'): init = us-east5 SFT lr 4e-5 epoch 3 (olmicro-label-budget/sft/olmicro27b-sft-b20k-lr4e-05/checkpoints/1872/model_params in rebecca_east5; eval AIME 2026 9.79, MATH-500 70.25, GSM8K-P 90.41), otherwise the same recipe, data and prompt as olmicro-27b-rlzero-b20k-east5 (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, up to 400 steps); rl_driver.py --init-ckpt, run named *sftinit*",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v5p-64,v5p-32,v5p-16 --region us-east5 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-b20k-e5-16k-20261212 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-lr4e-05/checkpoints/1872/model_params --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-b20k-east5/)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64",
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-science-c1": {
+   "title": "OLMicro-2.7B science RL from the science SFT checkpoint, us-central1 (user 2026-12-13: 'Use them for the science continuation runs. Since the science sft checkpoint is in us central rifht'): init = science SFT lr3e-5 epoch 6 (olmicro-label-budget/sft/olmicro27b-sft-science-lr3e-05/checkpoints/744/model_params in rebecca_central1; GPQA Diamond 28.41, MMLU-Pro sci 45.9), otherwise the recipe, data and reward of olmicro-27b-rlzero-science (3,968 SCP-116K questions, 0.8 x correct + 0.2 x format, 16,384-token responses, max target 18,432, 2 epochs = 248 steps); speed-ups and GDN placement on",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_science_rl_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --task science --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-science-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-science-lr3e-05/checkpoints/744/model_params --data olmicro-science-rl-v2/pool.parquet --num-batches 124 --max-target 18432; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-science-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-science-full-c1": {
+   "title": "OLMicro-2.7B full-science RL from the full-science SFT checkpoint, us-central1 (user 2026-12-13: 'Use them for the science continuation runs'): init = full-science SFT lr3e-5 epoch 6 (olmicro-label-budget/sft/olmicro27b-sft-sciencefull-lr3e-05/checkpoints/888/model_params in rebecca_central1), otherwise the recipe, data and reward of olmicro-27b-rlzero-science-full (4,736 SCP-116K open + multiple-choice questions, 16,384-token responses, max target 18,432, 2 epochs = 296 steps); speed-ups and GDN placement on",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --task science-full --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-science-full-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-sciencefull-lr3e-05/checkpoints/888/model_params --data experiments/scp116k-science/runs/sft-full-olmicro-v5/pool.parquet --num-batches 148 --max-target 18432; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-science-full-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-science-full-ep2-c1": {
+   "title": "OLMicro-2.7B full-science RL from the full-science SFT epoch-2 checkpoint, us-central1 (user 2026-12-13: 'A full-science RL run from the full-science SFT epoch-2 checkpoint', the best science SFT eval so far: GPQA Diamond 32.64, MMLU-Pro sci 49.8): init olmicro-label-budget/sft/olmicro27b-sft-sciencefull-lr3e-05/checkpoints/296/model_params in rebecca_central1; otherwise identical to olmicro-27b-rl-sftinit-science-full-c1 (which starts from epoch 6)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --task science-full --accs v6e-64,v6e-32 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-science-full-ep2-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-sciencefull-lr3e-05/checkpoints/296/model_params --data experiments/scp116k-science/runs/sft-full-olmicro-v5/pool.parquet --num-batches 148 --max-target 18432; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-science-full-ep2-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-64",
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-b20k-lr1e-4-c1": {
+   "title": "OLMicro-2.7B math RL on the B=20K problems from the us-central1 B=20K SFT lr 1e-4 epoch-3 checkpoint (user 2026-12-13: 'no need to do us central 1 copy. Replace those slots with sft continuation runs' then 'Yes do the continuation runs'): init olmicro-label-budget/sft/olmicro27b-sft-b20k-lr0.0001/checkpoints/1872/model_params in rebecca_central1 (epoch 2 eval: AIME 4.38, MATH-500 63.55, GSM8K-P 84.95), otherwise the recipe and data of olmicro-27b-rlzero-b20k-east5 (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, up to 400 steps); speed-ups and GDN placement on. Complements olmicro-27b-rl-sftinit-b20k-east5 (from SFT lr 4e-5).",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-b20k-lr1e-4-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-lr0.0001/checkpoints/1872/model_params --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-b20k-lr1e-4-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "vero26b-chart-sft": {
+   "title": "Gemma 4 26B-A4B base, Vero stage 2a chart SFT learning-rate sweep (5e-6, 1e-5, 3e-5; one epoch, about 1,925 updates of 32 at 5,376 tokens; vision encoder trained at the same LR, user 2026-12-13), one us-central1-b v6e-64 per run, plus the auto-eval of every committed checkpoint (dev 1,000 + ChartQA 2,500, visual protocol dae69947373e) on v6e-64s; uncapped. experiments/gemma4-26b-a4b/vero-chart-spatial/DESIGN.md stage 2a",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/driver.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/auto_eval.py",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/profiles",
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft",
+    "experiments/gemma4-26b-a4b/vero-chart-spatial/data",
+    "data/prompts",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/driver.py runs/chart-sft/train/cs-lr<LR> --profile chart-sft/profiles/train-lr<LR>.json --cap inf --max-wait-h inf (one per LR), and chart-sft/auto_eval.py (evals in runs/chart-sft/eval/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-64"
+    ]
+   }
+  },
+  "olmicro-27b-rlzero-b20k-of-east5": {
+   "title": "OLMicro-2.7B RL-Zero on the B=20K problems with DAPO overlong filtering (user 2026-12-13 'add overlong filtering to the math RL-Zero recipe', choosing a new B=20K run): same recipe, data, prompt and rollout settings as olmicro-27b-rlzero-b20k-east5 (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, up to 400 steps, from the base), except that completions truncated at the cap get no loss (entry.py OVERLONG_FILTER_RUNS / install_overlong_filter). Compares against the B=20K run whose reward peaked near step 65 and then fell.",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v5p-64,v5p-32,v5p-16 --region us-east5 --cap inf --max-wait-h inf (run olmicro27b-rlzero-b20k-of-e5-16k-20261213 --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-b20k-of-east5/)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64",
+     "v5p-32",
+     "v5p-16"
+    ]
+   }
+  },
+  "olmicro-rl-auto-eval": {
+   "title": "OLMicro RL checkpoint evals every 50 steps + final (user 2026-12-13 'Every 50 steps + final'): controller watcher rl_auto_eval.py lists rl-eval-pins via a live RL host and launches mh_eval_driver.py (v6e-32) per checkpoint with the run's domain protocol (math bfa94f857fc4: AIME 2026 x16, MATH-500 x4, GSM8K-Platinum; science 399d0bafa4c3: GPQA Diamond x8, MMLU-Pro sci), at most 2 per region; ledger and log in analysis/olmicro-rl-autoeval/",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5",
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_auto_eval.py",
+    "experiments/olmicro/tpu-parity/tools/mh_eval_driver.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/eval",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_auto_eval.py (detached; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-autoeval/)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-full-ep2-c1": {
+   "title": "OLMicro-2.7B math full-pool RL from the full-pool (60K) SFT lr 4e-5 epoch-2 checkpoint, us-central1 (user 2026-12-13 'start it now from epoch 2'; eval MATH-500 70.2, GSM8K-P 89.0): init olmicro-label-budget/sft/olmicro27b-sft-full-lr4e-05 epoch 2 = checkpoints/3608/model_params in rebecca_central1; recipe and data of olmicro-27b-rlzero-full-east5 (full olmicro-pool-v1, DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, up to 400 steps) plus overlong filtering as the other math RL-from-SFT runs; speed-ups and GDN placement on",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-full-lr4e-5-ep2-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-full-lr4e-05/checkpoints/3608/model_params --data olmicro-pool-v1/pool.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-full-lr4e-5-ep2-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-r025-central1": {
+   "title": "OLMicro-2.7B r-sweep SFT, r=0.25 at B=20K: the first 5,000 olmicro-pool-v1 rows, a new full permutation every epoch (seeds 42/43/44, written into the training file, epochs_in_file), 3 epochs = 117 updates, lr 4e-5, packing off, 17,408 tokens, fp32 weights; us-central1 v6e-32 fsdp32-pdbs1 (user 2026-12-13 \"stage the files and launch the r sweep\"; \"yes, move them to central1\" before any training in us-east5)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-b20k-r025-us-central1",
+   "unit": "olmicro27b-sft-b20k-r025-us-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r025-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k-r025.json",
+    "experiments/olmicro/label-budget/data/build_reshuffled_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r025.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r025-us-central1 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_YIELD_TO=/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-full-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-full-central1 OLMICRO_SFT_YIELD_ACCS=v6e-32 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-r050-central1": {
+   "title": "OLMicro-2.7B r-sweep SFT, r=0.5 at B=20K: the first 10,000 olmicro-pool-v1 rows, a new full permutation every epoch (seeds 42/43/44, written into the training file, epochs_in_file), 3 epochs = 234 updates, lr 4e-5, packing off, 17,408 tokens, fp32 weights; us-central1 v6e-32 fsdp32-pdbs1 (user 2026-12-13 \"stage the files and launch the r sweep\"; \"yes, move them to central1\" before any training in us-east5)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-b20k-r050-us-central1",
+   "unit": "olmicro27b-sft-b20k-r050-us-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r050-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k-r050.json",
+    "experiments/olmicro/label-budget/data/build_reshuffled_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r050.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r050-us-central1 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_YIELD_TO=/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-full-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-full-central1 OLMICRO_SFT_YIELD_ACCS=v6e-32 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-r075-east5": {
+   "title": "OLMicro-2.7B r-sweep SFT, r=0.75 at B=20K: the first 15,000 olmicro-pool-v1 rows, a new full permutation every epoch (seeds 42/43/44, written into the training file, epochs_in_file), 3 epochs = 351 updates, lr 4e-5, packing off, 17,408 tokens, fp32 weights; us-east5 v6e-32, v5p-64 in the same fsdp32-pdbs1 layout (user 2026-12-13 \"stage the files and launch the r sweep\")",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "olmicro27b-sft-b20k-r075-us-east5",
+   "unit": "olmicro27b-sft-b20k-r075-us-east5.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r075-us-east5/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k-r075.json",
+    "experiments/olmicro/label-budget/data/build_reshuffled_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r075.json OLMICRO_SFT_REGION=us-east5 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r075-us-east5 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32,v5p-64 OLMICRO_SFT_YIELD_TO=experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-b20k-of-east5 OLMICRO_SFT_YIELD_ACCS=v6e-32,v5p-64 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-r100-east5": {
+   "title": "OLMicro-2.7B r-sweep SFT, r=1 at B=20K: the first 20,000 olmicro-pool-v1 rows, a new full permutation every epoch (seeds 42/43/44, written into the training file, epochs_in_file), 3 epochs = 468 updates, lr 4e-5, packing off, 17,408 tokens, fp32 weights; us-east5 v6e-32, v5p-64 in the same fsdp32-pdbs1 layout (user 2026-12-13 \"stage the files and launch the r sweep\")",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "olmicro27b-sft-b20k-r100-us-east5",
+   "unit": "olmicro27b-sft-b20k-r100-us-east5.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r100-us-east5/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k-r100.json",
+    "experiments/olmicro/label-budget/data/build_reshuffled_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r100.json OLMICRO_SFT_REGION=us-east5 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r100-us-east5 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32,v5p-64 OLMICRO_SFT_YIELD_TO=experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-b20k-of-east5 OLMICRO_SFT_YIELD_ACCS=v6e-32,v5p-64 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v5p-64"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-b20k-r025-c1": {
+   "title": "OLMicro-2.7B r-sweep RL stage, r=0.25 at B=20K: math RL on all 20,000 B=20K problems from the r=0.25 SFT epoch-3 checkpoint (olmicro-label-budget/sft/olmicro27b-sft-b20k-r025-lr4e-05/checkpoints/468/model_params in rebecca_central1; 117 updates x 4 microbatches), the recipe of olmicro-27b-rl-sftinit-b20k-east5 with overlong filtering (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, 400 steps; entry.py SPEEDUP/GDN/OVERLONG_FILTER_RUNS); starts when its SFT finishes (user 2026-12-13 \"start RL stages when each SFT finishes\")",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-b20k-r025-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r025-lr4e-05/checkpoints/468/model_params --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-b20k-r025-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   },
+   "unit": "olmicro-rl-sftinit-b20k-r025-c1.service"
+  },
+  "olmicro-27b-rl-sftinit-b20k-r050-c1": {
+   "title": "OLMicro-2.7B r-sweep RL stage, r=0.5 at B=20K: math RL on all 20,000 B=20K problems from the r=0.5 SFT epoch-3 checkpoint (olmicro-label-budget/sft/olmicro27b-sft-b20k-r050-lr4e-05/checkpoints/936/model_params in rebecca_central1; 234 updates x 4 microbatches), the recipe of olmicro-27b-rl-sftinit-b20k-east5 with overlong filtering (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, 400 steps; entry.py SPEEDUP/GDN/OVERLONG_FILTER_RUNS); starts when its SFT finishes (user 2026-12-13 \"start RL stages when each SFT finishes\")",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-b20k-r050-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r050-lr4e-05/checkpoints/936/model_params --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-b20k-r050-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "olmicro-27b-rl-sftinit-b20k-r075-c1": {
+   "title": "OLMicro-2.7B r-sweep RL stage, r=0.75 at B=20K: math RL on all 20,000 B=20K problems from the r=0.75 SFT epoch-3 checkpoint (olmicro-label-budget/sft/olmicro27b-sft-b20k-r075-lr4e-05/checkpoints/1404/model_params in rebecca_central1; 351 updates x 4 microbatches), the recipe of olmicro-27b-rl-sftinit-b20k-east5 with overlong filtering (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, 400 steps; entry.py SPEEDUP/GDN/OVERLONG_FILTER_RUNS); starts when its SFT finishes (user 2026-12-13 \"start RL stages when each SFT finishes\"); from the us-central1 SFT copy (decided without the user 2026-12-13, see journal: us-east5-b preemption; the us-east5 copy olmicro27b-sft-b20k-r075-us-east5 is the fallback)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-b20k-r075-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r075-lr4e-05/checkpoints/1404/model_params --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-b20k-r075-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   },
+   "unit": "olmicro-rl-sftinit-b20k-r075-c1.service"
+  },
+  "olmicro-27b-rl-sftinit-b20k-r100-c1": {
+   "title": "OLMicro-2.7B r-sweep RL stage, r=1 at B=20K: math RL on all 20,000 B=20K problems from the r=1 SFT epoch-3 checkpoint (olmicro-label-budget/sft/olmicro27b-sft-b20k-r100-lr4e-05/checkpoints/1872/model_params in rebecca_central1; 468 updates x 4 microbatches), the recipe of olmicro-27b-rl-sftinit-b20k-east5 with overlong filtering (DAPO, drgrpo, 32x8, LR 1e-6, 16,384-token responses, max target 17,408, 400 steps; entry.py SPEEDUP/GDN/OVERLONG_FILTER_RUNS); starts when its SFT finishes (user 2026-12-13 \"start RL stages when each SFT finishes\"); from the us-central1 SFT copy (decided without the user 2026-12-13, see journal: us-east5-b preemption; the us-east5 copy olmicro27b-sft-b20k-r100-us-east5 is the fallback)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/rl_driver.py",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py",
+    "experiments/olmicro/label-budget/data/build_pool.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/rl",
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/rl_driver.py --accs v6e-32,v6e-64 --region us-central1 --cap inf --max-wait-h inf (run olmicro27b-rl-sftinit-b20k-r100-c1-16k-20261213 --init-ckpt olmicro-label-budget/sft/olmicro27b-sft-b20k-r100-lr4e-05/checkpoints/1872/model_params --data olmicro-pool-v1/rl-b20000.parquet --num-batches 400 --max-target 17408; out runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rl-sftinit-b20k-r100-c1/)",
+   "placement": {
+    "zones": [
+     "us-central1-b"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-64"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-r075-central1": {
+   "title": "OLMicro-2.7B r-sweep SFT, r=0.75 at B=20K, us-central1 copy: the first 15,000 olmicro-pool-v1 rows, a new full permutation every epoch (seeds 42/43/44, epochs_in_file), 3 epochs = 351 updates, lr 4e-5, packing off, 17,408 tokens, fp32 weights; us-central1 v6e-32 fsdp32-pdbs1 (user 2026-12-13 \"have r075 and r100 run in both east5 and central1 as two separate copies\"; the us-east5 copy is olmicro-27b-sft-b20k-r075-east5)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-b20k-r075-us-central1",
+   "unit": "olmicro27b-sft-b20k-r075-us-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r075-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k-r075.json",
+    "experiments/olmicro/label-budget/data/build_reshuffled_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r075.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r075-us-central1 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_YIELD_TO=/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-full-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-full-central1 OLMICRO_SFT_YIELD_ACCS=v6e-32 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-27b-sft-b20k-r100-central1": {
+   "title": "OLMicro-2.7B r-sweep SFT, r=1 at B=20K, us-central1 copy: the first 20,000 olmicro-pool-v1 rows, a new full permutation every epoch (seeds 42/43/44, epochs_in_file), 3 epochs = 468 updates, lr 4e-5, packing off, 17,408 tokens, fp32 weights; us-central1 v6e-32 fsdp32-pdbs1 (user 2026-12-13 \"have r075 and r100 run in both east5 and central1 as two separate copies\"; the us-east5 copy is olmicro-27b-sft-b20k-r100-east5)",
+   "kind": "training",
+   "regions": {
+    "us-central1": "rebecca_central1"
+   },
+   "jobman_experiment": "olmicro27b-sft-b20k-r100-us-central1",
+   "unit": "olmicro27b-sft-b20k-r100-us-central1.service",
+   "expect_running": true,
+   "status_path": "experiments/olmicro/label-budget/runs/olmicro27b-sft-b20k-r100-us-central1/supervisor-status.json",
+   "code_paths": [
+    "experiments/olmicro/label-budget/sft/supervise_sft.py",
+    "experiments/olmicro/label-budget/sft/recipe-olmicro27b-sft-b20k-r100.json",
+    "experiments/olmicro/label-budget/data/build_reshuffled_sft.py",
+    "experiments/gemma4-e4b/openr1-sftrl/supervisor.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/runtime",
+    "experiments/gemma4-e4b/openr1-sftrl/sft/worker"
+   ],
+   "launcher": "OLMICRO_SFT_RECIPE=recipe-olmicro27b-sft-b20k-r100.json OLMICRO_SFT_REGION=us-central1 OLMICRO_SFT_EXPERIMENT=olmicro27b-sft-b20k-r100-us-central1 OLMICRO_SFT_MAX_SLICES=1 OLMICRO_SFT_ACCS=v6e-32 OLMICRO_SFT_YIELD_TO=/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-full-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-central1,/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-rlzero-science-full-central1 OLMICRO_SFT_YIELD_ACCS=v6e-32 experiments/olmicro/label-budget/sft/supervise_sft.py run",
+   "placement": {
+    "zones": [
+     "us-central1-a",
+     "us-central1-b",
+     "us-central1-c"
+    ],
+    "accelerators": [
+     "v6e-32"
+    ]
+   }
+  },
+  "olmicro-base-difficulty-b20k": {
+   "title": "OLMicro-2.7B base difficulty of the B=20K SFT problems (user 2026-12-14 'All 20K x 4'): 4 samples per problem at RL-Zero sampling (T 1.0, top-p 1.0, 16K), 8 partition labels base-difficulty-b20k-p0..p7 (protocols from label-budget/eval/build_difficulty_protocol.py), run by a separate mh_auto_eval.py --labels-file watcher; ledger, log and out dirs in analysis/olmicro-difficulty/watch/",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "gemma4-e4b-openr1-sftrl-20261112",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/olmicro/tpu-parity/tools/mh_auto_eval.py",
+    "experiments/olmicro/tpu-parity/tools/mh_eval_driver.py",
+    "experiments/olmicro/tpu-parity/tools/eval_driver.py",
+    "experiments/olmicro/label-budget/eval/build_difficulty_protocol.py"
+   ],
+   "host_paths": [
+    "experiments/olmicro/label-budget/eval",
+    "experiments/olmicro/tpu-parity/tools"
+   ],
+   "launcher": "experiments/olmicro/tpu-parity/tools/mh_auto_eval.py --region us-east5 --labels-file runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-difficulty/data/labels.json --base runs/gemma4-e4b-openr1-sftrl-20261112/analysis/olmicro-difficulty/watch --max-launches 20 (detached)",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-32",
+     "v6e-8"
+    ]
+   }
+  },
+  "qwen35-08b-stage0": {
+   "title": "Qwen3.5-0.8B (post-trained) per-domain study, stage 0: serving check + subset eval on every free us-east5 v6e-8/v6e-32/v5p slice (user 2026-12-17 'start on those tpus already', 'use every free slot'); experiments/qwen3.5-0.8b/per-domain-arms/DESIGN.md",
+   "kind": "eval",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "qwen35-08b-per-domain-stage0-20261217",
+   "expect_running": true,
+   "code_paths": [
+    "experiments/qwen3.5-0.8b/per-domain-arms/stage0/driver.py",
+    "experiments/qwen3.5-0.8b/per-domain-arms/stage0/run_stage0.sh",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/qwen3.5-0.8b/per-domain-arms/stage0"
+   ],
+   "launcher": "experiments/qwen3.5-0.8b/per-domain-arms/launch_drivers.sh 16 under the user unit q35s0-drivers.service (systemd-run --user --collect -p KillMode=mixed -p TimeoutStopSec=7200; log runs/stage0-drivers/unit.out): 16 drivers stage0/driver.py runs/stage0-drivers/dNN, each OUT has driver.log, state.json, result.txt, nohup.out; FINISHED-<run> in runs/stage0-drivers when done); outputs under qwen35-08b-per-domain/stage0/<run> in the us-east5 bucket, written from the VMs only",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8",
+     "v6e-32",
+     "v5p-8",
+     "v5p-16",
+     "v5p-32",
+     "v5p-64"
+    ]
+   },
+   "unit": "q35s0-drivers.service"
+  },
+  "qwen35-08b-train-smoke": {
+   "title": "Qwen3.5-0.8B per-domain study, build track T gate + smokes: HF->MaxText conversion (qwen3.5-0.8b preset, fork branch qwen35-08b @ 40cd82ab), logit parity vs HF transformers, SFT smoke (6 updates of 64, thinking targets ~8K tokens) and RL smoke (2 steps of 32x8, non-thinking, 8,192-token cap) on one us-east5 v6e-8 or worker 0 of a v6e-32 (4 chips) (user 2026-12-18 'start the runs immediately'; TRACK-T.md)",
+   "kind": "training",
+   "regions": {
+    "us-east5": "rebecca_east5"
+   },
+   "jobman_experiment": "qwen35-08b-per-domain-train-20261218",
+   "expect_running": false,
+   "code_paths": [
+    "experiments/qwen3.5-0.8b/per-domain-arms/train/driver.py",
+    "experiments/qwen3.5-0.8b/per-domain-arms/train/t_host.sh",
+    "experiments/olmicro/tpu-parity/tools/probe_driver.py"
+   ],
+   "host_paths": [
+    "experiments/qwen3.5-0.8b/per-domain-arms/train",
+    "experiments/qwen3.5-0.8b/per-domain-arms/data",
+    "experiments/qwen3.5-0.8b/per-domain-arms/stage0",
+    "experiments/olmicro/label-budget/rl/entry.py"
+   ],
+   "launcher": "experiments/qwen3.5-0.8b/per-domain-arms/train/driver.py runs/train/smoke-b --job train/jobs/smoke-b.json under the user unit q35t-smoke-b.service (smoke-a, v6e-32 worker 0, stopped after two preemptions) (systemd-run --user --collect -p KillMode=mixed -p TimeoutStopSec=7200); OUT has driver.log, state.json, result.txt; outputs under qwen35-08b-per-domain/{ckpt,gate,sft,rl} in the us-east5 bucket, written from the VM only",
+   "placement": {
+    "zones": [
+     "us-east5-a",
+     "us-east5-b",
+     "us-east5-c"
+    ],
+    "accelerators": [
+     "v6e-8",
+     "v6e-32"
+    ]
+   },
+   "unit": "q35t-smoke-b.service",
+   "status": "DONE 2026-12-19 05:31Z (smoke-b passed; see TRACK-T.md)"
   }
  }
 }
