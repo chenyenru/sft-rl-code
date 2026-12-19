@@ -31,14 +31,21 @@ E4B = REPO / 'experiments/gemma4-e4b/openr1-sftrl'
 sys.path.insert(0, str(E4B))
 import supervisor as sweep  # noqa: E402
 
-RECIPE_PATH = HERE / 'recipe-olmicro27b-sft-b20k.json'
+# OLMICRO_SFT_RECIPE: a recipe file name in this folder (default the B=20K label-budget recipe); e.g.
+# recipe-olmicro27b-sft-science.json (user 2026-12-06 'do the science run with olmicro'). Its "experiment" names the runs,
+# the run folder and the bucket prefixes; set OLMICRO_SFT_EXPERIMENT too, so the Jobman experiment differs per recipe.
+_RECIPE_NAME = os.getenv('OLMICRO_SFT_RECIPE', '').strip() or 'recipe-olmicro27b-sft-b20k.json'
+if '/' in _RECIPE_NAME or not _RECIPE_NAME.startswith('recipe-') or not _RECIPE_NAME.endswith('.json'):
+  raise SystemExit(f'OLMICRO_SFT_RECIPE={_RECIPE_NAME!r}: expected a recipe-*.json file name in {HERE}')
+RECIPE_PATH = HERE / _RECIPE_NAME
 RECIPE = json.loads(RECIPE_PATH.read_text())
 NAME = RECIPE['experiment']
 PIN = 'c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774'      # sft-rl-code commit cloned on hosts (tracked.py, chat template)
 FORK = '543a9ca844ace2492bd652cb9ddec29a04f4e0b5'     # chenyenru/maxtext sft-rl/olmicro-proto: olmicro-2.7b preset
 REVISION = RECIPE['model_revision']
 REGIONS = {'us-east5': ('rebecca_east5', ['us-east5-a', 'us-east5-b', 'us-east5-c']),
-           'europe-west4': ('rebecca_europe_west4', ['europe-west4-a', 'europe-west4-b'])}
+           'europe-west4': ('rebecca_europe_west4', ['europe-west4-a', 'europe-west4-b']),
+           'us-central1': ('rebecca_central1', ['us-central1-a', 'us-central1-b', 'us-central1-c'])}   # user 2026-12-06: run on the five central1-b v6e-32
 REGION = os.getenv('OLMICRO_SFT_REGION', 'europe-west4')
 BUCKET, ZONES = REGIONS[REGION]
 EXPERIMENT = os.getenv('OLMICRO_SFT_EXPERIMENT', f'olmicro27b-label-budget-sft-{REGION}')   # one Jobman experiment per region
@@ -57,7 +64,29 @@ if os.getenv('OLMICRO_SFT_ACCS', '').strip():
     raise SystemExit(f'OLMICRO_SFT_ACCS {_accs} not a subset of {ACCELERATORS}')
   ACCELERATORS = [a for a in ACCELERATORS if a in _accs]
 RUN_DIR = LB / 'runs' / f'{NAME}-{REGION}'   # state per region: placements and base_ready never cross regions
+# v6e-8 (one host, FSDP 8, one 17,408-token sequence per chip): XLA's windowed einsum for the FSDP all-gather and
+# reduce-scatter sinks each layer's weight-gradient loop late, so every layer's activations stay live. An ahead-of-time
+# compile of this SFT step on a v6e-8 topology (2026-12-10, user goal 'work until OLMicro 2.7b v6e-8 work for SFT and RL
+# Zero') needed 33.58 GB of temporaries (over the 31.24 GB chip) with it on and 11.61 GiB with it off. Same math, different
+# schedule; the multi-host layouts keep their environment unchanged. The RL launcher sets the same flags
+# (label-budget/rl/rl_host.sh).
+V6E8_NO_WINDOWED_EINSUM = {'v6e-8'}
+NO_WINDOWED_EINSUM = ('--xla_tpu_enable_windowed_einsum_for_reduce_scatter=false '
+                      '--xla_tpu_enable_windowed_einsum_for_all_gather=false')
 E4B_WORKER = 'experiments/gemma4-e4b/openr1-sftrl/sft'
+# OLMICRO_SFT_CLAIM_ALLOW: one approved resource id (or several, comma-separated) that this supervisor may claim although
+# Jobman assigns it to the stopped e4b-sweep experiment (no reservation of any kind, no other owner). Jobman refuses a claim on such a
+# slot from any other experiment, so that one claim is filed under e4b-sweep, as claim_slot.py does for the RL driver
+# (OLMICRO_CLAIM_ALLOW). Only ids in SWEEP_SLOTS_APPROVED are honoured; set the variable on the approved process only.
+# User 2026-12-10 'Go ahead. Work until ... v6e-8 work for SFT and RL Zero', answering whether the v6e-8 smoke may use
+# us-east5-b-v6e8-two-20261203:1 (asked for the Qwen smoke, which the user then switched to OLMicro-2.7B; the RL fit smoke
+# used the slot on the same reading).
+E4B_SWEEP_EXPERIMENT = sweep.EXPERIMENT_ID    # read before configure() points sweep.EXPERIMENT_ID at this launcher's own
+SWEEP_SLOTS_APPROVED = {'us-east5-b-v6e8-two-20261203:1'}
+_allow = os.getenv('OLMICRO_SFT_CLAIM_ALLOW', '').strip()
+SWEEP_SLOTS = {x.strip() for x in _allow.split(',')} if _allow else set()
+if '' in SWEEP_SLOTS or not SWEEP_SLOTS <= SWEEP_SLOTS_APPROVED:
+  raise SystemExit(f'OLMICRO_SFT_CLAIM_ALLOW={_allow!r}: only {sorted(SWEEP_SLOTS_APPROVED)} are approved')
 
 
 CANON_LAYOUTS = {}   # supervisor.LAYOUTS before configure() filters it (a pin's source layout may be disabled)
@@ -77,14 +106,15 @@ MAX_SLICES = int(os.getenv('OLMICRO_SFT_MAX_SLICES', '1'))
 if MAX_SLICES < 1:
   raise SystemExit('OLMICRO_SFT_MAX_SLICES must be >= 1')
 
-# OLMICRO_SFT_YIELD_TO: an rl_driver.py out dir (user 2026-12-04 'let lr 4e-5 finish first. and then prioritize
-# rl-zero'). While a live `python rl_driver.py STAGE OUT ...` process has that OUT and holds no claim (its state.json has
+# OLMICRO_SFT_YIELD_TO: one or more rl_driver.py out dirs, comma-separated (user 2026-12-04 'let lr 4e-5 finish first.
+# and then prioritize rl-zero'; 2026-12-07 'we want to finish rl-zero for olmicro 2.7b first', with four RL-Zero drivers).
+# While a live `python rl_driver.py STAGE OUT ...` process has one of those OUTs and holds no claim (its state.json has
 # "open": null, or does not exist yet: a fresh driver writes it on its first claim), no new claim or run start on
 # OLMICRO_SFT_YIELD_ACCS (default v6e-32): a run already training finishes, then its slice is released. An unreadable
 # state.json, one without "open", or a failure to read /proc does not count as waiting. Not covered (Codex
 # c20261204-014005, c20261204-014222): a claim already chosen when the driver starts waiting during capacity()'s
 # lookups, and a launch already past the start_train recheck (ensure_src's ssh work) when it does.
-YIELD_TO = os.path.realpath(os.getenv('OLMICRO_SFT_YIELD_TO').strip()) if os.getenv('OLMICRO_SFT_YIELD_TO', '').strip() else ''
+YIELD_TO = [os.path.realpath(x.strip()) for x in os.getenv('OLMICRO_SFT_YIELD_TO', '').split(',') if x.strip()]
 YIELD_ACCS = {x for x in os.getenv('OLMICRO_SFT_YIELD_ACCS', 'v6e-32').split(',') if x}
 
 
@@ -99,17 +129,23 @@ def rl_driver_out(pid):
     return None
   for k in range(1, min(len(argv), 4)):   # the script, after up to two interpreter options (e.g. -u, -I)
     if os.path.basename(argv[k]) == 'rl_driver.py':
-      return os.path.realpath(os.path.join(cwd, argv[k + 2])) if len(argv) > k + 2 else None
+      try:
+        return os.path.realpath(os.path.join(cwd, argv[k + 2])) if len(argv) > k + 2 else None
+      except (OSError, ValueError):
+        return None
     if not argv[k].startswith('-'):
       return None
   return None
 
 
 def rl_waiting():
-  if not YIELD_TO:
-    return False
+  """True when any OLMICRO_SFT_YIELD_TO driver is live and holds no claim."""
+  return any(one_waiting(out) for out in YIELD_TO)
+
+
+def one_waiting(out):
   try:
-    d = json.loads(Path(YIELD_TO, 'state.json').read_text())
+    d = json.loads(Path(out, 'state.json').read_text())
     if not isinstance(d, dict) or 'open' not in d or d['open'] is not None:
       return False
   except FileNotFoundError:
@@ -120,7 +156,7 @@ def rl_waiting():
     pids = [d.name for d in Path('/proc').iterdir() if d.name.isdigit()]
   except OSError:
     return False
-  return any(rl_driver_out(pid) == YIELD_TO for pid in pids)
+  return any(rl_driver_out(pid) == out for pid in pids)
 
 class Supervisor(sweep.Supervisor):
   def __init__(self):
@@ -133,6 +169,72 @@ class Supervisor(sweep.Supervisor):
           'sha256': {'sft_train_jsonl': RECIPE['train_jsonl_sha256']}})
     else:
       self.state['prepare'] = dict(status='WAITING_DATA')
+
+  # ---- approved e4b-sweep slots (OLMICRO_SFT_CLAIM_ALLOW) ------------------------------------------------------------
+  @staticmethod
+  def _e4b_assigned(r):
+    """True for an approved slot whose one owner is a plain e4b-sweep assignment: the board shows an assignment as
+    reservation kind ASSIGNMENT naming the assigned experiment, with no job or run. Any other kind (a central reservation,
+    a workload job) or experiment is False."""
+    res = r.get('reservation') or {}
+    return (r.get('resource_id') in SWEEP_SLOTS and r.get('assigned_experiment_id') == E4B_SWEEP_EXPERIMENT
+            and res.get('kind') == 'ASSIGNMENT' and res.get('experiment_id') == E4B_SWEEP_EXPERIMENT
+            and not res.get('job_id') and not res.get('run_id'))
+
+  def board(self):
+    """The Jobman board, with each approved slot that _e4b_assigned() shown unassigned, so capacity() considers it; any
+    other row is returned as it is (never claimable through this path). The ids borrowed on the latest read are kept in
+    self._borrowed for probe_slot() and claim()."""
+    rows = super().board()
+    self._borrowed = set()
+    if not SWEEP_SLOTS:
+      return rows
+    out = []
+    for r in rows:
+      if self._e4b_assigned(r):
+        r = dict(r, assigned_experiment_id=None, reservation=dict(r['reservation'], experiment_id=None))
+        self._borrowed.add(r['resource_id'])
+      out.append(r)
+    return out
+
+  def probe_slot(self, rid, acc, central, allowed):
+    # a borrowed slot is refused by a central reservation of anyone (this launcher's own experiment included): the claim
+    # goes under e4b-sweep, so no reservation can make it ours
+    return super().probe_slot(rid, acc, central, set() if rid in getattr(self, '_borrowed', set()) else allowed)
+
+  def claim(self, rid, ident, node_id, acc, pool_exps):
+    if rid not in getattr(self, '_borrowed', set()):   # an approved slot free by the ordinary rules: ordinary claim
+      return super().claim(rid, ident, node_id, acc, pool_exps)
+    # board() reads a copy cached up to ~100 s: re-read the board now, and borrow only if the row is still a plain
+    # e4b-sweep assignment. Unassigned meanwhile: the ordinary claim under this launcher's experiment. Anything else:
+    # refused before any claim (capacity() skips the slot on this prefix).
+    try:
+      with sweep.urllib.request.urlopen(sweep.BOARD, timeout=25) as f:
+        fresh = {r['resource_id']: r for r in json.load(f)['resources']}.get(rid) or {}
+      held = sweep.jobman('central_reservations').get(ident['tpu_name'])   # re-read: one made since the probe refuses too
+    except Exception as e:  # pylint: disable=broad-except  (refuse this slot, keep the tick going: capacity() skips it)
+      raise RuntimeError(f'jobman claim failed: fresh board/reservation read for {rid}: {type(e).__name__} {str(e)[-160:]}') from e
+    if held:
+      raise RuntimeError(f'jobman claim failed: approved slot {rid} has a central reservation for {held}')
+    if not self._e4b_assigned(fresh):
+      res = fresh.get('reservation') or {}
+      if fresh and fresh.get('assigned_experiment_id') is None and res.get('kind') == 'NONE' and not res.get('experiment_id'):
+        return super().claim(rid, ident, node_id, acc, pool_exps)
+      raise RuntimeError(f'jobman claim failed: approved slot {rid} is no longer a plain {E4B_SWEEP_EXPERIMENT} assignment')
+    # sweep.Supervisor.claim with the Jobman claim filed under e4b-sweep (Jobman's 'Resource assigned to' check); the
+    # placement, its observe/release (by claim token) and everything after are unchanged. Not a pool member: no intents.
+    session = sweep.uuid.uuid4().hex[:12]
+    c = sweep.jobman('claim', experiment=E4B_SWEEP_EXPERIMENT, shard=f'placement-{session}', resource_id=rid,
+                     tpu_name=ident['tpu_name'], pool_experiments=[])
+    p = dict(session=session, resource_id=rid, tpu_name=ident['tpu_name'], zone=ident['zone'], node_id=node_id,
+             accelerator=acc, hosts=sweep.LAYOUTS[acc][0]['processes'], claim=c, claimed_at=time.time(), phase='CLONE',
+             phase_at=time.time(), run=None, polled_at=0, attempt=None, claim_experiment=E4B_SWEEP_EXPERIMENT)
+    self.state['placements'][session] = p
+    self.state['node_failures'].setdefault(node_id, dict(count=0, history=[]))
+    self.save()
+    sweep.log(f'claimed {ident["tpu_name"]} ({acc}, node {node_id}) session {session} '
+              f'(approved slot {rid}, claim filed under {E4B_SWEEP_EXPERIMENT})')
+    self.observe(p, 'RUNNING', phase='CLONE')
 
   # ---- code on hosts ------------------------------------------------------------------------------------------------
   def src(self):
@@ -233,7 +335,11 @@ class Supervisor(sweep.Supervisor):
       return
     p['launching'] = name
     self.save()
-    super().start_train(p, name)
+    self._train_accelerator = p['accelerator']   # read by extra_env() while this launch builds its worker environment
+    try:
+      super().start_train(p, name)
+    finally:
+      self._train_accelerator = None
     p.pop('launching', None)
 
   def setup_status(self, p):
@@ -315,7 +421,10 @@ class Supervisor(sweep.Supervisor):
     return True
 
   def extra_env(self):
-    return dict(SFT_MODEL_NAME=RECIPE['maxtext_model_name'], SFT_EOS_ID=str(RECIPE['tokens']['eos_id']), SFT_BOS_ID='none')
+    env = dict(SFT_MODEL_NAME=RECIPE['maxtext_model_name'], SFT_EOS_ID=str(RECIPE['tokens']['eos_id']), SFT_BOS_ID='none')
+    if getattr(self, '_train_accelerator', None) in V6E8_NO_WINDOWED_EINSUM:
+      env['LIBTPU_INIT_ARGS'] = NO_WINDOWED_EINSUM
+    return env
 
   def drive(self, p):
     if p.get('launching') and p.get('run') == p['launching']:
@@ -428,6 +537,11 @@ def configure():
   sweep.RUNS = {run_name(lr): dict(lr=lr, epochs=RECIPE['epochs'], output='sft', keep=2,
                                    checkpoint_every=20 if run_name(lr) == 'olmicro27b-sft-b20k-lr4e-05' else 5,
                                    epoch_checkpoints=True) for lr in RECIPE['learning_rates']}
+  # an epochs_in_file recipe (data/build_reshuffled_sft.py) holds all its epoch orders in the data file: MaxText reads it
+  # once; run_sft.py checks the file and this override
+  if RECIPE.get('epochs_in_file'):
+    for spec in sweep.RUNS.values():
+      spec['maxtext_overrides'] = {'num_epoch': 1}
   sweep.eval_labels = lambda: []
   # whole-batch layouts only: a pdbs-0.5 fallback reads a full device batch but trains on half, so the 3-epoch iterator
   # runs out around halfway (Codex 2026-12-03)

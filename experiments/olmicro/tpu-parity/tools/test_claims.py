@@ -195,6 +195,49 @@ def test_claim2_takes_only_slots_nobody_owns_whatever_the_experiment(cs, tmp_pat
 
 
 @needs_helper
+def test_claim2_takes_an_idle_assignment_to_its_own_named_experiment(cs, tmp_path):
+  """Jobman's ASSIGNMENT reservation (no job, no external run) to the named experiment is that experiment's own idle slot:
+  claim2 --experiment takes it; the supervisor's own claims and other experiments do not, and a job on it blocks it."""
+  idle = dict(assigned_experiment_id='vero-rl-exp',
+              reservation=dict(kind='ASSIGNMENT', experiment_id='vero-rl-exp', job_id=None, run_id=None))
+  cs.board['resources'] = [dict(resource_id=RID, region='us-east5', accelerator='v6e-32', **idle)]
+  for i, extra in enumerate(([], ['--experiment', E4B])):
+    m = Sup(lifecycles={'vero-rl-exp': 'ACTIVE', E4B: 'ACTIVE'})
+    assert claim2(cs, m, tmp_path, *extra, name=f'job-{i}') == 0 and not m.ops('claim')
+  m = Sup(lifecycles={'vero-rl-exp': 'ACTIVE'})
+  assert claim2(cs, m, tmp_path, '--experiment', 'vero-rl-exp', name='job-own') == 0
+  assert m.ops('claim')[0]['experiment'] == 'vero-rl-exp' and m.ops('claim')[0]['resource_id'] == RID
+  for kind, job, run in (('WORKLOAD', 'j1', None), ('UNKNOWN', 'j1', None), ('CAPACITY_HOLD', 'j1', None),
+                        ('ASSIGNMENT', 'j1', None), ('ASSIGNMENT', None, 'r1'), ('EXTERNAL_RUN', None, 'r1'),
+                        ('WORKLOAD', None, None), ('UNKNOWN', None, None), ('NONE', None, None)):
+    busy = dict(idle, reservation=dict(idle['reservation'], kind=kind, job_id=job, run_id=run))
+    cs.board['resources'] = [dict(resource_id=RID, region='us-east5', accelerator='v6e-32', **busy)]
+    m = Sup(lifecycles={'vero-rl-exp': 'ACTIVE'})
+    assert claim2(cs, m, tmp_path, '--experiment', 'vero-rl-exp', name=f'job-{kind.lower()}-{job}-{run}') == 0 and not m.ops('claim')
+
+
+@needs_helper
+@pytest.mark.parametrize('rv', [dict(kind='UNKNOWN', job_id='j1'), dict(kind='CAPACITY_HOLD', job_id='j1'),
+                                dict(kind='WORKLOAD', job_id='j1'), dict(kind='EXTERNAL_RUN', run_id='r1'),
+                                dict(kind='NONE', job_id='j1'), dict(kind='NONE', run_id='r1'), dict(kind='SOMETHING_NEW')])
+def test_claim2_never_takes_a_slot_with_a_job_even_without_an_owner(cs, tmp_path, rv):
+  """A native job or capacity hold not linked to any experiment has no owner but a job_id: never free, for any claimer."""
+  res = dict(dict(experiment_id=None, job_id=None, run_id=None, confirmed=True), **rv)
+  cs.board['resources'] = [dict(resource_id=RID, region='us-east5', accelerator='v6e-32', reservation=res)]
+  for i, extra in enumerate(([], ['--experiment', 'vero-rl-exp'])):
+    m = Sup(lifecycles={'vero-rl-exp': 'ACTIVE'})
+    assert claim2(cs, m, tmp_path, *extra, name=f'job-{i}') == 0 and not m.ops('claim')
+
+
+@needs_helper
+def test_claim2_takes_an_unreserved_slot(cs, tmp_path):
+  cs.board['resources'] = [dict(resource_id=RID, region='us-east5', accelerator='v6e-32',
+                                reservation=dict(kind='NONE', experiment_id=None, job_id=None, run_id=None, confirmed=True))]
+  m = Sup(lifecycles={'vero-rl-exp': 'ACTIVE'})
+  assert claim2(cs, m, tmp_path, '--experiment', 'vero-rl-exp') == 0 and m.ops('claim')[0]['resource_id'] == RID
+
+
+@needs_helper
 @pytest.mark.parametrize('argv', [
     ['claim', 'us-east5', 'job-1'], ['claim', 'us-east5', 'job-1', 'v6e-32', '--experiment', 'x'],   # the old call takes none
     ['claim2', NONCE, 'us-east5', 'job-1'], ['claim2', 'us-east5', 'job-1', 'v6e-32'],               # no nonce
@@ -245,12 +288,23 @@ def test_claim2_jobman_refusals_move_on_and_other_errors_stop(cs, tmp_path, caps
 
 
 @needs_helper
+def test_release_fenced_asks_jobman_to_close_at_once(cs, tmp_path, capsys):
+  receipt(tmp_path)
+  m = Sup()
+  assert cs.main(['claim_slot.py', 'release', 'job-1', '--fenced'], m=m, here=tmp_path) == 0
+  (q,) = m.ops('observe')
+  assert q['state'] == 'ABSENT' and q['fenced'] is True and q['detail']['fenced'] is True
+  for bad in (['release', 'job-1', '--force'], ['release', 'job-1', '--fenced', 'x']):
+    assert cs.main(['claim_slot.py', *bad], m=Sup(), here=tmp_path) == 4
+
+
 def test_release_observes_absent_with_the_receipts_token(cs, tmp_path, capsys):
   receipt(tmp_path)
   m = Sup()
   assert cs.main(['claim_slot.py', 'release', 'job-1'], m=m, here=tmp_path) == 0
   (q,) = m.ops('observe')
   assert q['token'] == 'token-old' and q['state'] == 'ABSENT' and q['detail'] == dict(phase='RELEASED', reason='job-1 done')
+  assert 'fenced' not in q
   assert json.loads(capsys.readouterr().out.strip()) == dict(state='LOST')
   assert [o for o, _ in m.calls] == ['observe']
 

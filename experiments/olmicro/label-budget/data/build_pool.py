@@ -20,7 +20,10 @@ order; checked). Steps:
   5. write, per B: sft-b{B}-r1.jsonl (the messages rows, unchanged) and rl-b{B}.parquet (problem, answer, problem_id,
      uuid, source);
      plus pool.parquet (the whole ordered pool) and manifest.json (counts, drops by reason, sha256 of every file).
-Split by SFT share r < 1 is a later step (the first rB rows of a budget get traces, the rest go to RL).
+SFT share r < 1 is a later step: copy the first k = rB lines of sft-b{B}-r1.jsonl (k is an integer for every B and r
+in the design; as a pool prefix it keeps the source mix to within about one row per source, see step 4), and RL draws
+from all B rows (rl-b{B}.parquet as written) at every r. Only the disjoint ablation gives RL just the rows from index k on
+(design doc, user 2026-12-13).
 
   uv run --no-project --with 'tokenizers>=0.22' --with jinja2 --with pyarrow python -I build_pool.py TOKENIZER_JSON OUT [--seed 0]
 (the OLMicro tokenizer.json needs tokenizers >= 0.22)
@@ -80,7 +83,7 @@ def references():
 
 
 def nested_order(rows, seed):
-  """Indices in an order whose every prefix keeps the source mix (largest remainder over sha256(seed:uuid) queues)."""
+  """Indices in an order whose every prefix keeps the source mix (largest deficit over sha256(seed:problem_id) queues)."""
   by = collections.defaultdict(list)
   for i, r in enumerate(rows):
     by[r['source']].append((hashlib.sha256(f"{seed}:{r['problem_id']}".encode()).hexdigest(), i))

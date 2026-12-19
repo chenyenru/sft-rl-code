@@ -1004,3 +1004,105 @@ def test_park_cooldown_never_delays_a_claim_recovery(world, monkeypatch):
   rec = []
   ma.tick(led, args(max_concurrent=1), popen_rec(rec), lambda o: False, lambda outs: False, train_wait=lambda r: 1)
   assert [l for l, *_ in rec] == [label] and 'parked_at' not in led.d[label]
+
+
+def labels_world(world, monkeypatch, n=2):
+  """A --labels-file with n labels in us-east5, each with its own protocol dir; BASE is a separate ledger dir."""
+  tmp, _ = world
+  monkeypatch.setattr(ma, 'log', lambda m: None)
+  monkeypatch.setattr(ma, 'REGION', 'us-east5')
+  monkeypatch.setattr(ma, 'BUCKET', 'rebecca_east5')
+  labels = []
+  for k in range(n):
+    d = tmp / 'diff' / f'p{k}'
+    d.mkdir(parents=True)
+    (d / 'protocol.json').write_text(json.dumps(dict(schema='x', partition=k)))
+    (d / 'benchmarks.jsonl').write_text('{}\n')
+    labels.append(dict(label=f'base-difficulty-b20k-p{k}', ckpt='gs://rebecca_east5/base/0/items', data=str(d)))
+  f = tmp / 'diff' / 'labels.json'
+  f.write_text(json.dumps(dict(labels=labels)))
+  monkeypatch.setattr(ma, 'LABELS_FILE', f)
+  monkeypatch.setattr(ma, 'BASE', tmp / 'diffbase')
+  (tmp / 'diffbase').mkdir()
+  return tmp, f, labels
+
+
+def test_labels_file_candidates_and_launch(world, monkeypatch):
+  tmp, f, labels = labels_world(world, monkeypatch)
+  c = {x['label']: x for x in ma.candidates(tmp / 'runs')}   # the supervisors are not read in this mode
+  assert sorted(c) == ['base-difficulty-b20k-p0', 'base-difficulty-b20k-p1']
+  p0 = c['base-difficulty-b20k-p0']
+  assert p0['data'] == labels[0]['data'] and p0['sha12'] == ma.proto_sha12(pathlib.Path(labels[0]['data']) / 'protocol.json')
+  assert p0['sha12'] != c['base-difficulty-b20k-p1']['sha12']
+  led = ma.Ledger(tmp / 'diffbase' / 'auto-ledger.json')
+  rec = []
+  ma.tick(led, args(max_concurrent=1, max_concurrent_v6e8=1), popen_rec(rec), lambda o: True, lambda outs: False)
+  assert [(l, b) for l, b, *_ in rec] == [('base-difficulty-b20k-p0', 'v6e32'), ('base-difficulty-b20k-p1', 'v6e8')]
+  assert rec[0][2] == f"gs://rebecca_east5/olmicro-label-budget/eval/{p0['sha12']}-v6e32/base-difficulty-b20k-p0"
+  assert rec[0][3] == str(tmp / 'diffbase' / 'base-difficulty-b20k-p0')
+  assert rec[1][3] == str(tmp / 'diffbase' / 'v6e8' / 'base-difficulty-b20k-p1')
+  assert led.d['base-difficulty-b20k-p0']['data'] == labels[0]['data']
+  # a relaunch checks the protocol on disk like any other label
+  assert ma.relaunchable(led.d['base-difficulty-b20k-p0'], 'base-difficulty-b20k-p0', args(), set(), set())
+
+
+def test_labels_file_launch_sets_the_eval_data(tmp_path, monkeypatch):
+  seen = {}
+  monkeypatch.setattr(ma.subprocess, 'Popen', lambda cmd, env=None, **kw: seen.update(cmd=cmd, env=env) or
+                      types.SimpleNamespace(pid=1))
+  e = dict(label='base-difficulty-b20k-p0', ckpt='gs://rebecca_east5/c', out='gs://rebecca_east5/o',
+           data=str(tmp_path / 'p0'), backend='v6e32', sha12='3f6be6838717')
+  ma.launch(e, tmp_path / 'o')
+  assert seen['env']['OLMICRO_EVAL_DATA'] == str(tmp_path / 'p0')
+  assert seen['cmd'][seen['cmd'].index('--protocol-sha12') + 1] == '3f6be6838717'
+
+
+@pytest.mark.parametrize('bad', [
+    dict(label='a b'), dict(ckpt='gs://rebecca_central1/base/0/items'), dict(data='/nonexistent'), 'repeat'])
+def test_labels_file_rejects_bad_entries(world, monkeypatch, bad):
+  _, f, labels = labels_world(world, monkeypatch)
+  if bad == 'repeat':
+    labels[1]['label'] = labels[0]['label']
+  else:
+    labels[0].update(bad)
+  f.write_text(json.dumps(dict(labels=labels)))
+  with pytest.raises(ValueError):
+    ma.file_candidates(f)
+
+
+@pytest.mark.parametrize('argv', [
+    ['--labels-file', 'x.json'],                                   # without --base
+    ['--base', 'd'],                                               # without --labels-file
+    ['--labels-file', 'x.json', '--base', 'd', '--families', 'b20k']])
+def test_labels_file_argument_checks(monkeypatch, argv):
+  monkeypatch.setattr(sys, 'argv', ['mh_auto_eval.py', '--region', 'us-east5', *argv, '--once'])
+  with pytest.raises(SystemExit):
+    ma.main()
+
+
+def test_labels_file_refuses_a_region_default_base(world, monkeypatch):
+  tmp, f, _ = labels_world(world, monkeypatch)
+  monkeypatch.setattr(ma, 'REGIONS', {'us-central1': ('rebecca_central1', tmp / 'evalmh'),
+                                      'us-east5': ('rebecca_east5', tmp / 'evalmh' / 'east5')})
+  monkeypatch.setattr(sys, 'argv', ['mh_auto_eval.py', '--region', 'us-east5', '--labels-file', str(f),
+                                    '--base', str(tmp / 'evalmh' / 'east5'), '--once'])
+  with pytest.raises(SystemExit):
+    ma.main()
+
+
+def test_bound_label_keeps_its_data_and_hash_when_the_file_changes(world, monkeypatch):
+  tmp, f, labels = labels_world(world, monkeypatch, n=1)
+  led = ma.Ledger(tmp / 'diffbase' / 'auto-ledger.json')
+  rec = []
+  ma.tick(led, args(max_concurrent=1), popen_rec(rec), lambda o: True, lambda outs: False)
+  e = led.d['base-difficulty-b20k-p0']
+  old = (e['data'], e['sha12'], e['out'])
+  nd = tmp / 'diff' / 'other'
+  nd.mkdir()
+  (nd / 'protocol.json').write_text(json.dumps(dict(schema='y')))
+  (nd / 'benchmarks.jsonl').write_text('{}\n')
+  labels[0]['data'] = str(nd)
+  f.write_text(json.dumps(dict(labels=labels)))
+  e.update(status='retry')
+  ma.tick(led, args(max_concurrent=1), popen_rec(rec), lambda o: False, lambda outs: False)
+  assert len(rec) == 2 and (e['data'], e['sha12'], e['out']) == old

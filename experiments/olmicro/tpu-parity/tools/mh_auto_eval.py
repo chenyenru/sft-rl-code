@@ -41,6 +41,13 @@ No Cloud Storage call is made here: the drivers' own checks and the TPU hosts do
 rebecca_east5 prefixes and checkpoints, us-east5 slices, and its own ledger, log and out dirs under
 <analysis>/olmicro-evalmh/east5/; --families limits it to some experiments (e.g. b20k-r075,b20k-r100).
 
+--labels-file FILE --base DIR (2026-12-14, the base-model difficulty labels of the B=20K SFT problems: user 'All 20K x 4'
+in the OLMicro SFT-vs-RL coordinator session): the labels come from FILE ({"labels": [{"label", "ckpt", "data"}, ...]},
+label-budget/eval/build_difficulty_protocol.py writes it) instead of the SFT supervisors, each with its own protocol
+directory (OLMICRO_EVAL_DATA=data); ledger, log, lock and out dirs live under DIR, which must not be a region's default,
+so this watcher never shares a ledger with a supervisor watcher. Everything else (backends, training first, parking,
+moves, relaunches) is as above.
+
   mh_auto_eval.py [--region us-central1] [--families F,...]
                   [--max-concurrent-v6e32 2] [--max-concurrent-v6e8 3] [--prefer v6e32,v6e8] [--max-launches 4]
                   [--skip LABEL,...] [--once] [--dry-run]       (--max-concurrent: the old name of --max-concurrent-v6e32)
@@ -159,9 +166,37 @@ def saved_epochs(run):
   return out
 
 
+LABELS_FILE = None   # --labels-file: the labels to evaluate, instead of the SFT supervisors' epoch checkpoints
+LABEL_RE = r'[A-Za-z0-9._-]+'
+CKPT_RE = r'[A-Za-z0-9_:/.=-]+'
+
+
+def file_candidates(path):
+  """[dict(label, run, ckpt, data, sha12, epoch)] from a --labels-file. A malformed entry raises (the tick fails and
+  logs it; nothing launches from a file it cannot read whole). run is the label (relaunchable's --families check is
+  off in this mode)."""
+  import re   # pylint: disable=import-outside-toplevel
+  out, seen = [], set()
+  for x in json.loads(pathlib.Path(path).read_text())['labels']:
+    label, ckpt, data = x['label'], x['ckpt'], x['data']
+    if not (isinstance(label, str) and re.fullmatch(LABEL_RE, label)) or label in seen:
+      raise ValueError(f'bad or repeated label {label!r} in {path}')
+    if not (isinstance(ckpt, str) and ckpt.startswith(f'gs://{BUCKET}/') and re.fullmatch(CKPT_RE, ckpt)):
+      raise ValueError(f'{label}: checkpoint {ckpt!r} is not in gs://{BUCKET}')
+    if not (isinstance(data, str) and data and (pathlib.Path(data) / 'protocol.json').is_file()
+            and (pathlib.Path(data) / 'benchmarks.jsonl').is_file()):
+      raise ValueError(f'{label}: data dir {data!r} lacks protocol.json or benchmarks.jsonl')
+    seen.add(label)
+    out.append(dict(label=label, run=label, epoch=None, ckpt=ckpt, data=data,
+                    sha12=proto_sha12(pathlib.Path(data) / 'protocol.json')))
+  return out
+
+
 def candidates(runs_dir, families=None):
   """[dict(label, run, ckpt, data, sha12, epoch)] for every saved epoch checkpoint of REGION's SFT supervisors (only
-  those of `families` when given)."""
+  those of `families` when given); with --labels-file, that file's labels instead."""
+  if LABELS_FILE is not None:
+    return file_candidates(LABELS_FILE)
   out = []
   for status in sorted(pathlib.Path(runs_dir).glob(f'{EXP_PREFIX}*-{REGION}/supervisor-status.json')):
     experiment = status.parent.name[:-len(f'-{REGION}')]
@@ -697,7 +732,9 @@ def tick(ledger, args, popen=launch, alive=driver_running, rl_wait=rl_waiting, i
         active[b] += 1
       continue
     if e['backend']:   # bound at its first launch: its prefix (and saved shards) never move
-      want, data = e['out'], e['data']
+      # its own data dir and protocol hash too (a changed --labels-file entry must not rebind them; Codex
+      # c20261213-232301)
+      want, data, sha = e['out'], e['data'], e['sha12']
       # the protocol on disk now (not the supervisor scan, which may lack this checkpoint or be unreadable)
       try:
         now = proto_sha12(pathlib.Path(e['data']) / 'protocol.json' if e['data'] else MATH_PROTO)
@@ -777,6 +814,10 @@ def main():
                   help="whose SFT supervisors, bucket and ledger (us-east5: <analysis>/olmicro-evalmh/east5/)")
   ap.add_argument('--families', default='', help='only these experiment families (e.g. b20k-r075,b20k-r100), '
                   'comma-separated; all when empty')
+  ap.add_argument('--labels-file', type=pathlib.Path, help='evaluate these labels (see the docstring) instead of '
+                  "the SFT supervisors' checkpoints; needs --base")
+  ap.add_argument('--base', type=pathlib.Path, help="ledger, log, lock and out dirs here (with --labels-file only; "
+                  "not a region's default)")
   ap.add_argument('--once', action='store_true')
   ap.add_argument('--dry-run', action='store_true', help='log what would launch against the live ledger (read only); start and write nothing')
   args = ap.parse_args()
@@ -784,10 +825,21 @@ def main():
     ap.error('concurrency limits >= 0 and --max-launches >= 1')
   if not args.prefer or not set(args.prefer.split(',')) <= set(BACKENDS):
     ap.error(f'--prefer: a comma-separated subset of {BACKENDS}')
-  if args.region != 'us-central1' and not {f for f in args.families.split(',') if f}:
+  if (args.labels_file is None) != (args.base is None):
+    ap.error('--labels-file and --base go together')
+  if args.labels_file is not None:
+    if {f for f in args.families.split(',') if f}:
+      ap.error('--families does not apply to --labels-file')
+    if args.base.resolve() in {b.resolve() for _, b in REGIONS.values()}:
+      ap.error(f"--base {args.base} is a region's default ledger dir")
+  elif args.region != 'us-central1' and not {f for f in args.families.split(',') if f}:
     # us-east5 also holds older SFT supervisors whose checkpoints were evaluated on other prefixes: name the families
     ap.error(f'--region {args.region} needs --families (Codex c20261213-081557)')
   set_region(args.region)
+  if args.labels_file is not None:
+    global BASE, LABELS_FILE   # pylint: disable=global-statement
+    BASE, LABELS_FILE = args.base.resolve(), args.labels_file.resolve()
+    file_candidates(LABELS_FILE)   # a malformed file stops the start, not every tick
   BASE.mkdir(parents=True, exist_ok=True)
   if args.dry_run:   # a preview against the live ledger (read only, never saved), beside a running watcher
     global LOG_NAME   # pylint: disable=global-statement
@@ -801,7 +853,7 @@ def main():
       raise SystemExit(f'another mh_auto_eval.py holds {BASE / "auto.lock"}')   # pylint: disable=raise-missing-from
     (BASE / 'auto.pid').write_text(f'{os.getpid()}\n')
     ledger = Ledger(BASE / 'auto-ledger.json')
-  log(f'start ({REGION}, families {args.families or "all"}; max concurrent v6e-32 {args.max_concurrent_v6e32}, v6e-8 {args.max_concurrent_v6e8}, prefer {args.prefer}, '
+  log(f'start ({REGION}, {"labels " + str(LABELS_FILE) if LABELS_FILE else "families " + (args.families or "all")};max concurrent v6e-32 {args.max_concurrent_v6e32}, v6e-8 {args.max_concurrent_v6e8}, prefer {args.prefer}, '
       f'max launches {args.max_launches}'
       f"{', dry run' if args.dry_run else ''}; {len(ledger.d)} labels in the ledger)")
   while True:

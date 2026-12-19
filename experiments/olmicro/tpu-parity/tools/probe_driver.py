@@ -36,6 +36,10 @@ AN = REPO / 'experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-sftrl-20
 CHIPS = {'v6e-8': 8, 'v5p-8': 4}
 POLL_S, NO_SLOT_SLEEP_S = 60, 300   # claim retry every 5 min when no slot is free (user 2026-12-06 "yes, change it to 5 min")
 RELEASE_TRIES = 10
+# a driver whose kill is fenced (qwen3.5-0.8b stage0/driver.py fenced_kill: a late launch refuses to start once the
+# fence exists) releases at once (claim_slot.py release --fenced) instead of waiting out Jobman's 10-minute launch hold.
+# Every release() call comes after nothing started, the work finished, the TPU is gone, or a confirmed kill.
+RELEASE_FENCED = os.environ.get('OLMICRO_RELEASE_FENCED') == '1'
 RELEASE_S = 610 + RELEASE_TRIES * (120 + 40) + 3 * 120 + 120   # age wait, release tries, kill tries, slack
 KILL = ("pkill -f '[s]tep0_probe.py'; pkill -f '[p]ipeline.sh'; pkill -f '[h]ost_setup.sh'; "
         "pkill -f '[u]v pip install'; sleep 2; pgrep -f '[s]tep0_probe.py|[p]ipeline.sh|[h]ost_setup.sh|[u]v pip install' > /dev/null "
@@ -119,12 +123,13 @@ def tpu_state(claim):
 
 def release(name, t_claim):
   """ABSENT observations until LOST (or already closed). Returns True when the claim is closed."""
-  wait = t_claim + 610 - time.time()
+  wait = 0 if RELEASE_FENCED else t_claim + 610 - time.time()
   if wait > 0:
     time.sleep(wait)
   out = err = ''
   for _ in range(RELEASE_TRIES):
-    rc, out, err = run([sys.executable, str(AN / 'claim_slot.py'), 'release', name], 120)
+    rc, out, err = run([sys.executable, str(AN / 'claim_slot.py'), 'release', name] + (['--fenced'] if RELEASE_FENCED else []),
+                       120)
     try:
       state = json.loads(out.splitlines()[-1]).get('state') if rc == 0 and out else None
     except (ValueError, AttributeError):
