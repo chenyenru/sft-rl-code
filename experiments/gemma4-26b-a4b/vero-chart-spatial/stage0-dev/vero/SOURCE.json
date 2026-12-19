@@ -1,0 +1,14 @@
+{
+ "what": "Vero's ChartQA scoring rule (lmms-eval task chartqa_reasoning), copied byte for byte from the files vendored for the Qwen3.8 ChartQA run. host/serve_score.py imports them; test_stage0_steps.py checks these hashes.",
+ "source": "~/jobman-controller/experiments/qwen38-27b-vero-chartqa-20261023/code/vero/",
+ "upstream": "tpu-vero-eval lmms_eval/tasks (as vendored for that run; see its manifest.json)",
+ "files": {
+  "lmms_eval/tasks/chartqa/utils.py": "e3234644cf15a9c83dd8907f8deb8aa3f967688c52bc9187a773209cbdb84886",
+  "lmms_eval/tasks/_task_utils/answer_extraction.py": "1f93a879fb0497cde91888709e38fef4c039c0d046cd25ce22a9c3022f0943e2"
+ },
+ "score_py": {
+  "source": "~/jobman-controller/experiments/qwen38-27b-vero-chartqa-20261023/code/score.py",
+  "sha256": "c4b8f612aa203433a32174a43e9cbb60d3a72e016cf512b40d1c424930a16a2e",
+  "used_as": "host/serve_score.py: its import stub for answer_parsing and its score_row / aggregate logic (Vero strict only; the lenient secondary metric of that run is not carried over)"
+ }
+}

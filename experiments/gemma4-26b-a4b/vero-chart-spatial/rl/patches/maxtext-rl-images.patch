@@ -1,0 +1,1807 @@
+diff --git a/src/maxtext/integration/tunix/tunix_adapter.py b/src/maxtext/integration/tunix/tunix_adapter.py
+index 8aad5796..e5ee8b62 100644
+--- a/src/maxtext/integration/tunix/tunix_adapter.py
++++ b/src/maxtext/integration/tunix/tunix_adapter.py
+@@ -24,6 +24,7 @@ from __future__ import annotations
+ from typing import Any, Optional, Tuple
+ 
+ import jax.numpy as jnp
++import numpy as np
+ from flax import nnx
+ from jax import Array
+ from maxtext.checkpoint_conversion.utils.hf_model_configs import HF_MODEL_CONFIGS  # pylint: disable=ungrouped-imports
+@@ -69,6 +70,28 @@ jax.lax.with_sharding_constraint = _compat_wsc
+ jax.lax.top_k = _compat_top_k
+ 
+ 
++# uint8 pixel -> the encoder's float32 input, computed once with numpy's float32 division: the values the SFT pipeline
++# (`np.asarray(image, np.float32) / 255.0`) and the RL rollout (`rl_images.to_model_pixels`) give, bit for bit. A
++# division inside the compiled loss could be rewritten as a multiplication by 1/255 and round differently.
++UINT8_TO_UNIT = np.arange(256, dtype=np.float32) / 255.0
++
++
++def image_kwargs(images: Optional[Array]) -> dict:
++  """The Transformer keyword for Tunix's `images` argument, chosen by rank (see TunixMaxTextAdapter.__call__)."""
++  if images is None:
++    return {}
++  if images.ndim == 5:
++    if images.dtype == jnp.uint8:  # RL carries pixels as uint8; the encoder takes [0, 1], as the SFT pipeline gives
++      images = jnp.asarray(UINT8_TO_UNIT)[images]
++    return {"encoder_images": images}
++  if images.ndim == 4:
++    return {"encoder_image_features": images}
++  raise ValueError(
++      f"images must be pixel values [B, images, H, W, C] or vision-encoder outputs "
++      f"[B, images, soft tokens, width]; got shape {tuple(images.shape)}."
++  )
++
++
+ class TunixMaxTextAdapter(nnx.Module):
+   """Adapter exposing Tunix Trainer call signature over a Transformer model."""
+ 
+@@ -110,9 +133,17 @@ class TunixMaxTextAdapter(nnx.Module):
+       output_hidden_states: bool = False,  # ignored
+       forced_routed_experts: Optional[Array] = None,
+       skip_lm_head: bool = False,
++      images: Optional[Array] = None,
+   ) -> Tuple[Array, None]:
+     """Forward compatible with Tunix Trainers default loss.
+     Returns logits (or pre-norm hidden states when skip_lm_head=True, for tunix's chunked log-probabilities), None.
++
++    images: per-sequence image inputs for a multimodal model, merged at the image placeholder tokens of
++      `input_tokens`. The rank says which kind:
++        - rank 5, [B, images, H, W, C]: pixel values, in [0, 1] or as uint8 (divided by 255 here), through the
++          vision encoder and the projector;
++        - rank 4, [B, images, soft tokens, vision width]: vision-encoder outputs computed beforehand
++          (`VisionEncoder.encode`), through the projector only. RL uses this with a frozen encoder.
+     """
+     if decoder_segment_ids is None and self._pad_id is not None:
+       decoder_segment_ids = (input_tokens != self._pad_id).astype(jnp.int32)
+@@ -122,6 +153,7 @@ class TunixMaxTextAdapter(nnx.Module):
+         decoder_segment_ids=decoder_segment_ids,
+         forced_routed_experts=forced_routed_experts,
+         skip_lm_head=skip_lm_head,
++        **image_kwargs(images),
+     )
+     return outputs, None
+ 
+diff --git a/src/maxtext/integration/vllm/maxtext_vllm_adapter/__init__.py b/src/maxtext/integration/vllm/maxtext_vllm_adapter/__init__.py
+index ee14be16..293a0a0c 100644
+--- a/src/maxtext/integration/vllm/maxtext_vllm_adapter/__init__.py
++++ b/src/maxtext/integration/vllm/maxtext_vllm_adapter/__init__.py
+@@ -16,12 +16,32 @@
+ 
+ from tpu_inference.logger import init_logger
+ from tpu_inference.models.common.model_loader import register_model
+-from .adapter import MaxTextForCausalLM
++from .adapter import MaxTextForCausalLM, MaxTextForConditionalGeneration
+ 
+ 
+ logger = init_logger(__name__)
+ 
+ 
++def register_image_model():
++  """Register MaxTextForConditionalGeneration (MaxTextForCausalLM with an image interface) and its vLLM processor.
++
++  A separate architecture name: a run opts in with vllm_hf_overrides.architectures, and the text model's
++  registration and behaviour are untouched. vLLM looks the processor up on the class it registered, which
++  register_model derives from the class decorated here.
++  """
++  # pylint: disable=import-outside-toplevel
++  from vllm.multimodal import MULTIMODAL_REGISTRY
++  from . import mm_processing
++
++  MULTIMODAL_REGISTRY.register_processor(
++      mm_processing.MaxTextImageProcessor,
++      info=mm_processing.MaxTextImageProcessingInfo,
++      dummy_inputs=mm_processing.MaxTextImageDummyInputsBuilder,
++  )(MaxTextForConditionalGeneration)
++  register_model("MaxTextForConditionalGeneration", MaxTextForConditionalGeneration)
++  logger.info("Registered MaxTextForConditionalGeneration (image soft tokens) with tpu_inference and vllm.")
++
++
+ def register():
+   """Register MaxTextForCausalLM model with tpu_inference and vllm.
+ 
+@@ -30,6 +50,7 @@ def register():
+   """
+   logger.info("Registering MaxTextForCausalLM model with tpu_inference and vllm.")
+   register_model("MaxTextForCausalLM", MaxTextForCausalLM)
++  register_image_model()
+ 
+   # Dynamically apply KVCacheManager patch when registering the adapter
+   # pylint: disable=import-outside-toplevel
+diff --git a/src/maxtext/integration/vllm/maxtext_vllm_adapter/adapter.py b/src/maxtext/integration/vllm/maxtext_vllm_adapter/adapter.py
+index f28ea6b3..90e56371 100644
+--- a/src/maxtext/integration/vllm/maxtext_vllm_adapter/adapter.py
++++ b/src/maxtext/integration/vllm/maxtext_vllm_adapter/adapter.py
+@@ -19,6 +19,7 @@ from flax import nnx
+ import flax.linen as nn
+ import jax
+ from jax import numpy as jnp
++import numpy as np
+ from jax.experimental.pallas import tpu as pltpu
+ from jax.sharding import Mesh
+ from maxtext.common.common_types import MODEL_MODE_AUTOREGRESSIVE
+@@ -378,6 +379,105 @@ class MaxTextForCausalLM(nnx.Module):
+     return positions, 0
+ 
+ 
++class MaxTextForConditionalGeneration(MaxTextForCausalLM):
++  """`MaxTextForCausalLM` with an image interface for vLLM's multimodal request path.
++
++  Used for RL rollouts from image prompts (trainers/post_train/rl with use_multimodal=true). An image reaches this
++  model as soft tokens already projected into the text embedding space: the trainer process runs the vision
++  encoder and the projector (multimodal/rl_images.VisionFeatures) and sends the result with the request, so this
++  model has no vision weights and its MaxText config stays text-only. tpu-inference then calls
++
++    embed_multimodal(image_embeds=...)                       once per scheduled image: returns the soft tokens
++    embed_input_ids(input_ids, soft_tokens, is_multimodal=)  token embeddings with the soft tokens merged in
++    __call__(kv_caches, None, attention_metadata, inputs_embeds, ...)
++
++  and decode steps without image positions take the text path (`inputs_embeds=None`) of the parent class.
++  Registered under its own architecture name, so text runs of `MaxTextForCausalLM` are unaffected.
++  """
++
++  # vLLM reads this from the registered class to enable its multimodal input processing
++  # (vllm.model_executor.models.interfaces.supports_multimodal).
++  supports_multimodal = True
++
++  @classmethod
++  def get_placeholder_str(cls, modality: str, i: int) -> str | None:
++    """The prompt placeholder for one image (vLLM's chat front end; RL sends token ids)."""
++    del i
++    return "<|image|>" if modality.startswith("image") else None
++
++  def get_language_model(self):
++    return self.model
++
++  def embed_multimodal(self, **kwargs) -> jax.Array | None:
++    """Soft tokens for a batch of images, [images, soft tokens, emb_dim], in the model's compute dtype.
++
++    They were projected by the trainer, so this is a format conversion only. Pixel inputs have no path here.
++    """
++    image_embeds = kwargs.pop("image_embeds", None)
++    unexpected = sorted(k for k, v in kwargs.items() if v is not None)
++    if unexpected:
++      raise ValueError(f"MaxTextForConditionalGeneration takes image embeddings only; got {unexpected}.")
++    if image_embeds is None:
++      return None
++    if isinstance(image_embeds, (list, tuple)):
++      image_embeds = [_as_host_array(e) for e in image_embeds]
++      image_embeds = np.stack(image_embeds) if image_embeds[0].ndim == 2 else np.concatenate(image_embeds)
++    else:
++      image_embeds = _as_host_array(image_embeds)
++    if image_embeds.ndim != 3 or image_embeds.shape[-1] != self.maxtext_config.emb_dim:
++      raise ValueError(
++          f"Image embeddings must be [images, soft tokens, {self.maxtext_config.emb_dim}]; got {image_embeds.shape}."
++      )
++    return jnp.asarray(image_embeds).astype(self.maxtext_config.dtype)
++
++  def embed_input_ids(self, input_ids: jax.Array, multimodal_embeddings=None, *, is_multimodal=None, **kwargs):
++    """Token embeddings [tokens, emb_dim], with image soft tokens at the `is_multimodal` positions.
++
++    The lookup is the decoder's own (same embedder, shape and mode), so a text token gets here exactly what the
++    decoder would compute for it, and the result is what the decoder takes as `decoder_input_embeddings`.
++    """
++    del kwargs
++    if not isinstance(self.model, nnx.Module):
++      raise ValueError("Model is not initialized.")
++    from maxtext.multimodal import rl_images  # pylint: disable=import-outside-toplevel
++
++    with self.mesh, nn.logical_axis_rules(self.maxtext_config.logical_axis_rules):
++      tokens = jnp.expand_dims(input_ids, axis=1).astype("int32")
++      embeddings = self.model.token_embedder(tokens, model_mode=self.model_mode)[:, 0]
++      return rl_images.merge_soft_tokens(embeddings, multimodal_embeddings, is_multimodal)
++
++  def __call__(
++      self,
++      kv_caches: list[jax.Array],
++      input_ids: jax.Array | None,
++      attention_metadata: AttentionMetadata,
++      inputs_embeds: jax.Array | None = None,
++      *args,
++      **kwargs,
++  ):
++    """As `MaxTextForCausalLM.__call__`; with `inputs_embeds` ([tokens, emb_dim]) they replace the token lookup."""
++    if inputs_embeds is None:
++      return super().__call__(kv_caches, input_ids, attention_metadata, inputs_embeds, *args, **kwargs)
++    # The decoder still takes a token array for its shape; the ids are not read when embeddings are given.
++    placeholder_ids = jnp.zeros((inputs_embeds.shape[0],), dtype=jnp.int32)
++    return super().__call__(
++        kv_caches,
++        placeholder_ids,
++        attention_metadata,
++        None,
++        *args,
++        decoder_input_embeddings=jnp.expand_dims(inputs_embeds, axis=1),
++        **kwargs,
++    )
++
++
++def _as_host_array(x) -> np.ndarray:
++  """A torch tensor (as vLLM batches multimodal fields), numpy or JAX array as float32 numpy."""
++  if hasattr(x, "detach"):
++    x = x.detach().to("cpu").float().numpy()
++  return np.asarray(x, dtype=np.float32)
++
++
+ # Monkey-patch KVCacheManager.get_kv_cache_spec to support GDN/Mamba layers in Pure JAX path.
+ def patch_kv_cache_manager():
+   """Monkey-patches KVCacheManager to support hybrid Attention + GDN/Mamba models."""
+diff --git a/src/maxtext/integration/vllm/maxtext_vllm_adapter/mm_processing.py b/src/maxtext/integration/vllm/maxtext_vllm_adapter/mm_processing.py
+new file mode 100644
+index 00000000..9546d74d
+--- /dev/null
++++ b/src/maxtext/integration/vllm/maxtext_vllm_adapter/mm_processing.py
+@@ -0,0 +1,132 @@
++# Copyright 2023–2026 Google LLC
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#    https://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++"""vLLM input processing for `MaxTextForConditionalGeneration`: images arrive as precomputed soft tokens.
++
++The RL rollout (maxtext_vllm_rollout.MaxTextVllmRollout.generate) sends each prompt as token ids that already hold
++the image token run (begin, N x placeholder, end; expanded by MaxText's own function) together with the image as an
++embedding tensor [1, N, emb_dim] (`multi_modal_data={"image": tensor}`, vLLM's `enable_mm_embeds`).
++
++This processor therefore does no image processing and no tokenization of its own. It tells vLLM where each image's
++soft tokens sit, by "replacing" the run with itself, and passes the embeddings through. The prompt ids never change;
++the sampler checks that after every call (tunix check_prompt_ids_unchanged).
++
++Written against vLLM 0ba2aa35 (vllm/multimodal/processing). Pixel inputs are refused: the vLLM model holds no
++vision tower.
++"""
++
++from collections.abc import Mapping, Sequence
++
++import torch
++from transformers import BatchFeature
++from vllm.multimodal.inputs import MultiModalFieldConfig, MultiModalKwargsItems
++from vllm.multimodal.parse import ImageEmbeddingItems, MultiModalDataItems
++from vllm.multimodal.processing import (
++    BaseDummyInputsBuilder,
++    BaseMultiModalProcessor,
++    BaseProcessingInfo,
++    PromptReplacement,
++    PromptUpdate,
++    PromptUpdateDetails,
++)
++
++from maxtext.multimodal.rl_images import ImageTokens
++
++
++def image_tokens_from_hf_config(hf_config) -> ImageTokens:
++  """The image token layout from the Hugging Face config vLLM loaded (Gemma 4 field names)."""
++  missing = [
++      name
++      for name in ("boi_token_id", "image_token_id", "eoi_token_id", "vision_soft_tokens_per_image")
++      if getattr(hf_config, name, None) is None
++  ]
++  if missing:
++    raise ValueError(f"The model's Hugging Face config has no {missing}; they locate an image in the prompt ids.")
++  return ImageTokens(
++      begin=int(hf_config.boi_token_id),
++      placeholder=int(hf_config.image_token_id),
++      end=int(hf_config.eoi_token_id),
++      soft_tokens=int(hf_config.vision_soft_tokens_per_image),
++  )
++
++
++class MaxTextImageProcessingInfo(BaseProcessingInfo):
++  """One fixed-size image (as soft tokens) per placeholder run."""
++
++  def image_tokens(self) -> ImageTokens:
++    return image_tokens_from_hf_config(self.get_hf_config())
++
++  def get_supported_mm_limits(self) -> Mapping[str, int | None]:
++    return {"image": None}
++
++  def get_mm_max_tokens_per_item(self, seq_len: int, mm_counts: Mapping[str, int]) -> Mapping[str, int] | None:
++    del seq_len, mm_counts
++    return {"image": len(self.image_tokens().run)}
++
++
++class MaxTextImageDummyInputsBuilder(BaseDummyInputsBuilder[MaxTextImageProcessingInfo]):
++  """Dummy inputs in the same form as real ones: the full token run and an embedding tensor."""
++
++  def get_dummy_text(self, mm_counts: Mapping[str, int]) -> str:
++    tokens = self.info.image_tokens()
++    tokenizer = self.info.get_tokenizer()
++    return tokenizer.decode(tokens.run, skip_special_tokens=False) * mm_counts.get("image", 0)
++
++  def get_dummy_mm_data(self, seq_len, mm_counts, mm_options):
++    del seq_len, mm_options
++    num_images = mm_counts.get("image", 0)
++    if not num_images:
++      return {}
++    hidden = self.info.ctx.model_config.get_inputs_embeds_size()
++    return {"image": torch.zeros((num_images, self.info.image_tokens().soft_tokens, hidden), dtype=torch.float32)}
++
++
++class MaxTextImageProcessor(BaseMultiModalProcessor[MaxTextImageProcessingInfo]):
++  """Marks the image runs already present in the prompt ids and passes the embeddings through."""
++
++  def _call_hf_processor(self, prompt, mm_data, mm_kwargs, tok_kwargs) -> BatchFeature:
++    # There is no Hugging Face processor here. vLLM calls this for the text (the dummy text when the request
++    # is token ids); embedding inputs never reach it, so any `mm_data` is raw pixels.
++    del mm_kwargs, tok_kwargs
++    if mm_data:
++      raise ValueError(
++          "MaxTextForConditionalGeneration takes images as precomputed soft tokens (image embeddings, "
++          f"enable_mm_embeds) only; got raw inputs {sorted(mm_data)}."
++      )
++    ids = self.info.get_tokenizer().encode(prompt, add_special_tokens=False)
++    return BatchFeature({"input_ids": [list(ids)]})
++
++  def _get_mm_fields_config(self, hf_inputs, hf_processor_mm_kwargs) -> Mapping[str, MultiModalFieldConfig]:
++    del hf_inputs, hf_processor_mm_kwargs
++    return {"image_embeds": MultiModalFieldConfig.batched("image")}
++
++  def _get_prompt_updates(
++      self,
++      mm_items: MultiModalDataItems,
++      hf_processor_mm_kwargs: Mapping[str, object],
++      out_mm_kwargs: MultiModalKwargsItems,
++  ) -> Sequence[PromptUpdate]:
++    del hf_processor_mm_kwargs, out_mm_kwargs
++    tokens = self.info.image_tokens()
++    run = tokens.run
++
++    def replacement(item_idx: int):
++      embeds = mm_items.get_items("image", ImageEmbeddingItems)
++      size = embeds.get_feature_size(item_idx)
++      if size != tokens.soft_tokens:
++        raise ValueError(f"Image {item_idx} has {size} soft tokens; the model's image run holds {tokens.soft_tokens}.")
++      # The run stays as it is; only the placeholder positions take embeddings.
++      return PromptUpdateDetails.select_token_id(run, embed_token_id=tokens.placeholder)
++
++    return [PromptReplacement(modality="image", target=run, replacement=replacement)]
+diff --git a/src/maxtext/integration/vllm/maxtext_vllm_rollout.py b/src/maxtext/integration/vllm/maxtext_vllm_rollout.py
+index 25f8ccdc..2727e7a8 100644
+--- a/src/maxtext/integration/vllm/maxtext_vllm_rollout.py
++++ b/src/maxtext/integration/vllm/maxtext_vllm_rollout.py
+@@ -34,6 +34,7 @@ from typing import Any, Optional, Tuple
+ 
+ import jax
+ import jax.numpy as jnp
++import numpy as np
+ from flax import nnx
+ from flax.traverse_util import flatten_dict, unflatten_dict
+ 
+@@ -129,16 +130,21 @@ def _as_dict(value: Any) -> dict:
+   return {}
+ 
+ 
++# vLLM architecture names that instantiate a MaxText model: the text model, and the same model with an image
++# interface (maxtext_vllm_adapter.MaxTextForConditionalGeneration).
++MAXTEXT_VLLM_ARCHITECTURES = ("MaxTextForCausalLM", "MaxTextForConditionalGeneration")
++
++
+ def uses_maxtext_vllm_adapter(config: Any) -> bool:
+-  """Returns whether vLLM is configured to instantiate MaxTextForCausalLM."""
++  """Returns whether vLLM is configured to instantiate a MaxText model (text or with images)."""
+   overrides = getattr(config, "vllm_hf_overrides", None)
+   if isinstance(overrides, str):
+-    return "MaxTextForCausalLM" in overrides
++    return any(name in overrides for name in MAXTEXT_VLLM_ARCHITECTURES)
+   if isinstance(overrides, dict):
+     architectures = overrides.get("architectures", ())
+     if isinstance(architectures, str):
+       architectures = (architectures,)
+-    return "MaxTextForCausalLM" in architectures
++    return any(name in architectures for name in MAXTEXT_VLLM_ARCHITECTURES)
+   return False
+ 
+ 
+@@ -449,6 +455,7 @@ class MaxTextVllmSampler(VllmSampler):
+       direct_maxtext_sync: bool = False,
+       scan_axis: int = 1,
+       layer_pattern_length: Optional[int] = None,
++      image_config: Any = None,
+   ):
+     # Current pinned Tunix keeps mapping/direct-sync state on VllmConfig and no
+     # longer accepts the legacy converter constructor argument. This subclass
+@@ -459,6 +466,21 @@ class MaxTextVllmSampler(VllmSampler):
+     self._direct_maxtext_sync = direct_maxtext_sync
+     self._scan_axis = scan_axis
+     self._layer_pattern_length = layer_pattern_length
++    # The MaxText config of a multimodal model: prompts then get their image placeholders expanded here.
++    self._image_config = image_config
++
++  def tokenize(self, input_string: str):
++    """Prompt ids, with each image placeholder expanded to the model's full image token run.
++
++    These ids go to vLLM and come back as the learner's prompt tokens, so the expansion is MaxText's own
++    (`rl_images.expand_image_tokens`, the SFT pipeline's function) and happens exactly once, here.
++    """
++    ids = super().tokenize(input_string)
++    if self._image_config is None:
++      return ids
++    from maxtext.multimodal import rl_images  # pylint: disable=import-outside-toplevel
++
++    return rl_images.expand_image_tokens(ids, self._image_config)
+ 
+   def update_params(
+       self,
+@@ -588,6 +610,14 @@ class MaxTextVllmRollout(vllm_rollout.VllmRollout):
+         tensor_parallel_size=rollout_config.tensor_parallel_size,
+     )
+     self._maxtext_config = maxtext_config
++    # RL with images: the trainer-side vision pass (a copy of the vision tower that is refreshed at every sync).
++    # None for a text model.
++    self._vision = None
++    if getattr(maxtext_config, "use_multimodal", False):
++      from maxtext.multimodal import rl_images  # pylint: disable=import-outside-toplevel
++
++      base_model = getattr(rollout_actor, "base", rollout_actor)
++      self._vision = rl_images.VisionFeatures(getattr(base_model, "vision_encoder", None), maxtext_config)
+ 
+     self._sampler = MaxTextVllmSampler(
+         tokenizer=tokenizer,
+@@ -616,6 +646,7 @@ class MaxTextVllmRollout(vllm_rollout.VllmRollout):
+         direct_maxtext_sync=direct_maxtext_sync,
+         scan_axis=getattr(maxtext_config, "param_scan_axis", 1),
+         layer_pattern_length=getattr(maxtext_config, "inhomogeneous_layer_cycle_interval", None),
++        image_config=maxtext_config if self._vision is not None else None,
+     )
+ 
+     # Counts every weight sync, including the initial one below. See
+@@ -655,6 +686,60 @@ class MaxTextVllmRollout(vllm_rollout.VllmRollout):
+ 
+     with self._timed_weight_sync("sync_weights"):
+       super().update_params(params, filter_types)
++    if self._vision is not None and self._vision.refresh(params):
++      # The sampler now holds `params`; its image soft tokens must come from the same projector.
++      logging.info("MaxTextVllmRollout: vision copy refreshed with the synced weights (%d).", self._vision.refreshes)
++
++  def generate(
++      self,
++      prompts: list[str],
++      rollout_config: base_rollout.RolloutConfig,
++      images: Any = None,
++      **kwargs,
++  ) -> base_rollout.RolloutOutput:
++    """Samples completions; with `images`, one image per prompt ([n, H, W, 3] uint8, see rl_images).
++
++    Each distinct image goes once through the vision tower, with the weights of the last sync, and the sampler gets
++    it as soft tokens. `RolloutOutput.images` is the learner's input per sequence (rl_images.VisionFeatures
++    .learner_images): the pixels when the encoder trains, the encoder's features when it is frozen.
++    """
++    if images is None:
++      return super().generate(prompts, rollout_config, **kwargs)
++    if self._vision is None:
++      raise ValueError("Images were given, but the trainer model has no vision tower (use_multimodal=false).")
++    if len(images) != len(prompts):
++      raise ValueError(f"{len(images)} images for {len(prompts)} prompts.")
++    import torch  # pylint: disable=import-outside-toplevel
++    from maxtext.multimodal import rl_images  # pylint: disable=import-outside-toplevel
++
++    features, soft_tokens, index = self._vision.for_sequences(images)
++    # vLLM takes one embedding tensor per prompt, [items, soft tokens, emb_dim]; rows that share an image share
++    # the tensor's content, so vLLM's content hash gives them one encoder-cache entry.
++    tensors = [torch.from_numpy(np.ascontiguousarray(soft_tokens[i : i + 1])) for i in range(len(soft_tokens))]
++    output = super().generate(
++        prompts, rollout_config, multi_modal_data=[{"image": tensors[i]} for i in index], **kwargs
++    )
++    self._clear_image_embedding_cache()
++    for row, ids in enumerate(output.left_padded_prompt_tokens):
++      if rl_images.num_images_in(ids, self._maxtext_config) != 1:
++        raise ValueError(f"Prompt {row} does not hold exactly one image placeholder for its one image.")
++    output.images = self._vision.learner_images(images, features, index)
++    return output
++
++  def _clear_image_embedding_cache(self) -> int:
++    """Empties the engine's cache of image embeddings once a rollout call has returned; returns the count.
++
++    tpu-inference keeps each request's image embeddings on the device until the scheduler reports the request's
++    multimodal hash as free. Its data-parallel scheduler never does (it sends an empty free set), and every
++    request gets a fresh hash, so a 384-sequence round would leave about 0.6 GB behind, call after call. After
++    `generate` returns no request is alive, and the next call's soft tokens are new anyway.
++    """
++    cache = getattr(self._sampler._model_runner, "encoder_cache", None)  # pylint: disable=protected-access
++    if not cache:
++      return 0
++    count = len(cache)
++    cache.clear()
++    return count
+ 
+   def _sync_path_name(self) -> str:
+     """Which of the three sync implementations this rollout actually uses."""
+diff --git a/src/maxtext/layers/encoders.py b/src/maxtext/layers/encoders.py
+index e5e32d04..96b82f07 100644
+--- a/src/maxtext/layers/encoders.py
++++ b/src/maxtext/layers/encoders.py
+@@ -133,6 +133,28 @@ class VisionEncoder(nnx.Module):
+ 
+     return embeddings, deep_feats
+ 
++  def encode(self, input_images, deterministic=True):
++    """The vision encoder's output for `input_images`, before the projector.
++
++    `project(encode(images))` equals `self(images)[0]`. With a frozen encoder (`freeze_vision_encoder_params`) the
++    output carries no gradient and depends only on the encoder weights, so it can be computed once per image and
++    reused: RL computes it outside the loss and passes it back through `project`. Encoders that also return
++    deep-stack features are not supported here.
++    """
++    encoder_output = getattr(self, self.encoder_name)(input_images, deterministic=deterministic)
++    if isinstance(encoder_output, tuple):
++      raise NotImplementedError(
++          f"vision_encoder_block={self.vision_encoder_block.value!r} returns deep-stack features, which "
++          "encode()/project() do not carry."
++      )
++    if self.config.freeze_vision_encoder_params:
++      encoder_output = jax.lax.stop_gradient(encoder_output)
++    return encoder_output
++
++  def project(self, encoder_output):
++    """Projects vision-encoder outputs (from `encode`) to soft tokens in the text embedding space."""
++    return getattr(self, self.projector_name)(encoder_output)
++
+ 
+ class MultimodalMLPProjector(nnx.Module):
+   """A multi-layer perceptron (MLP) projector for multimodal models."""
+diff --git a/src/maxtext/layers/nnx_decoders.py b/src/maxtext/layers/nnx_decoders.py
+index 8c5228d1..6d717da1 100644
+--- a/src/maxtext/layers/nnx_decoders.py
++++ b/src/maxtext/layers/nnx_decoders.py
+@@ -1405,11 +1405,27 @@ class NNXDecoder(nnx.Module):
+       deterministic,
+       model_mode,
+       multimodal_input=None,
++      input_embeddings=None,
+   ):
+-    """Applies token and positional embeddings to the input tokens."""
++    """Applies token and positional embeddings to the input tokens.
++
++    `input_embeddings` ([batch, length, emb_dim]) replaces the token lookup, and only the lookup: it is what
++    `shared_embedding(tokens)` returns, with any multimodal soft tokens already merged in. Everything after
++    the lookup (dtype cast, embedding scale and norm, positional embeddings) runs as for tokens.
++    """
+     cfg = self.config
+ 
+-    y = shared_embedding(decoder_input_tokens.astype("int32"), model_mode=model_mode)
++    if input_embeddings is not None:
++      if multimodal_input is not None:
++        raise ValueError("input_embeddings already hold the merged multimodal embeddings.")
++      if input_embeddings.shape[:2] != decoder_input_tokens.shape or input_embeddings.shape[-1] != cfg.emb_dim:
++        raise ValueError(
++            f"input_embeddings {input_embeddings.shape} do not match tokens {decoder_input_tokens.shape} "
++            f"x emb_dim {cfg.emb_dim}."
++        )
++      y = input_embeddings
++    else:
++      y = shared_embedding(decoder_input_tokens.astype("int32"), model_mode=model_mode)
+ 
+     # Merge the image embeddings with the text embeddings for multimodal models
+     if multimodal_input is not None:
+@@ -1686,9 +1702,20 @@ class NNXDecoder(nnx.Module):
+       multimodal_input: None | MultimodalInput = None,
+       forced_routed_experts: jnp.ndarray | None = None,
+       skip_lm_head: bool = False,
++      input_embeddings: jnp.ndarray | None = None,
+   ):
+     cfg = self.config
+     assert decoder_input_tokens.ndim == 2  # [batch, len]
++    if input_embeddings is not None and (
++        cfg.engram_layers or self.is_deepseek4 or self.is_gemma4_small or getattr(cfg, "mtp_num_layers", 0) > 0
++    ):
++      # These decoders also read the token ids after the embedding lookup (engram layers, DeepSeek 4,
++      # Gemma 4 small's per-layer embeddings, the multi-token-prediction side-car); with embeddings as input
++      # the ids are placeholders.
++      raise NotImplementedError(
++          f"input_embeddings are not supported for decoder_block={cfg.decoder_block.value!r} "
++          "(it reads token ids beyond the embedding lookup)."
++      )
+ 
+     if forced_routed_experts is not None:
+       check_forced_routing_support(cfg.decoder_block)
+@@ -1727,6 +1754,7 @@ class NNXDecoder(nnx.Module):
+         deterministic,
+         model_mode,
+         multimodal_input=multimodal_input,
++        input_embeddings=input_embeddings,
+     )
+ 
+     mhc_reduce = None
+diff --git a/src/maxtext/models/gemma4_vision.py b/src/maxtext/models/gemma4_vision.py
+index 72cd841f..cdf58b91 100644
+--- a/src/maxtext/models/gemma4_vision.py
++++ b/src/maxtext/models/gemma4_vision.py
+@@ -533,6 +533,23 @@ class Gemma4EncoderBlock(nnx.Module):
+     return x_after_ffw
+ 
+ 
++def vit_remat_policy(name: str):
++  """The jax.checkpoint policy for `remat_policy_for_vit`, with the decoder's meaning of each name.
++
++  "full": save nothing inside a block (recompute it all); "minimal": save the attention and MLP projections
++  (NNXDecoder.minimal_policy's names), recompute the rest, the attention weights among them.
++  """
++  if name == "full":
++    return None
++  if name == "minimal":
++    return jax.checkpoint_policies.save_only_these_names(
++        "query_proj", "value_proj", "key_proj", "kv_proj", "qkv_proj", "out_proj", "mlpwi_0", "mlpwi_1", "mlpwi", "mlpwo"
++    )
++  raise ValueError(
++      f"remat_policy_for_vit={name!r} is not supported for the Gemma 4 vision encoder; use none, minimal or full."
++  )
++
++
+ class Gemma4VisionEncoderLayer(nnx.Module):
+   """Gemma 4 Vision Encoder Layer."""
+ 
+@@ -582,9 +599,23 @@ class Gemma4VisionEncoderLayer(nnx.Module):
+ 
+     x, positions_xy = self.vision_entry(inputs_flat)
+ 
++    def block(layer, x, positions):
++      return layer(x, positions=positions, deterministic=deterministic)
++
++    # Rematerialize each encoder block under `remat_policy_for_vit`, as the decoder does under `remat_policy`.
++    # Without it a trained encoder keeps every block's activations for its backward, the attention weights over
++    # all patches included (27 layers x heads x patches^2 per image). Values are unchanged; only what is stored
++    # for the backward differs. A frozen or inference-only encoder has no backward, so remat costs nothing there.
++    # Like any NNX transform, this needs the encoder called eagerly, under NNX transforms, or merged inside the
++    # trace (nnx.merge in a jax.jit, as MaxText, Tunix and rl_images do); a module captured by a plain jax.jit
++    # closure fails ("Cannot mutate RngCount from a different trace level"): set remat_policy_for_vit=none there.
++    run_block = block
++    policy_name = self.config.remat_policy_for_vit
++    if policy_name is not None and policy_name != "none":
++      run_block = nnx.remat(block, policy=vit_remat_policy(policy_name), prevent_cse=True)
++
+     for i in range(self.config.num_hidden_layers_for_vit):
+-      layer = getattr(self, f"layer_{i}")
+-      x = layer(x, positions=positions_xy, deterministic=deterministic)
++      x = run_block(getattr(self, f"layer_{i}"), x, positions_xy)
+ 
+     vision_exit_results = self.vision_exit(x, positions_xy=positions_xy)
+ 
+diff --git a/src/maxtext/models/models.py b/src/maxtext/models/models.py
+index 6fbf94e8..bcbcd3b0 100644
+--- a/src/maxtext/models/models.py
++++ b/src/maxtext/models/models.py
+@@ -474,6 +474,8 @@ class Transformer(nnx.Module):
+       attention_metadata: dict[str, Any] | None = None,
+       forced_routed_experts: jnp.ndarray | None = None,
+       skip_lm_head: bool = False,
++      encoder_image_features: jax.Array | None = None,
++      decoder_input_embeddings: jax.Array | None = None,
+   ):
+     """Applies the Zero-1 FSDP wrapped Transformer model.
+ 
+@@ -495,6 +497,12 @@ class Transformer(nnx.Module):
+       nnx_method: Method to call on the NNX module (optional).
+       kv_caches: List of KV caches for each attention layer, used when invoking from vLLM (optional).
+       attention_metadata: Mapping to store attention metadata, used when invoking from vLLM (optional).
++      encoder_image_features: Vision-encoder outputs computed beforehand with `vision_encoder.encode`
++        ([batch, images, soft tokens, vision width]), in place of `encoder_images`. Only the projector runs here,
++        so it stays trainable while the frozen encoder is left out of the graph (RL with images).
++      decoder_input_embeddings: Input embeddings ([batch, length, emb_dim]) that stand in for the token-embedding
++        lookup, with any image soft tokens already merged in (vLLM's multimodal path). `decoder_input_tokens`
++        is then only a shape and dtype carrier.
+ 
+     Returns:
+       Logits from the Transformer model. Logits, hidden_state, kv_caches if called by vLLM.
+@@ -504,6 +512,16 @@ class Transformer(nnx.Module):
+           f"During autoregressive decoding we assume the tokens are in the active sequence"
+           f" which is always {DECODING_ACTIVE_SEQUENCE_INDICATOR}."
+       )
++    if encoder_image_features is not None:
++      if not getattr(self.config, "use_multimodal", False):
++        raise ValueError("encoder_image_features needs use_multimodal=true (the model has no vision projector).")
++      if encoder_images is not None:
++        raise ValueError("Pass encoder_images or encoder_image_features, not both.")
++    if decoder_input_embeddings is not None:
++      if not self.config.pure_nnx_decoder:
++        raise NotImplementedError("decoder_input_embeddings needs pure_nnx_decoder=true.")
++      if any(x is not None for x in (encoder_images, encoder_image_features, encoder_videos, encoder_audios)):
++        raise ValueError("decoder_input_embeddings already holds the merged multimodal embeddings.")
+ 
+     bidirectional_mask_image = None
+     bidirectional_mask_video = None
+@@ -518,6 +536,11 @@ class Transformer(nnx.Module):
+       bidirectional_mask_image = mm_processor.get_bidirectional_mask_vision(
+           self.config, decoder_input_tokens, is_video=False
+       )
++    elif encoder_image_features is not None:
++      image_embeddings = self.vision_encoder.project(encoder_image_features)  # pyrefly: ignore[missing-attribute]
++      bidirectional_mask_image = mm_processor.get_bidirectional_mask_vision(
++          self.config, decoder_input_tokens, is_video=False
++      )
+ 
+     if getattr(self.config, "use_multimodal", False) and encoder_videos is not None:
+       video_embeddings, deepstack_visual_embeds = self.vision_encoder(  # pyrefly: ignore[not-callable]
+@@ -576,6 +599,7 @@ class Transformer(nnx.Module):
+           deepstack_visual_embeds=deepstack_visual_embeds,
+           forced_routed_experts=forced_routed_experts,
+           skip_lm_head=skip_lm_head,
++          **({} if decoder_input_embeddings is None else {"input_embeddings": decoder_input_embeddings}),
+       )  # pytype: disable=wrong-keyword-args
+       if isinstance(res, tuple) and len(res) == 4:
+         logits, hidden_state, kv_caches, expert_indices = res
+diff --git a/src/maxtext/multimodal/rl_images.py b/src/maxtext/multimodal/rl_images.py
+new file mode 100644
+index 00000000..e2b084df
+--- /dev/null
++++ b/src/maxtext/multimodal/rl_images.py
+@@ -0,0 +1,410 @@
++# Copyright 2023–2026 Google LLC
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#    https://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++"""Image inputs for RL (trainers/post_train/rl with use_multimodal=true).
++
++An RL prompt with an image takes one path on both sides of the sampler/learner split:
++
++  pixels (uint8, resized by the SFT pipeline's own function)
++    -> the sampler: encoder and projector with the weights of the last sync, once per distinct image per rollout
++       call -> soft tokens -> the vLLM model                                          (`VisionFeatures`)
++    -> the learner (`VisionFeatures.learner_images`):
++         trained encoder: the pixels; encoder and projector run inside the loss      (`encoder_images`)
++         frozen encoder:  the encoder's features; only the projector runs in the loss (`encoder_image_features`)
++
++and the prompt token ids are expanded once, by MaxText's own function, for both sides (`expand_image_tokens`).
++
++Only the Gemma 4 vision block is wired up. Nothing here changes the SFT pipeline or `processor_gemma4`.
++"""
++
++from collections.abc import Sequence
++from dataclasses import dataclass
++import hashlib
++
++from flax import nnx
++import flax.linen as nn
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++from maxtext.multimodal import processor as mm_processor
++from maxtext.multimodal import utils as mm_utils
++
++
++@dataclass(frozen=True)
++class ImageTokens:
++  """How one image appears in the token ids: `begin`, `soft_tokens` x `placeholder`, `end`."""
++
++  begin: int
++  placeholder: int
++  end: int
++  soft_tokens: int
++
++  @property
++  def run(self) -> list[int]:
++    return [self.begin] + [self.placeholder] * self.soft_tokens + [self.end]
++
++  @property
++  def extra_per_image(self) -> int:
++    """Tokens added when the one placeholder a tokenizer emits becomes the full run."""
++    return len(self.run) - 1
++
++
++def image_tokens(config) -> ImageTokens:
++  """The image token layout of `config`'s model, from MaxText's processor constants."""
++  vision_block = mm_processor._get_vision_block(config)  # pylint: disable=protected-access
++  if vision_block != "gemma4":
++    raise NotImplementedError(f"RL with images is implemented for the Gemma 4 vision block, not {vision_block!r}.")
++  from maxtext.multimodal import processor_gemma4 as g4  # pylint: disable=import-outside-toplevel
++
++  soft = (g4.GEMMA4_IMAGE_HEIGHT // g4.GEMMA4_PATCH_SIZE) * (g4.GEMMA4_IMAGE_WIDTH // g4.GEMMA4_PATCH_SIZE)
++  soft //= g4.GEMMA4_POOLING_KERNEL**2
++  return ImageTokens(g4.GEMMA4_BEGIN_IMAGE_TOKEN, g4.GEMMA4_TOKEN_PLACEHOLDER, g4.GEMMA4_END_IMAGE_TOKEN, soft)
++
++
++def expand_image_tokens(token_ids: Sequence[int], config) -> list[int]:
++  """`token_ids` with every image placeholder expanded to its full run, by MaxText's SFT function.
++
++  A tokenizer turns the prompt's image placeholder string into one placeholder id. The model needs the run
++  (`ImageTokens.run`); `prepare_text_for_image_fusion` is the function the SFT pipeline uses to make it, so RL
++  prompts get the ids SFT sequences get. Ids without a placeholder are returned unchanged.
++  """
++  ids = [int(t) for t in token_ids]
++  tokens = image_tokens(config)
++  num_images = ids.count(tokens.placeholder)
++  if num_images == 0:
++    return ids
++  if tokens.begin in ids or tokens.end in ids:
++    raise ValueError("The prompt ids already hold image begin/end tokens: they were expanded before.")
++  expanded = mm_processor.prepare_text_for_image_fusion(
++      np.asarray(ids, dtype=np.int64), config, processor_output=mm_utils.PreprocessorOutput(num_images=num_images)
++  )
++  expanded = [int(t) for t in np.asarray(expanded).reshape(-1)]
++  if len(expanded) != len(ids) + num_images * tokens.extra_per_image:
++    raise ValueError(f"Image expansion gave {len(expanded)} ids for {len(ids)} ids and {num_images} image(s).")
++  return expanded
++
++
++def num_images_in(token_ids: Sequence[int], config) -> int:
++  """Images in expanded prompt ids (pad and text ids do not count)."""
++  tokens = image_tokens(config)
++  ids = np.asarray(token_ids).reshape(-1)
++  begins, placeholders, ends = (int((ids == t).sum()) for t in (tokens.begin, tokens.placeholder, tokens.end))
++  if begins != ends or placeholders != begins * tokens.soft_tokens:
++    raise ValueError(
++        f"Prompt ids hold {begins} image begin, {placeholders} placeholder and {ends} end tokens; an image is "
++        f"1 + {tokens.soft_tokens} + 1."
++    )
++  return begins
++
++
++def prompt_length_with_images(num_tokens: int, num_placeholders: int, config) -> int:
++  """Model-side length of a prompt whose tokenization has `num_placeholders` single image placeholders."""
++  if num_placeholders == 0:
++    return num_tokens
++  return num_tokens + num_placeholders * image_tokens(config).extra_per_image
++
++
++def prompt_length_from_pieces(pieces: Sequence[str], config, bos_token: str | None = None) -> int:
++  """Model-side length of a prompt from its tokenizer pieces (`tokenizer.tokenize(prompt)`).
++
++  Each image placeholder piece counts as the full image run. The sampler prepends the BOS token when the prompt
++  does not start with it (tunix VllmSampler.tokenize), so a prompt without an explicit BOS is one token longer
++  than its pieces.
++  """
++  length = prompt_length_with_images(len(pieces), list(pieces).count(config.image_placeholder), config)
++  if bos_token and list(pieces[:1]) != [bos_token]:
++    length += 1
++  return length
++
++
++def check_rl_config(config) -> None:
++  """What RL with images (use_multimodal=true) needs from the trainer config; raises ValueError otherwise.
++
++  Each rule is a way the sampler and the learner would otherwise disagree, or the image would be dropped:
++    - the sampler must be the MaxText vLLM model with the image interface;
++    - attention must be flash: its kernel is causal over image tokens, as the sampler's is, while dot-product
++      attention lets an image's tokens attend to each other in both directions (Gemma 3/4 `bidirectional_mask`);
++    - a frozen vision encoder (freeze_vision_encoder_params) must stay frozen: AdamW's weight decay would move it
++      with a zero gradient, so weight decay must be zero then. (Frozen mode also assumes the optimizer state holds
++      no encoder moments, i.e. it does not resume from a run that trained the encoder.) A trained encoder is fine:
++      the learner then gets pixels and runs the encoder in its loss, see VisionFeatures.learner_images;
++    - dropout is off: the Tunix adapter runs the model with dropout enabled, while the rollout's vision pass is
++      deterministic, so a nonzero dropout_rate would give the two sides different image inputs;
++    - vLLM prefix caching is not validated with image prompts;
++    - the built-in evaluation (num_test_batches > 0) calls the rollout without images.
++  """
++  problems = []
++  architectures = (getattr(config, "vllm_hf_overrides", None) or {}).get("architectures", [])
++  if isinstance(architectures, str):
++    architectures = [architectures]
++  # Exactly this one, as a list: vLLM takes the first architecture it knows, so a list that also names the text
++  # model could pick the text model and sample without the image.
++  if (
++      not isinstance(architectures, (list, tuple))
++      or not all(isinstance(a, str) for a in architectures)
++      or list(architectures) != ["MaxTextForConditionalGeneration"]
++  ):
++    problems.append(f"vllm_hf_overrides.architectures must be ['MaxTextForConditionalGeneration'], not {architectures}")
++  attention = getattr(config, "attention", None)
++  if getattr(attention, "value", attention) != "flash":
++    problems.append(f"attention must be 'flash', not {getattr(attention, 'value', attention)!r}")
++  if getattr(config, "freeze_vision_encoder_params", False) and getattr(config, "adam_weight_decay", 0.0) != 0.0:
++    problems.append("adam_weight_decay must be 0 with a frozen vision encoder (decay would change it)")
++  if getattr(config, "dropout_rate", 0.0) != 0.0:
++    problems.append("dropout_rate must be 0 (the learner would drop out where the rollout does not)")
++  if getattr(config, "enable_prefix_caching", False):
++    problems.append("enable_prefix_caching must be false")
++  if getattr(config, "num_test_batches", 0) > 0:
++    problems.append("num_test_batches must be 0 (the built-in evaluation has no image path)")
++  if getattr(config, "mtp_num_layers", 0) > 0:
++    problems.append("mtp_num_layers must be 0 (multi-token prediction reads token ids the sampler does not pass)")
++  if problems:
++    raise ValueError("RL with use_multimodal=true: " + "; ".join(problems) + ".")
++
++
++def to_uint8_pixels(image, config) -> np.ndarray:
++  """One image as the model will see it, [H, W, 3] uint8: RGB, resized by the SFT pipeline's function.
++
++  `image` is a PIL image or an [H, W, 3] array. The SFT pipeline (`pre_process_image_sft`) converts to RGB and
++  calls `preprocess_image_for_training`, which resizes and divides by 255; this does the same and stores the
++  resized pixels as uint8, so that `to_model_pixels` reproduces the SFT pixel values exactly.
++  """
++  if not isinstance(image, np.ndarray):
++    image = np.array(mm_utils.convert_to_RGB(image))
++  if image.ndim != 3 or image.shape[-1] != mm_utils.NUM_IMAGE_CHANNELS:
++    raise ValueError(f"Expected one RGB image [H, W, 3], got shape {image.shape}.")
++  out = mm_processor.preprocess_image_for_training(image, config)
++  pixels = np.asarray(out.pixel_values, dtype=np.float32)  # [1, 1, H, W, 3] in [0, 1]
++  if pixels.ndim != 5 or pixels.shape[:2] != (1, 1):
++    raise ValueError(f"Unexpected preprocessed image shape {pixels.shape}.")
++  as_uint8 = np.rint(pixels[0, 0] * 255.0).astype(np.uint8)
++  if not np.array_equal(as_uint8.astype(np.float32) / 255.0, pixels[0, 0]):
++    raise ValueError("The preprocessed image is not an exact multiple of 1/255; uint8 storage would change it.")
++  return as_uint8
++
++
++def to_model_pixels(uint8_pixels: np.ndarray) -> np.ndarray:
++  """[n, H, W, 3] uint8 -> the encoder input [n, 1, H, W, 3] float32 in [0, 1] (one image per row)."""
++  if uint8_pixels.dtype != np.uint8 or uint8_pixels.ndim != 4:
++    raise ValueError(f"Expected uint8 pixels [n, H, W, 3], got {uint8_pixels.dtype} {uint8_pixels.shape}.")
++  return (uint8_pixels.astype(np.float32) / 255.0)[:, np.newaxis]
++
++
++def distinct_images(images: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
++  """(`first_rows`, `index`): `images[first_rows]` are the distinct images, and `images[i]` is number `index[i]`.
++
++  A rollout call repeats every prompt once per generation, so most rows repeat an image; the encoder runs once
++  per distinct image. Images are compared by content (a hash of the bytes), not by position.
++  """
++  seen, first_rows, index = {}, [], np.empty(len(images), dtype=np.int64)
++  for row, image in enumerate(images):
++    key = hashlib.blake2b(np.ascontiguousarray(image).tobytes(), digest_size=16).digest()
++    if key not in seen:
++      seen[key] = len(first_rows)
++      first_rows.append(row)
++    index[row] = seen[key]
++  return np.asarray(first_rows, dtype=np.int64), index
++
++
++def merge_soft_tokens(text_embeddings, soft_tokens, is_image):
++  """Token embeddings [T, D] with the rows of `soft_tokens` at the `is_image` positions, in order.
++
++  vLLM's flattened token stream: `is_image` [T] marks the image placeholder positions of the scheduled tokens,
++  and `soft_tokens` [M, D] holds their embeddings in the same order, followed by padding (tpu-inference
++  flatten_pad_mm_embeds). The k-th marked position takes row k. The result has `text_embeddings`' dtype, which
++  is the cast the learner applies after its own merge (`y.astype(cfg.dtype)` in the decoder).
++  """
++  if soft_tokens is None or is_image is None:
++    return text_embeddings
++  is_image = is_image.astype(bool)
++  row = jnp.clip(jnp.cumsum(is_image) - 1, 0, soft_tokens.shape[0] - 1)
++  picked = soft_tokens[row].astype(text_embeddings.dtype)
++  return jnp.where(is_image[:, None], picked, text_embeddings)
++
++
++def _vision_subtree(state):
++  """The `vision_encoder` part of a model state (the Tunix adapter wraps the model in `base`), or None."""
++  for key in ("base", "vision_encoder"):
++    try:
++      state = state[key]
++    except (KeyError, TypeError, AttributeError):
++      if key == "base":
++        continue
++      return None
++  return state
++
++
++def _device_copy(x):
++  """A new on-device buffer with `x`'s value and layout.
++
++  The trainer donates its parameter buffers to the update, so a reference to them does not survive a step,
++  and an offloaded model keeps them in host memory.
++  """
++  if not isinstance(x, jax.Array):
++    return x
++  sharding = x.sharding
++  if getattr(sharding, "memory_kind", None) not in (None, "device"):
++    x = jax.device_put(x, sharding.with_memory_kind("device"))
++  return jnp.array(x, copy=True)
++
++
++class VisionFeatures:
++  """The trainer-side vision pass for RL rollouts.
++
++  Holds its own copy of the actor's vision tower (encoder and projector), refreshed at every weight sync, and
++  turns pixels into
++
++    - `soft_tokens`: encoder and projector with the copied (last synced) weights, [n, soft tokens, emb_dim]
++      float32, which the sampler merges into its input embeddings, and
++    - `features`: the encoder's output with the copied weights, [n, 1, soft tokens, vision width] float32.
++
++  The copy is what makes the sampler's soft tokens belong to the sampler's policy: between syncs the trainer's
++  vision tower moves, the copy does not.
++
++  What the learner gets (`learner_images`) depends on whether the encoder trains:
++    - frozen encoder (freeze_vision_encoder_params=true): the features, which the learner feeds through the live
++      projector only (`Transformer(encoder_image_features=...)`). Exact, since a frozen encoder's output depends on
++      no trained weight, and the encoder stays out of the loss graph;
++    - trained encoder: the pixels, [n, 1, H, W, 3] uint8, which the learner runs through the live encoder and
++      projector (`Transformer(encoder_images=...)`), so the encoder gets its gradient.
++  """
++
++  def __init__(self, vision_encoder, config, logical_axis_rules=None, images_per_call: int = 4):
++    if vision_encoder is None:
++      raise ValueError("The actor model has no vision encoder (use_multimodal=false).")
++    self.trains_encoder = not config.freeze_vision_encoder_params
++    self._config = config
++    self._tokens = image_tokens(config)
++    self._rules = config.logical_axis_rules if logical_axis_rules is None else logical_axis_rules
++    self._images_per_call = images_per_call
++    self._module = nnx.clone(vision_encoder)
++    self._mesh = None
++    self._encode = None
++    self.refreshes = 0
++    self._copy_from(nnx.state(vision_encoder, nnx.Param))
++
++  def _copy_from(self, vision_params):
++    """Replaces every parameter of the copy with a fresh buffer holding `vision_params`' value."""
++    own = nnx.state(self._module, nnx.Param)
++    if jax.tree.structure(own) != jax.tree.structure(vision_params):
++      raise ValueError("The synced vision parameters do not have the structure of the actor's vision tower.")
++    nnx.update(self._module, jax.tree.map(_device_copy, vision_params))
++    leaves = [x for x in jax.tree.leaves(nnx.state(self._module, nnx.Param)) if isinstance(x, jax.Array)]
++    if not leaves:
++      raise ValueError("The vision encoder has no parameters.")
++    mesh = getattr(leaves[0].sharding, "mesh", None)
++    if mesh is not None and not getattr(mesh, "empty", False):
++      self._mesh = mesh
++    self.refreshes += 1
++
++  def refresh(self, params) -> bool:
++    """Copies the vision tower out of `params`, the actor state a weight sync sends to the sampler.
++
++    Returns False for an empty tree (the rollout engine's own state round-trips during offload carry no actor
++    weights). A non-empty tree without a vision tower is an error: the sampler would get new language weights
++    and keep soft tokens from the old projector.
++    """
++    if not jax.tree.leaves(params):
++      return False
++    vision_state = _vision_subtree(params)
++    if vision_state is None or not jax.tree.leaves(vision_state):
++      raise ValueError("A weight sync without the vision tower: the sampler's soft tokens would go stale.")
++    if hasattr(vision_state, "filter"):
++      vision_state = vision_state.filter(nnx.Param)
++    self._copy_from(vision_state)
++    return True
++
++  def _encode_fn(self):
++    if self._encode is None:
++      graphdef = nnx.graphdef(self._module)
++      out_sharding = None
++      if self._mesh is not None:
++        # Fully replicated outputs: every process can read its own copy on a multi-host mesh.
++        out_sharding = jax.sharding.NamedSharding(self._mesh, jax.sharding.PartitionSpec())
++
++      def encode(state, pixels):
++        vision = nnx.merge(graphdef, state)
++        features = vision.encode(pixels, deterministic=True)  # [n, 1, K, vision width]
++        soft_tokens = vision.project(features)  # [n, 1, K, emb_dim]
++        return features.astype(jnp.float32), soft_tokens.astype(jnp.float32)
++
++      self._encode = jax.jit(encode, out_shardings=None if out_sharding is None else (out_sharding, out_sharding))
++    return self._encode
++
++  def _place(self, pixels: np.ndarray):
++    """The same host array on every process -> one replicated device array."""
++    if self._mesh is None:
++      return jnp.asarray(pixels)
++    sharding = jax.sharding.NamedSharding(self._mesh, jax.sharding.PartitionSpec())
++    return jax.make_array_from_callback(pixels.shape, sharding, lambda index: pixels[index])
++
++  @staticmethod
++  def _fetch(x) -> np.ndarray:
++    if hasattr(x, "addressable_data"):
++      x = x.addressable_data(0)
++    return np.asarray(x)
++
++  def __call__(self, uint8_pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
++    """(`features` [n, 1, K, vision width], `soft_tokens` [n, K, emb_dim]) for [n, H, W, 3] uint8 images."""
++    pixels = to_model_pixels(uint8_pixels)
++    n, step = len(pixels), self._images_per_call
++    encode, state = self._encode_fn(), nnx.state(self._module)
++    features, soft_tokens = [], []
++    for start in range(0, n, step):
++      chunk = pixels[start : start + step]
++      valid = len(chunk)
++      if valid < step:  # one compiled shape: pad the last call with copies of its first image
++        chunk = np.concatenate([chunk, np.repeat(chunk[:1], step - valid, axis=0)])
++      if self._mesh is not None:
++        with self._mesh, nn.logical_axis_rules(self._rules):
++          f, s = encode(state, self._place(chunk))
++      else:
++        f, s = encode(state, self._place(chunk))
++      features.append(self._fetch(f)[:valid])
++      soft_tokens.append(self._fetch(s)[:valid])
++    features, soft_tokens = np.concatenate(features), np.concatenate(soft_tokens)
++    expected = (n, 1, self._tokens.soft_tokens)
++    if features.shape[:3] != expected or soft_tokens.shape[:3] != expected:
++      raise ValueError(f"Vision outputs {features.shape} / {soft_tokens.shape} are not {expected} + (width,).")
++    return features, soft_tokens[:, 0]
++
++  def for_sequences(self, images: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
++    """One encoder pass per distinct image of a rollout call.
++
++    Returns (`features` per distinct image, `soft_tokens` per distinct image, `index`), where sequence `i`
++    uses row `index[i]` of both.
++    """
++    images = np.asarray(images)
++    if images.ndim != 4:
++      raise ValueError(f"Expected one image per prompt, [n, H, W, 3]; got shape {images.shape}.")
++    first_rows, index = distinct_images(images)
++    features, soft_tokens = self(images[first_rows])
++    return features, soft_tokens, index
++
++  def learner_images(self, images: np.ndarray, features: np.ndarray, index: np.ndarray) -> np.ndarray:
++    """The learner's image input for each sequence of a rollout call (see the class docstring).
++
++    `images` are the call's pixels, one image per sequence ([n, H, W, 3] uint8); `features` and `index` are what
++    `for_sequences(images)` returned. Pixels come back as [n, 1, H, W, 3] uint8 (one image per sequence), which the
++    Tunix adapter tells apart from features by rank and converts to the encoder's [0, 1] range.
++    """
++    images = np.asarray(images)
++    if len(index) != len(images):
++      raise ValueError(f"{len(index)} feature rows for {len(images)} images.")
++    if self.trains_encoder:
++      if images.dtype != np.uint8 or images.ndim != 4:
++        raise ValueError(f"Expected uint8 pixels [n, H, W, 3], got {images.dtype} {images.shape}.")
++      return images[:, np.newaxis]
++    return features[index]
+diff --git a/src/maxtext/trainers/post_train/rl/train_rl.py b/src/maxtext/trainers/post_train/rl/train_rl.py
+index b85118d8..ba97ff43 100644
+--- a/src/maxtext/trainers/post_train/rl/train_rl.py
++++ b/src/maxtext/trainers/post_train/rl/train_rl.py
+@@ -317,8 +317,7 @@ def prepare_datasets(
+       )
+ 
+   def _filter_long_prompts(x):
+-    tokens = model_tokenizer.tokenize(x["prompts"])
+-    return len(tokens) <= trainer_config.max_prefill_predict_length
++    return prompt_token_length(x["prompts"], model_tokenizer, trainer_config) <= trainer_config.max_prefill_predict_length
+ 
+   train_dataset = train_dataset.filter(_filter_long_prompts)
+ 
+@@ -361,6 +360,34 @@ def prepare_datasets(
+   return train_dataset, test_dataset
+ 
+ 
++def prompt_token_length(prompt: str, model_tokenizer: Any, trainer_config: Any) -> int:
++  """Tokens the model sees for `prompt`.
++
++  For a multimodal model, each image placeholder the tokenizer emits as one token becomes the model's full image
++  token run in the sampler and the learner (rl_images.expand_image_tokens), so it counts as the whole run.
++  """
++  tokens = model_tokenizer.tokenize(prompt)
++  if not getattr(trainer_config, "use_multimodal", False):
++    return len(tokens)  # the text count, unchanged
++  from maxtext.multimodal import rl_images  # pylint: disable=import-outside-toplevel
++
++  return rl_images.prompt_length_from_pieces(tokens, trainer_config, getattr(model_tokenizer, "bos_token", None))
++
++
++def rollout_multimodal_engine_kwargs(trainer_config: Any) -> dict:
++  """vLLM engine arguments for sampling from image prompts (empty for a text model).
++
++  Images reach vLLM as precomputed soft tokens, one image per prompt (MaxTextVllmRollout.generate). vLLM's
++  processor cache is off: the soft tokens of an image change with every weight sync.
++  """
++  if not getattr(trainer_config, "use_multimodal", False):
++    return {}
++  from maxtext.multimodal import rl_images  # pylint: disable=import-outside-toplevel
++
++  rl_images.check_rl_config(trainer_config)
++  return {"enable_mm_embeds": True, "limit_mm_per_prompt": {"image": 1}, "mm_processor_cache_gb": 0}
++
++
+ def make_resample_fn(train_pool: grain.MapDataset, seed: int):
+   """Deterministic replacement prompts for DAPO dynamic sampling.
+ 
+@@ -545,6 +572,7 @@ def create_rl_components(  # pylint: disable=too-many-positional-arguments
+               "enable_prefix_caching": rollout_prefix_caching_enabled(trainer_config),
+               # Ensures vLLM model initializes with correct dtype (not float32 default)
+               "dtype": trainer_config.weight_dtype.value,
++              **rollout_multimodal_engine_kwargs(trainer_config),
+           },
+           rollout_vllm_sampling_kwargs={
+               "stop": trainer_config.stop_strings,
+diff --git a/tests/post_training/unit/rl_images_test.py b/tests/post_training/unit/rl_images_test.py
+new file mode 100644
+index 00000000..536a382a
+--- /dev/null
++++ b/tests/post_training/unit/rl_images_test.py
+@@ -0,0 +1,595 @@
++# Copyright 2023–2026 Google LLC
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#    https://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++"""RL with images, on CPU: prompt ids, pixels, the vision pass, and the two model entry points.
++
++What these tests pin down:
++  - the ids the sampler sends are MaxText's own expansion of the image placeholder, token for token;
++  - RL pixels are the SFT pipeline's pixels;
++  - encoder features computed outside the model give the logits the pixel path gives, and their gradient
++    reaches the projector and not the encoder (images reach the loss);
++  - embeddings handed to the decoder (vLLM's multimodal path) give the logits the token path gives, with the
++    sampler-side merge equal to the learner-side merge;
++  - the trainer-side vision copy holds the weights of the last sync.
++The vLLM engine itself needs a TPU host; the processor test at the end runs only where vLLM is installed.
++"""
++
++import os
++import sys
++import unittest
++from types import SimpleNamespace
++from unittest import mock
++
++from flax import nnx
++import jax
++import jax.numpy as jnp
++import numpy as np
++from PIL import Image
++import pytest
++
++from maxtext.common.common_types import MODEL_MODE_TRAIN, MultimodalInput
++from maxtext.configs import pyconfig
++from maxtext.integration.tunix import tunix_adapter as tunix_adapter_module
++from maxtext.models import models
++from maxtext.multimodal import processor_gemma4
++from maxtext.multimodal import rl_images
++from maxtext.multimodal import utils as mm_utils
++from maxtext.utils.globals import MAXTEXT_CONFIGS_DIR
++
++pytestmark = [pytest.mark.post_training]
++
++G4 = processor_gemma4
++PLACEHOLDER, BEGIN, END = G4.GEMMA4_TOKEN_PLACEHOLDER, G4.GEMMA4_BEGIN_IMAGE_TOKEN, G4.GEMMA4_END_IMAGE_TOKEN
++SOFT = 280
++TOKEN_CONFIG = SimpleNamespace(model_name="gemma4-26b", vision_encoder_block="gemma4", decoder_block="gemma4")
++
++
++class PromptIdsTest(unittest.TestCase):
++
++  def test_layout_comes_from_the_processor_constants(self):
++    tokens = rl_images.image_tokens(TOKEN_CONFIG)
++    self.assertEqual((tokens.begin, tokens.placeholder, tokens.end, tokens.soft_tokens), (BEGIN, PLACEHOLDER, END, SOFT))
++    self.assertEqual(tokens.run, [BEGIN] + [PLACEHOLDER] * SOFT + [END])
++    self.assertEqual(tokens.extra_per_image, 281)
++    self.assertEqual(SOFT + 1, G4.get_image_offsets_gemma4(None))
++
++  def test_expansion_equals_the_sft_function_token_for_token(self):
++    ids = [2, 2887, 236787, 236743, PLACEHOLDER, 3689, 1677, 506, 9535, 1407, 236881, 108, 74314, 107]
++    got = rl_images.expand_image_tokens(ids, TOKEN_CONFIG)
++    want = G4.add_extra_tokens_for_images_gemma4(np.asarray(ids), max_num_images=1)
++    self.assertEqual(got, [int(t) for t in want])
++    self.assertEqual(got, ids[:4] + [BEGIN] + [PLACEHOLDER] * SOFT + [END] + ids[5:])
++    self.assertEqual(len(got), rl_images.prompt_length_with_images(len(ids), 1, TOKEN_CONFIG))
++    self.assertEqual(rl_images.num_images_in(got, TOKEN_CONFIG), 1)
++
++  def test_two_images_and_no_image(self):
++    ids = [2, PLACEHOLDER, 5, PLACEHOLDER, 7]
++    got = rl_images.expand_image_tokens(ids, TOKEN_CONFIG)
++    run = [BEGIN] + [PLACEHOLDER] * SOFT + [END]
++    self.assertEqual(got, [2] + run + [5] + run + [7])
++    self.assertEqual(rl_images.num_images_in(got, TOKEN_CONFIG), 2)
++    self.assertEqual(rl_images.expand_image_tokens([2, 5, 7], TOKEN_CONFIG), [2, 5, 7])
++    self.assertEqual(rl_images.prompt_length_with_images(3, 0, TOKEN_CONFIG), 3)
++
++  def test_expanding_twice_is_refused(self):
++    once = rl_images.expand_image_tokens([2, PLACEHOLDER, 7], TOKEN_CONFIG)
++    with self.assertRaisesRegex(ValueError, "expanded before"):
++      rl_images.expand_image_tokens(once, TOKEN_CONFIG)
++
++  def test_left_padded_rows_count_their_image(self):
++    row = [0] * 5 + rl_images.expand_image_tokens([2, PLACEHOLDER, 7], TOKEN_CONFIG)
++    self.assertEqual(rl_images.num_images_in(np.asarray(row), TOKEN_CONFIG), 1)
++    with self.assertRaisesRegex(ValueError, "placeholder"):
++      rl_images.num_images_in(row[:-20], TOKEN_CONFIG)  # the end token and some soft tokens cut off
++    with self.assertRaisesRegex(ValueError, "placeholder"):
++      rl_images.num_images_in([2, PLACEHOLDER, 7], TOKEN_CONFIG)  # never expanded
++
++  def test_other_vision_blocks_are_refused(self):
++    with self.assertRaisesRegex(NotImplementedError, "Gemma 4"):
++      rl_images.image_tokens(SimpleNamespace(model_name="gemma3-4b", vision_encoder_block="gemma3"))
++
++
++class PromptLengthAndConfigTest(unittest.TestCase):
++
++  CONFIG = SimpleNamespace(
++      model_name="gemma4-26b", vision_encoder_block="gemma4", decoder_block="gemma4", image_placeholder="<|image|>"
++  )
++
++  def test_length_counts_the_image_run_and_the_bos_the_sampler_adds(self):
++    pieces = ["<bos>", "User", ":", "<|image|>", "What", "?"]
++    self.assertEqual(rl_images.prompt_length_from_pieces(pieces, self.CONFIG, "<bos>"), len(pieces) + 281)
++    # No explicit BOS in the prompt: the sampler prepends one, so the model sees one token more than the pieces.
++    self.assertEqual(rl_images.prompt_length_from_pieces(pieces[1:], self.CONFIG, "<bos>"), len(pieces) + 281)
++    self.assertEqual(rl_images.prompt_length_from_pieces(pieces[1:], self.CONFIG, None), len(pieces) - 1 + 281)
++    self.assertEqual(rl_images.prompt_length_from_pieces(["<bos>", "Hi"], self.CONFIG, "<bos>"), 2)
++
++  def good(self, **overrides):
++    values = dict(
++        vllm_hf_overrides={"architectures": ["MaxTextForConditionalGeneration"]},
++        attention="flash",
++        freeze_vision_encoder_params=True,
++        adam_weight_decay=0.0,
++        enable_prefix_caching=False,
++        num_test_batches=0,
++        mtp_num_layers=0,
++        dropout_rate=0.0,
++    )
++    values.update(overrides)
++    return SimpleNamespace(**values)
++
++  def test_the_recipe_settings_pass(self):
++    rl_images.check_rl_config(self.good())
++    # A trained encoder is allowed (the learner then takes pixels); weight decay only matters for a frozen one.
++    rl_images.check_rl_config(self.good(freeze_vision_encoder_params=False))
++    rl_images.check_rl_config(self.good(freeze_vision_encoder_params=False, adam_weight_decay=0.1))
++
++  def test_each_setting_that_would_split_sampler_and_learner_is_refused(self):
++    cases = [
++        (dict(vllm_hf_overrides={"architectures": ["MaxTextForCausalLM"]}), "architectures"),
++        (dict(vllm_hf_overrides={"architectures": ["MaxTextForCausalLM", "MaxTextForConditionalGeneration"]}), "architectures"),
++        (dict(vllm_hf_overrides={"architectures": {"MaxTextForConditionalGeneration": True}}), "architectures"),
++        (dict(vllm_hf_overrides={"architectures": None}), "architectures"),
++        (dict(vllm_hf_overrides={"architectures": [np.array(["MaxTextForConditionalGeneration"])]}), "architectures"),
++        (dict(vllm_hf_overrides=None), "architectures"),
++        (dict(attention="dot_product"), "attention must be 'flash'"),
++        (dict(adam_weight_decay=0.1), "adam_weight_decay"),   # with the frozen encoder of good()
++        (dict(enable_prefix_caching=True), "enable_prefix_caching"),
++        (dict(dropout_rate=0.1), "dropout_rate"),
++        (dict(num_test_batches=2), "num_test_batches"),
++        (dict(mtp_num_layers=1), "mtp_num_layers"),
++    ]
++    for overrides, message in cases:
++      with self.assertRaisesRegex(ValueError, message):
++        rl_images.check_rl_config(self.good(**overrides))
++
++
++class PixelsTest(unittest.TestCase):
++
++  def test_uint8_pixels_reproduce_the_sft_preprocessing(self):
++    rng = np.random.default_rng(0)
++    source = rng.integers(0, 256, size=(211, 517, 3), dtype=np.uint8)
++    sft = G4.preprocess_mm_data_gemma4(source).pixel_values  # [1, 1, 672, 960, 3], what SFT feeds the encoder
++    stored = rl_images.to_uint8_pixels(source, TOKEN_CONFIG)
++    self.assertEqual(stored.shape, (G4.GEMMA4_IMAGE_HEIGHT, G4.GEMMA4_IMAGE_WIDTH, 3))
++    self.assertEqual(stored.dtype, np.uint8)
++    np.testing.assert_array_equal(rl_images.to_model_pixels(stored[None]), sft)
++
++  def test_pil_images_are_converted_to_rgb_like_the_sft_pipeline(self):
++    gray = Image.fromarray(np.arange(64 * 48, dtype=np.uint8).reshape(48, 64), mode="L")
++    stored = rl_images.to_uint8_pixels(gray, TOKEN_CONFIG)
++    want = G4.preprocess_mm_data_gemma4(np.array(mm_utils.convert_to_RGB(gray))).pixel_values
++    np.testing.assert_array_equal(rl_images.to_model_pixels(stored[None]), want)
++
++  def test_distinct_images_are_found_by_content(self):
++    a, b = np.zeros((4, 6, 3), np.uint8), np.ones((4, 6, 3), np.uint8)
++    first_rows, index = rl_images.distinct_images(np.stack([a, a, b, a.copy(), b]))
++    self.assertEqual(first_rows.tolist(), [0, 2])
++    self.assertEqual(index.tolist(), [0, 0, 1, 0, 1])
++
++  def test_model_pixels_need_uint8_batches(self):
++    with self.assertRaises(ValueError):
++      rl_images.to_model_pixels(np.zeros((2, 4, 6, 3), np.float32))
++
++
++class MergeTest(unittest.TestCase):
++
++  def test_the_sampler_merge_equals_the_learner_merge(self):
++    """vLLM's flattened stream (two sequences back to back) against MaxText's per-row merge."""
++    key = jax.random.key(0)
++    dim, soft = 8, 3
++    tokens = np.array([[5, PLACEHOLDER, PLACEHOLDER, PLACEHOLDER, 9, 4], [7, 6, PLACEHOLDER, PLACEHOLDER, PLACEHOLDER, 3]])
++    text = jax.random.normal(key, (2, 6, dim), jnp.float32)
++    image = jax.random.normal(jax.random.key(1), (2, 1, soft, dim), jnp.float32)  # [B, images, K, D]
++    learner = mm_utils.merge_mm_embeddings(text, image, mask=jnp.asarray(tokens == PLACEHOLDER))
++    flat_soft = jnp.concatenate([image.reshape(2 * soft, dim), jnp.zeros((12 - 2 * soft, dim))])  # padded to T
++    sampler = rl_images.merge_soft_tokens(text.reshape(12, dim), flat_soft, jnp.asarray(tokens.reshape(-1) == PLACEHOLDER))
++    np.testing.assert_array_equal(np.asarray(sampler.reshape(2, 6, dim)), np.asarray(learner))
++
++  def test_a_chunk_that_starts_inside_an_image_takes_the_rows_in_order(self):
++    text = jnp.zeros((4, 2))
++    soft = jnp.asarray([[1.0, 1.0], [2.0, 2.0], [0.0, 0.0], [0.0, 0.0]])
++    out = rl_images.merge_soft_tokens(text, soft, jnp.asarray([True, True, False, False]))
++    np.testing.assert_array_equal(np.asarray(out), [[1, 1], [2, 2], [0, 0], [0, 0]])
++
++  def test_text_only_steps_are_untouched_and_the_dtype_is_the_text_dtype(self):
++    text = jnp.ones((3, 2), jnp.bfloat16)
++    self.assertIs(rl_images.merge_soft_tokens(text, None, None), text)
++    out = rl_images.merge_soft_tokens(text, jnp.full((3, 2), 0.3, jnp.float32), jnp.asarray([False, True, False]))
++    self.assertEqual(out.dtype, jnp.bfloat16)
++    np.testing.assert_array_equal(np.asarray(out[1]), np.asarray(jnp.full((2,), 0.3, jnp.float32).astype(jnp.bfloat16)))
++
++
++def tiny_config(**overrides):
++  """A two-layer Gemma 4 26B-shaped model with its vision tower, small enough for a CPU."""
++  args = dict(
++      model_name="gemma4-26b",
++      override_model_config=True,  # the preset's sizes are replaced by the small ones below
++      use_multimodal=True,
++      pure_nnx_decoder=True,
++      scan_layers=False,
++      attention="dot_product",
++      base_num_decoder_layers=2,
++      base_emb_dim=32,
++      base_num_query_heads=2,
++      base_num_kv_heads=2,
++      global_num_kv_heads=2,
++      head_dim=8,
++      global_head_dim=8,
++      base_mlp_dim=32,
++      base_moe_mlp_dim=16,
++      num_experts=4,
++      num_experts_per_tok=2,
++      vocab_size=PLACEHOLDER + 8,
++      hidden_size_for_vit=16,
++      intermediate_size_for_vit=32,
++      num_hidden_layers_for_vit=1,
++      num_attention_heads_for_vit=2,
++      max_target_length=SOFT + 12,
++      max_prefill_predict_length=SOFT + 8,
++      per_device_batch_size=1,
++      dtype="float32",
++      weight_dtype="float32",
++      enable_dropout=False,
++      enable_checkpointing=False,
++      skip_jax_distributed_system=True,
++      log_config=False,
++      run_name="rl_images_test",
++  )
++  args.update(overrides)
++  return pyconfig.initialize(["", os.path.join(MAXTEXT_CONFIGS_DIR, "base.yml")], **args)
++
++
++def build(config):
++  mesh = jax.sharding.Mesh(np.array(jax.devices()[:1]).reshape(1), ("data",))
++  return models.Transformer(config, mesh, quant=None, model_mode=MODEL_MODE_TRAIN, rngs=nnx.Rngs(0))
++
++
++def prompt_tokens():
++  """Two rows, left-padded as tunix builds prompts, each with one expanded image and a short completion."""
++  rows = []
++  for pad, text in ((2, [2, 11, PLACEHOLDER, 12]), (0, [2, 13, 14, PLACEHOLDER, 15, 16])):
++    ids = rl_images.expand_image_tokens(text, TOKEN_CONFIG)
++    rows.append([0] * pad + ids + [17, 18, 1])
++  length = max(len(r) for r in rows)
++  tokens = np.array([r + [0] * (length - len(r)) for r in rows], dtype=np.int32)
++  segment_ids = (tokens != 0).astype(np.int32)
++  positions = np.maximum(np.cumsum(segment_ids, axis=1) - 1, 0).astype(np.int32)
++  return jnp.asarray(tokens), jnp.asarray(positions), jnp.asarray(segment_ids)
++
++
++def pixels(seed, n=2):
++  rng = np.random.default_rng(seed)
++  return rng.integers(0, 256, size=(n, G4.GEMMA4_IMAGE_HEIGHT, G4.GEMMA4_IMAGE_WIDTH, 3), dtype=np.uint8)
++
++
++class ModelPathsTest(unittest.TestCase):
++  """One tiny model, shared by the tests (building it is the slow part)."""
++
++  @classmethod
++  def setUpClass(cls):
++    super().setUpClass()
++    cls.config = tiny_config()
++    cls.model = build(cls.config)
++    cls.tokens, cls.positions, cls.segment_ids = prompt_tokens()
++    cls.images = jnp.asarray(rl_images.to_model_pixels(pixels(0)))
++    cls.features = cls.model.vision_encoder.encode(cls.images, deterministic=True)
++
++  def logits(self, model=None, **kwargs):
++    """The decoder's final hidden states, [B, L, emb_dim].
++
++    The output head is the same for every path, and with the image placeholder id as the top of the
++    vocabulary the logits would be a quarter of a million wide.
++    """
++    model = self.model if model is None else model
++    out = model(
++        self.tokens,
++        self.positions,
++        decoder_segment_ids=self.segment_ids,
++        enable_dropout=False,
++        skip_lm_head=True,
++        **kwargs,
++    )
++    return out[0] if isinstance(out, tuple) else out
++
++  def test_encode_then_project_is_the_vision_encoder(self):
++    whole, _ = self.model.vision_encoder(self.images, deterministic=True)
++    self.assertEqual(self.features.shape, (2, 1, SOFT, self.config.hidden_size_for_vit))
++    self.assertEqual(whole.shape, (2, 1, SOFT, self.config.emb_dim))
++    np.testing.assert_allclose(np.asarray(self.model.vision_encoder.project(self.features)), np.asarray(whole), rtol=1e-6)
++
++  def test_features_give_the_logits_of_the_pixel_path(self):
++    from_pixels = self.logits(encoder_images=self.images)
++    from_features = self.logits(encoder_image_features=self.features)
++    np.testing.assert_allclose(np.asarray(from_features), np.asarray(from_pixels), rtol=1e-5, atol=1e-5)
++
++  def test_the_image_changes_the_logits(self):
++    other = self.model.vision_encoder.encode(jnp.asarray(rl_images.to_model_pixels(pixels(1))), deterministic=True)
++    with_image = self.logits(encoder_image_features=self.features)
++    self.assertGreater(float(jnp.abs(with_image - self.logits(encoder_image_features=other)).max()), 1e-4)
++    self.assertGreater(float(jnp.abs(with_image - self.logits()).max()), 1e-4)  # no image: placeholder embeddings
++
++  def test_gradient_reaches_the_projector_and_not_the_encoder(self):
++    def loss(model, **kwargs):
++      return jnp.sum(jnp.tanh(self.logits(model, **kwargs))[:, -3:, ::3])
++
++    grads = nnx.grad(lambda m: loss(m, encoder_image_features=self.features))(self.model)
++    vision = grads["vision_encoder"]
++    projector = [x for x in jax.tree.leaves(vision[self.model.vision_encoder.projector_name])]
++    encoder = [x for x in jax.tree.leaves(vision[self.model.vision_encoder.encoder_name])]
++    self.assertGreater(max(float(jnp.abs(x).max()) for x in projector), 0.0)
++    self.assertEqual(max(float(jnp.abs(x).max()) for x in encoder), 0.0)
++    # The pixel path trains the same parameters (frozen encoder): the feature path changes no gradient.
++    pixel_grads = nnx.grad(lambda m: loss(m, encoder_images=self.images))(self.model)
++    for a, b in zip(jax.tree.leaves(grads), jax.tree.leaves(pixel_grads), strict=True):
++      np.testing.assert_allclose(np.asarray(a), np.asarray(b), rtol=2e-4, atol=1e-6)
++
++  def test_embeddings_in_place_of_the_token_lookup(self):
++    """What the vLLM model does: embed the ids, merge the soft tokens, hand the decoder embeddings."""
++    soft = self.model.vision_encoder.project(self.features)  # [B, 1, K, D]
++    batch, length = self.tokens.shape
++    embedded = self.model.token_embedder(self.tokens, model_mode=MODEL_MODE_TRAIN)
++    flat_soft = jnp.concatenate([soft.reshape(batch * SOFT, -1), jnp.zeros((batch * (length - SOFT), soft.shape[-1]))])
++    is_image = self.tokens == PLACEHOLDER
++    merged = rl_images.merge_soft_tokens(embedded.reshape(batch * length, -1), flat_soft, is_image.reshape(-1))
++    merged = merged.reshape(batch, length, -1)
++
++    # The embedding stage (lookup, merge, scale, norm, positions) is the same whether the decoder merges the
++    # image itself (learner) or is handed the merged embeddings (sampler).
++    decoder = self.model.decoder
++    learner_side = decoder._apply_embedding(  # pylint: disable=protected-access
++        self.model.token_embedder,
++        self.tokens,
++        self.positions,
++        True,
++        MODEL_MODE_TRAIN,
++        multimodal_input=MultimodalInput(image_embeddings=soft, image_masks=None, bidirectional_mask=is_image),
++    )
++    sampler_side = decoder._apply_embedding(  # pylint: disable=protected-access
++        self.model.token_embedder, self.tokens, self.positions, True, MODEL_MODE_TRAIN, input_embeddings=merged
++    )
++    np.testing.assert_array_equal(np.asarray(sampler_side), np.asarray(learner_side))
++    self.assertGreater(float(jnp.abs(sampler_side - decoder._apply_embedding(  # pylint: disable=protected-access
++        self.model.token_embedder, self.tokens, self.positions, True, MODEL_MODE_TRAIN)).max()), 1e-4)
++
++    # Through the whole model, embeddings of the ids give the output of the ids (no image: both causal).
++    np.testing.assert_allclose(
++        np.asarray(self.logits(decoder_input_embeddings=embedded)), np.asarray(self.logits()), rtol=1e-5, atol=1e-5
++    )
++    # And the merged embeddings change the output as the image does.
++    self.assertGreater(float(jnp.abs(self.logits(decoder_input_embeddings=merged) - self.logits()).max()), 1e-4)
++
++  def test_dot_product_attention_treats_image_tokens_differently_from_the_sampler(self):
++    """Why RL with images needs attention=flash in the learner.
++
++    With dot-product attention the learner lets the image's soft tokens attend to each other in both
++    directions (`bidirectional_mask`); a model handed merged embeddings, like the sampler's, is causal. The
++    flash (splash) kernel ignores that mask, so there both sides are causal. This test pins the difference
++    down on the path a CPU can run, so that a change to it is noticed.
++    """
++    soft = self.model.vision_encoder.project(self.features)
++    batch, length = self.tokens.shape
++    embedded = self.model.token_embedder(self.tokens, model_mode=MODEL_MODE_TRAIN)
++    flat_soft = jnp.concatenate([soft.reshape(batch * SOFT, -1), jnp.zeros((batch * (length - SOFT), soft.shape[-1]))])
++    merged = rl_images.merge_soft_tokens(
++        embedded.reshape(batch * length, -1), flat_soft, (self.tokens == PLACEHOLDER).reshape(-1)
++    ).reshape(batch, length, -1)
++    causal = self.logits(decoder_input_embeddings=merged)
++    bidirectional = self.logits(encoder_image_features=self.features)
++    self.assertEqual(self.config.attention, "dot_product")
++    self.assertGreater(float(jnp.abs(causal - bidirectional).max()), 1e-4)
++
++  def test_conflicting_inputs_are_refused(self):
++    with self.assertRaisesRegex(ValueError, "not both"):
++      self.logits(encoder_images=self.images, encoder_image_features=self.features)
++    with self.assertRaisesRegex(ValueError, "already holds"):
++      self.logits(decoder_input_embeddings=jnp.zeros(self.tokens.shape + (32,)), encoder_image_features=self.features)
++    with self.assertRaisesRegex(ValueError, "use_multimodal"):
++      text_model = SimpleNamespace(config=SimpleNamespace(use_multimodal=False))
++      models.Transformer.__call__(text_model, self.tokens, self.positions, encoder_image_features=self.features)
++    with self.assertRaisesRegex(ValueError, "do not match"):
++      self.logits(decoder_input_embeddings=jnp.zeros((2, 3, 32)))
++
++  def test_the_tunix_adapter_forwards_images_by_rank(self):
++    with mock.patch.object(tunix_adapter_module, "VllmWeightMapping"):
++      adapter = tunix_adapter_module.TunixMaxTextAdapter(self.model, pad_id=0)
++    # skip_lm_head: hidden states, as tunix's chunked log-probabilities ask for (and no 259K-wide logits here).
++    from_features, _ = adapter(self.tokens, self.positions, None, None, skip_lm_head=True, images=self.features)
++    from_pixels, _ = adapter(self.tokens, self.positions, None, None, skip_lm_head=True, images=self.images)
++    text_only, _ = adapter(self.tokens, self.positions, None, None, skip_lm_head=True)
++    np.testing.assert_allclose(np.asarray(from_features), np.asarray(from_pixels), rtol=1e-5, atol=1e-5)
++    np.testing.assert_allclose(
++        np.asarray(from_features), np.asarray(self.logits(encoder_image_features=self.features)), rtol=1e-5, atol=1e-5
++    )
++    self.assertGreater(float(jnp.abs(from_features - text_only).max()), 1e-4)
++    # RL carries pixels as uint8 [B, 1, H, W, 3]: the adapter maps them to the encoder's [0, 1] values, the same
++    # float32 values the SFT pipeline and the rollout's encoder input have.
++    every_value = np.arange(256, dtype=np.uint8).reshape(1, 16, 16, 1).repeat(3, axis=-1)
++    np.testing.assert_array_equal(tunix_adapter_module.UINT8_TO_UNIT[every_value[:, None]], rl_images.to_model_pixels(every_value))
++    np.testing.assert_array_equal(tunix_adapter_module.UINT8_TO_UNIT, np.arange(256, dtype=np.float32) / 255.0)
++    as_uint8 = jnp.asarray(pixels(0)[:, np.newaxis])
++    from_uint8, _ = adapter(self.tokens, self.positions, None, None, skip_lm_head=True, images=as_uint8)
++    np.testing.assert_array_equal(np.asarray(from_uint8), np.asarray(from_pixels))
++    with self.assertRaisesRegex(ValueError, "pixel values"):
++      adapter(self.tokens, self.positions, None, None, skip_lm_head=True, images=jnp.zeros((2, 3, 4)))
++
++
++class VisionFeaturesTest(unittest.TestCase):
++
++  @classmethod
++  def setUpClass(cls):
++    super().setUpClass()
++    cls.config = tiny_config()
++    cls.model = build(cls.config)
++
++  def projector_kernel(self, model):
++    return getattr(model.vision_encoder, model.vision_encoder.projector_name).projection.kernel
++
++  def test_one_pass_per_distinct_image_and_outputs_match_the_model(self):
++    a, b = pixels(0, 1)[0], pixels(1, 1)[0]
++    batch = np.stack([a, a, b, a, b])  # five sequences, two images
++    vision = rl_images.VisionFeatures(self.model.vision_encoder, self.config, images_per_call=4)
++    with mock.patch.object(vision, "_place", wraps=vision._place) as place:  # pylint: disable=protected-access
++      features, soft_tokens, index = vision.for_sequences(batch)
++    self.assertEqual(place.call_count, 1)  # two distinct images fit one padded encoder call
++    self.assertEqual(index.tolist(), [0, 0, 1, 0, 1])
++    self.assertEqual(features.shape, (2, 1, SOFT, self.config.hidden_size_for_vit))
++    self.assertEqual(soft_tokens.shape, (2, SOFT, self.config.emb_dim))
++    model_pixels = jnp.asarray(rl_images.to_model_pixels(np.stack([a, b])))
++    want_features = self.model.vision_encoder.encode(model_pixels, deterministic=True)
++    want_soft, _ = self.model.vision_encoder(model_pixels, deterministic=True)
++    np.testing.assert_allclose(features, np.asarray(want_features), rtol=1e-4, atol=1e-4)  # compiled vs eager
++    np.testing.assert_allclose(soft_tokens, np.asarray(want_soft)[:, 0], rtol=1e-4, atol=1e-4)
++    # What the learner is given per sequence, and what the sampler is given, belong to that sequence's image.
++    np.testing.assert_array_equal(features[index][3], features[0])
++
++  def test_more_images_than_one_call_holds(self):
++    batch = pixels(2, 3)
++    vision = rl_images.VisionFeatures(self.model.vision_encoder, self.config, images_per_call=2)
++    features, soft_tokens, index = vision.for_sequences(batch)
++    self.assertEqual(index.tolist(), [0, 1, 2])
++    want = self.model.vision_encoder.encode(jnp.asarray(rl_images.to_model_pixels(batch)), deterministic=True)
++    np.testing.assert_allclose(features, np.asarray(want), rtol=1e-4, atol=1e-4)  # compiled vs eager
++    self.assertEqual(soft_tokens.shape[0], 3)
++
++  def test_the_copy_holds_the_synced_weights_until_the_next_sync(self):
++    model = build(self.config)
++    vision = rl_images.VisionFeatures(model.vision_encoder, self.config)
++    batch = pixels(3, 1)
++    _, before, _ = vision.for_sequences(batch)
++    # The trainer updates the projector after the sync: the sampler's soft tokens must not move.
++    kernel = self.projector_kernel(model)
++    kernel.value = kernel.value * 2.0
++    _, still, _ = vision.for_sequences(batch)
++    np.testing.assert_array_equal(still, before)
++    # The next sync sends the actor's parameters (wrapped in `base` by the tunix adapter).
++    self.assertTrue(vision.refresh({"base": nnx.state(model, nnx.Param)}))
++    features, after, _ = vision.for_sequences(batch)
++    self.assertGreater(float(np.abs(after - before).max()), 1e-6)
++    np.testing.assert_allclose(
++        after[:, None], np.asarray(model.vision_encoder.project(jnp.asarray(features))), rtol=1e-4, atol=1e-4
++    )
++    self.assertEqual(vision.refreshes, 2)
++
++  def test_the_copy_does_not_share_buffers_with_the_actor(self):
++    model = build(self.config)
++    vision = rl_images.VisionFeatures(model.vision_encoder, self.config)
++    own = getattr(vision._module, model.vision_encoder.projector_name).projection.kernel.value  # pylint: disable=protected-access
++    actor = self.projector_kernel(model).value
++    self.assertNotEqual(own.unsafe_buffer_pointer(), actor.unsafe_buffer_pointer())
++    np.testing.assert_array_equal(np.asarray(own), np.asarray(actor))
++
++  def test_refresh_ignores_an_empty_tree_and_refuses_a_sync_without_the_vision_tower(self):
++    vision = rl_images.VisionFeatures(self.model.vision_encoder, self.config)
++    self.assertFalse(vision.refresh({}))
++    self.assertFalse(vision.refresh(nnx.State({})))
++    language_only = {k: v for k, v in nnx.state(self.model, nnx.Param).items() if k != "vision_encoder"}
++    with self.assertRaisesRegex(ValueError, "stale"):
++      vision.refresh({"base": language_only})
++    self.assertEqual(vision.refreshes, 1)
++
++  def test_a_text_model_is_refused(self):
++    with self.assertRaisesRegex(ValueError, "no vision encoder"):
++      rl_images.VisionFeatures(None, self.config)
++
++  def test_the_learner_gets_features_for_a_frozen_encoder_and_pixels_for_a_trained_one(self):
++    batch = np.stack([pixels(4, 1)[0], pixels(5, 1)[0], pixels(4, 1)[0]])   # three sequences, two images
++    frozen = rl_images.VisionFeatures(self.model.vision_encoder, self.config)
++    self.assertFalse(frozen.trains_encoder)
++    features, _, index = frozen.for_sequences(batch)
++    np.testing.assert_array_equal(frozen.learner_images(batch, features, index), features[index])
++    trained = rl_images.VisionFeatures(self.model.vision_encoder, tiny_config(freeze_vision_encoder_params=False))
++    self.assertTrue(trained.trains_encoder)
++    out = trained.learner_images(batch, features, index)
++    self.assertEqual((out.shape, out.dtype), ((3, 1) + batch.shape[1:], np.uint8))
++    np.testing.assert_array_equal(out[:, 0], batch)   # each sequence keeps its own image
++    with self.assertRaisesRegex(ValueError, "feature rows"):
++      trained.learner_images(batch, features, index[:2])
++    with self.assertRaisesRegex(ValueError, "uint8"):
++      trained.learner_images(batch.astype(np.float32), features, index)
++
++
++class TrainedEncoderTest(unittest.TestCase):
++  """freeze_vision_encoder_params=false: the learner runs the encoder on the pixels, so the encoder trains."""
++
++  def test_encoder_remat_changes_no_value_and_no_gradient(self):
++    images = jnp.asarray(rl_images.to_model_pixels(pixels(6, 1)))
++    results = {}
++    for policy in ("none", "minimal", "full"):
++      model = build(tiny_config(freeze_vision_encoder_params=False, remat_policy_for_vit=policy))
++      vision = model.vision_encoder
++
++      def loss(v):
++        out, _ = v(images, deterministic=True)
++        return jnp.sum(jnp.tanh(out))
++
++      value, grads = nnx.value_and_grad(loss)(vision)
++      results[policy] = (float(value), jax.tree.leaves(grads))
++    for policy in ("minimal", "full"):
++      self.assertAlmostEqual(results[policy][0], results["none"][0], places=4)
++      for a, b in zip(results[policy][1], results["none"][1], strict=True):
++        np.testing.assert_allclose(np.asarray(a), np.asarray(b), rtol=1e-4, atol=1e-6)
++    from maxtext.models import gemma4_vision  # pylint: disable=import-outside-toplevel
++    for bad in ("save_everything", ""):   # an empty string must not silently turn remat off
++      with self.assertRaisesRegex(ValueError, "not supported"):
++        gemma4_vision.vit_remat_policy(bad)
++
++  def test_gradient_reaches_the_encoder_and_the_projector_through_the_adapter(self):
++    config = tiny_config(freeze_vision_encoder_params=False)
++    model = build(config)
++    tokens, positions, _ = prompt_tokens()
++    with mock.patch.object(tunix_adapter_module, "VllmWeightMapping"):
++      adapter = tunix_adapter_module.TunixMaxTextAdapter(model, pad_id=0)
++    images = jnp.asarray(pixels(0)[:, np.newaxis])   # what RolloutOutput.images holds for a trained encoder
++
++    def loss(m):
++      hidden, _ = m(tokens, positions, None, None, skip_lm_head=True, images=images)
++      return jnp.sum(jnp.tanh(hidden)[:, -3:, ::3])
++
++    grads = nnx.grad(loss)(adapter)
++    vision = grads["base"]["vision_encoder"]
++    for part in (model.vision_encoder.encoder_name, model.vision_encoder.projector_name):
++      self.assertGreater(max(float(jnp.abs(x).max()) for x in jax.tree.leaves(vision[part])), 0.0, part)
++
++
++class VllmProcessorTest(unittest.TestCase):
++  """Runs where vLLM is installed (a TPU host's runtime, with JAX_PLATFORMS=cpu); skipped elsewhere."""
++
++  def test_the_processor_marks_the_run_and_keeps_the_ids(self):
++    pytest.importorskip("vllm")
++    import torch  # pylint: disable=import-outside-toplevel
++    from vllm.multimodal.processing import ProcessorInputs, TimingContext  # pylint: disable=import-outside-toplevel
++    from maxtext.integration.vllm.maxtext_vllm_adapter import mm_processing  # pylint: disable=import-outside-toplevel
++
++    hidden = 16
++    hf_config = SimpleNamespace(boi_token_id=BEGIN, image_token_id=PLACEHOLDER, eoi_token_id=END, vision_soft_tokens_per_image=SOFT)
++    self.assertEqual(mm_processing.image_tokens_from_hf_config(hf_config), rl_images.image_tokens(TOKEN_CONFIG))
++    ctx = mock.MagicMock()
++    ctx.get_hf_config.return_value = hf_config
++    ctx.model_config.get_inputs_embeds_size.return_value = hidden
++    ctx.get_mm_config.return_value.enable_mm_embeds = True
++    info = mm_processing.MaxTextImageProcessingInfo(ctx)
++    processor = mm_processing.MaxTextImageProcessor(info, mm_processing.MaxTextImageDummyInputsBuilder(info), cache=None)
++    ids = rl_images.expand_image_tokens([2, 11, PLACEHOLDER, 12, 13], TOKEN_CONFIG)
++    items = info.parse_mm_data({"image": torch.zeros((1, SOFT, hidden))}, validate=False)
++    out = processor.apply(ProcessorInputs(ids, items), TimingContext(enabled=False))
++    self.assertEqual(list(out["prompt_token_ids"]), ids)
++    (placeholder,) = out["mm_placeholders"]["image"]
++    self.assertEqual((placeholder.offset, placeholder.length), (2, SOFT + 2))
++    self.assertEqual(int(placeholder.is_embed.sum()), SOFT)
++    self.assertFalse(bool(placeholder.is_embed[0]) or bool(placeholder.is_embed[-1]))
++    self.assertEqual(info.get_mm_max_tokens_per_item(1024, {"image": 1}), {"image": SOFT + 2})
++
++
++if __name__ == "__main__":
++  unittest.main()

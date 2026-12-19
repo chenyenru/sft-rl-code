@@ -1,0 +1,7 @@
+{
+ "extends": "train-base.json",
+ "run": "cs-lr1e-5",
+ "sft": {
+  "learning_rate": 1e-05
+ }
+}

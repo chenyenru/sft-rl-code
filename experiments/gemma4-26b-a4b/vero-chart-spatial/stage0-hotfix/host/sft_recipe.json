@@ -1,0 +1,122 @@
+{
+ "schema_version": 1,
+ "experiment": "gemma4-26b-a4b-vero-chart-spatial-stage0-sft-gate",
+ "title": "Stage 0 image SFT gate: Gemma 4 26B-A4B base, 20+ updates of 32 image examples at 19,456 tokens, one deliberate resume",
+ "status": "gate recipe (../DESIGN.md stage 0); read by worker/run_sft.py (SFT_RECIPE_PATH) and host/sft_run.py. Nothing here has run on a TPU.",
+ "model": "google/gemma-4-26B-A4B",
+ "model_revision": "24548b62aa021d562695c04aaf7758a1ea47990b",
+ "model_name": "gemma4-26b",
+ "format": "data/prompts/SHARED_FORMAT.md with one image part: <bos>{system}\\n\\nUser: <|image|>{question}\\n\\nAssistant: <think>\\n + {reasoning}</think>\\n<answer>\\n...\\n</answer><eos>; prompt and response are separate parquet columns, already rendered (sft_multimodal_preformatted)",
+ "max_response_tokens": 16384,
+ "max_prompt_tokens": 3072,
+ "max_length": 19456,
+ "image_size": [
+  672,
+  960
+ ],
+ "image_size_note": "height x width of the one image per row (MaxText processor_gemma4); the overlay worker asserts it on the first batches (SFT_REQUIRE_IMAGES)",
+ "epochs": 1,
+ "max_epochs": 1,
+ "packing": false,
+ "assistant_only_loss": true,
+ "global_batch_size": 32,
+ "learning_rate": 1e-05,
+ "lr_schedule": "constant 1e-5: MaxText cosine with warmup 0 and final fraction 1.0, counted in optimizer updates",
+ "adam": {
+  "b1": 0.9,
+  "b2": 0.95,
+  "eps": 1e-08,
+  "weight_decay": 0.0
+ },
+ "adam_note": "weight decay must stay 0: optax.adamw's decoupled decay would move the vision encoder, whose gradient is stopped (freeze_vision_encoder_params) but which still has optimizer state",
+ "gradient_clipping_threshold": 1.0,
+ "precision": {
+  "dtype": "bfloat16",
+  "weight_dtype": "float32",
+  "mu_dtype": "bfloat16"
+ },
+ "gate": {
+  "min_updates": 20,
+  "checkpoint_every": 10,
+  "stop": "as soon as the first checkpoint (update 10) is committed and one microbatch after it is logged, at whatever update the trainers are",
+  "note": "updates = rows // 32 (697 rows expected: 21), never fewer than min_updates. A checkpoint every 10 updates and at the end; every checkpoint is kept (keep = their count). One deliberate resume: once the update-10 checkpoint is committed and one microbatch after it is logged, every worker's trainer is stopped and the same command is started again; it must restore update 10 (a later committed checkpoint fails the step). The stop is not tied to a later update because MaxText logs \"completed step: N\" only after step N+1 ran. These numbers are in optimizer updates; a checkpoint's trainer step is its update times the layout's MultiSteps factor (global batch / micro-batch: 2 on v5p-32 and v6e-32, 1 on v6e-64)."
+ },
+ "layouts": {
+  "v5p-32": {
+   "name": "fsdp16-pdbs1",
+   "devices": 16,
+   "processes": 4,
+   "ici_fsdp_parallelism": 16,
+   "ici_tensor_parallelism": 1,
+   "per_device_batch_size": 1.0,
+   "extra_args": [],
+   "note": "The us-east5 run's layout. One 19,456-token row per chip on ~95 GB chips: micro-batch 16, MultiSteps factor 2. Every host loads real rows. No 26B SFT has run on a v5p-32; fp32 weights at this length are unmeasured."
+  },
+  "v6e-32": {
+   "name": "fsdp16-tp2-pdbs0.5",
+   "devices": 32,
+   "processes": 8,
+   "ici_fsdp_parallelism": 16,
+   "ici_tensor_parallelism": 2,
+   "per_device_batch_size": 0.5,
+   "extra_args": [
+    "allow_split_physical_axes=true"
+   ],
+   "note": "A supported option, not one of the two approved runs (those are v5p-32 in us-east5 and v6e-64 in us-central1). fsdp16 x tp2 on the 4x8 torus needs allow_split_physical_axes=true (October 26B SFT recipe). MaxText loads 32 rows and trains on 16: four hosts load four real rows each, four supply placeholder rows with zero images, so learning/total_weights carries a constant 16 x 19,456 = 311,296 per micro-batch. Untested with images; fp32 weights on 31.25 GB chips are unmeasured."
+  },
+  "v6e-64": {
+   "name": "fsdp32-tp2-pdbs0.5",
+   "devices": 64,
+   "processes": 16,
+   "ici_fsdp_parallelism": 32,
+   "ici_tensor_parallelism": 2,
+   "per_device_batch_size": 0.5,
+   "extra_args": [
+    "allow_split_physical_axes=true"
+   ],
+   "note": "The us-central1 run's layout. fsdp32 x tp2 (tensor parallelism stays 2: the model has 2 global KV heads, and tp4 failed in an earlier layout). Micro-batch 32 = the global batch, so the MultiSteps factor is 1 and trainer steps ARE updates: the update-10 checkpoint is trainer step 10, the stop comes after trainer step 12. MaxText loads 64 rows and trains on 32: eight hosts load four real rows each, eight supply placeholder rows with zero images, so learning/total_weights carries a constant 32 x 19,456 = 622,592 per micro-batch. host/sft_run.py derives all of this from the layout (plan()). Never run."
+  }
+ },
+ "maxtext_args": [
+  "model_name=gemma4-26b",
+  "use_multimodal=true",
+  "freeze_vision_encoder_params=true",
+  "scan_layers=false",
+  "dtype=bfloat16",
+  "weight_dtype=float32",
+  "mu_dtype=bfloat16",
+  "attention=flash",
+  "remat_policy=full",
+  "num_vocab_tiling=16",
+  "enable_dropout=false",
+  "dropout_rate=0.0",
+  "learning_rate=1e-5",
+  "lr_schedule_type=cosine",
+  "learning_rate_final_fraction=1.0",
+  "warmup_steps_fraction=0.0",
+  "opt_type=adamw",
+  "adam_b1=0.9",
+  "adam_b2=0.95",
+  "adam_eps=1e-8",
+  "adam_weight_decay=0.0",
+  "max_target_length=19456",
+  "dataset_type=hf",
+  "hf_path=parquet",
+  "train_split=train",
+  "train_data_columns=[prompt,response]",
+  "train_image_column=image",
+  "sft_multimodal_preformatted=true",
+  "max_num_images_per_example=1",
+  "use_sft=true",
+  "sft_train_on_completion_only=true",
+  "packing=false",
+  "num_epoch=1",
+  "enable_data_shuffling=false",
+  "data_shuffle_seed=42",
+  "eval_interval=-1",
+  "save_checkpoint_on_completion=true",
+  "checkpoint_storage_use_ocdbt=false",
+  "checkpoint_storage_use_zarr3=false"
+ ],
+ "maxtext_args_note": "MoE settings stay at base.yml's defaults (megablox, sparse_matmul, capacity_factor -1, use_custom_sort_vjp), as in the October 26B SFT. checkpoint_storage_use_ocdbt/zarr3=false is how the base step saved the multimodal base (the 26B RL recipes load their base the same way); tunix writes the SFT checkpoints with its own Orbax settings. With attention=flash the image tokens attend causally (MaxText applies the bidirectional image mask only in dot_product attention). The launcher (host/sft_run.py) adds what differs per run: steps, learning_rate_schedule_steps, checkpoint_period, the layout, paths."
+}

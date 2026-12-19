@@ -1,0 +1,296 @@
+diff --git a/src/maxtext/checkpoint_conversion/utils/hf_model_configs.py b/src/maxtext/checkpoint_conversion/utils/hf_model_configs.py
+index e39b98df..416a2107 100644
+--- a/src/maxtext/checkpoint_conversion/utils/hf_model_configs.py
++++ b/src/maxtext/checkpoint_conversion/utils/hf_model_configs.py
+@@ -1786,6 +1786,20 @@ olmicro_2_7b_config = OlmicroHFConfig(  # pytype: disable=wrong-arg-types
+     **{k: v for k, v in olmicro_2_7b_dict.items() if k != "model_type"}
+ )
+ 
++# OLMicro-1.4B (allenai/olmicro-1.4b-base main, fa0993b5): the 2.7B structure at d 1280, 20 layers, MLP 10240.
++olmicro_1_4b_dict = dict(
++    olmicro_2_7b_dict,
++    hidden_size=1280,
++    intermediate_size=10240,
++    num_hidden_layers=20,
++    layer_types=["full_attention" if i % 5 == 4 else "linear_attention" for i in range(20)],
++    embed_scale=35.77708763999664,
++)
++
++olmicro_1_4b_config = OlmicroHFConfig(  # pytype: disable=wrong-arg-types
++    **{k: v for k, v in olmicro_1_4b_dict.items() if k != "model_type"}
++)
++
+ 
+ # from https://huggingface.co/mistralai/Mixtral-8x7B-Instruct-v0.1/blob/main/config.json
+ mixtral_8x7b_dict = {
+@@ -2115,6 +2129,7 @@ HF_MODEL_CONFIGS = {
+     "olmo3-7b": olmo3_7b_config,
+     "olmicro-275m": olmicro_275m_config,
+     "olmicro-2.7b": olmicro_2_7b_config,
++    "olmicro-1.4b": olmicro_1_4b_config,
+     "olmo3-7b-pt": olmo3_7b_config,
+     "olmo3-32b": olmo3_32b_config,
+ }
+diff --git a/src/maxtext/checkpoint_conversion/utils/hf_shape.py b/src/maxtext/checkpoint_conversion/utils/hf_shape.py
+index 00dd3cda..89d55841 100644
+--- a/src/maxtext/checkpoint_conversion/utils/hf_shape.py
++++ b/src/maxtext/checkpoint_conversion/utils/hf_shape.py
+@@ -1400,6 +1400,7 @@ HF_SHAPE = {
+     "qwen3.5-4b": QWEN3_5_HF_WEIGHTS_TO_SHAPE,
+     "olmicro-275m": OLMICRO_HF_WEIGHTS_TO_SHAPE,
+     "olmicro-2.7b": OLMICRO_HF_WEIGHTS_TO_SHAPE,
++    "olmicro-1.4b": OLMICRO_HF_WEIGHTS_TO_SHAPE,
+     "qwen3.5-397b-a17b": QWEN3_5_HF_WEIGHTS_TO_SHAPE,
+     "qwen3-next-80b-a3b": QWEN3_NEXT_HF_WEIGHTS_TO_SHAPE,
+ }
+diff --git a/src/maxtext/checkpoint_conversion/utils/param_mapping.py b/src/maxtext/checkpoint_conversion/utils/param_mapping.py
+index 5551d5c4..ee6ecec9 100644
+--- a/src/maxtext/checkpoint_conversion/utils/param_mapping.py
++++ b/src/maxtext/checkpoint_conversion/utils/param_mapping.py
+@@ -4465,6 +4465,7 @@ PARAM_MAPPING = {
+     "olmo3-7b": OLMO3_MAXTEXT_TO_HF_PARAM_MAPPING,
+     "olmicro-275m": OLMICRO_MAXTEXT_TO_HF_PARAM_MAPPING,
+     "olmicro-2.7b": OLMICRO_MAXTEXT_TO_HF_PARAM_MAPPING,
++    "olmicro-1.4b": OLMICRO_MAXTEXT_TO_HF_PARAM_MAPPING,
+     "olmo3-7b-pt": OLMO3_MAXTEXT_TO_HF_PARAM_MAPPING,
+     "olmo3-32b": OLMO3_MAXTEXT_TO_HF_PARAM_MAPPING,
+ }
+@@ -4523,6 +4524,7 @@ HOOK_FNS = {
+     "olmo3-7b": OLMO3_MAXTEXT_TO_HF_PARAM_HOOK_FN,
+     "olmicro-275m": OLMICRO_MAXTEXT_TO_HF_PARAM_HOOK_FN,
+     "olmicro-2.7b": OLMICRO_MAXTEXT_TO_HF_PARAM_HOOK_FN,
++    "olmicro-1.4b": OLMICRO_MAXTEXT_TO_HF_PARAM_HOOK_FN,
+     "olmo3-7b-pt": OLMO3_MAXTEXT_TO_HF_PARAM_HOOK_FN,
+     "olmo3-32b": OLMO3_MAXTEXT_TO_HF_PARAM_HOOK_FN,
+ }
+diff --git a/src/maxtext/configs/models/olmicro-1.4b.yml b/src/maxtext/configs/models/olmicro-1.4b.yml
+new file mode 100644
+index 00000000..f99cff5b
+--- /dev/null
++++ b/src/maxtext/configs/models/olmicro-1.4b.yml
+@@ -0,0 +1,66 @@
++# Copyright 2026 Google LLC
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#    https://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++
++# AI2 OLMicro-1.4B (allenai/olmicro-1.4b-base): Gated DeltaNet + NoPE full attention at 4:1.
++# Values from the checkpoint's config.json (allenai/olmicro-1.4b-base main fa0993b5, fetched 2026-12-06): the 2.7B preset at
++# d 1280, 20 layers, MLP 10240 (same block structure, attention GQA 16/8, GDN 16/16 heads).
++
++decoder_block: "olmicro"
++
++base_emb_dim: 1280
++base_num_decoder_layers: 20
++base_num_query_heads: 16
++base_num_kv_heads: 8
++head_dim: 128
++base_mlp_dim: 10240
++mlp_activations: ["silu", "linear"]
++vocab_size: 100352
++normalization_layer_epsilon: 1.0e-6
++num_experts: 1
++
++# Layers 4, 9, ..., 19 (i % 5 == 4) are full attention: NoPE, per-head QK RMSNorm, sigmoid output gate.
++inhomogeneous_layer_cycle_interval: 5
++use_qk_norm: true
++attention_output_gate: true
++
++# Gated DeltaNet: 16 key and 16 value heads, key dim 128, value dim 256, short conv kernel 4.
++gdn_conv_kernel_dim: 4
++gdn_key_head_dim: 128
++gdn_value_head_dim: 256
++gdn_num_key_heads: 16
++gdn_num_value_heads: 16
++gdn_chunk_size: 64
++use_qk_norm_in_gdn: true
++# beta = 2 * sigmoid(b) (linear_allow_neg_eigval); FLA FusedRMSNormGated eps 1e-5
++gdn_beta_scale: 2.0
++gdn_norm_epsilon: 1.0e-5
++
++# Embeddings x sqrt(1280), then RMSNorm (eps 1e-6)
++embedding_scale: 35.77708763999664
++embedding_norm: true
++embedding_norm_epsilon: 1.0e-6
++
++# Untied LM head
++logits_via_embedding: false
++normalize_embedding_logits: false
++
++# Gate computations in fp32, as in the reference
++gdn_fp32_gates: true
++
++# No packing: the Gated DeltaNet does not reset its conv/recurrent state at segment boundaries (only padding is masked)
++packing: false
++
++enable_dropout: false
++tokenizer_type: "huggingface"
+diff --git a/src/maxtext/configs/types.py b/src/maxtext/configs/types.py
+index cc16af96..6d73dddf 100644
+--- a/src/maxtext/configs/types.py
++++ b/src/maxtext/configs/types.py
+@@ -285,6 +285,7 @@ ModelName = Literal[
+     "qwen3.5-4b",
+     "olmicro-275m",
+     "olmicro-2.7b",
++    "olmicro-1.4b",
+     "gpt3-175b",
+     "gpt3-22b",
+     "gpt3-6b",
+diff --git a/src/maxtext/integration/tunix/tunix_adapter.py b/src/maxtext/integration/tunix/tunix_adapter.py
+index 392e746e..8aad5796 100644
+--- a/src/maxtext/integration/tunix/tunix_adapter.py
++++ b/src/maxtext/integration/tunix/tunix_adapter.py
+@@ -109,19 +109,29 @@ class TunixMaxTextAdapter(nnx.Module):
+       decoder_segment_ids: Optional[Array] = None,
+       output_hidden_states: bool = False,  # ignored
+       forced_routed_experts: Optional[Array] = None,
++      skip_lm_head: bool = False,
+   ) -> Tuple[Array, None]:
+     """Forward compatible with Tunix Trainers default loss.
+-    Returns logits, None.
++    Returns logits (or pre-norm hidden states when skip_lm_head=True, for tunix's chunked log-probabilities), None.
+     """
+     if decoder_segment_ids is None and self._pad_id is not None:
+       decoder_segment_ids = (input_tokens != self._pad_id).astype(jnp.int32)
+-    logits = self.base(
++    outputs = self.base(
+         decoder_input_tokens=input_tokens,
+         decoder_positions=positions,
+         decoder_segment_ids=decoder_segment_ids,
+         forced_routed_experts=forced_routed_experts,
++        skip_lm_head=skip_lm_head,
++    )
++    return outputs, None
++
++  def compute_final_logits(self, hidden_states: Array) -> Array:
++    """Projects a chunk of pre-norm hidden states [B, Chunk, Emb] to logits [B, Chunk, Vocab] (upstream 02df2579)."""
++    return self.base.logits_from_hidden_states_for_vocab_tiling(
++        hidden_states,
++        deterministic=True,
++        model_mode=self.base.model_mode,
+     )
+-    return logits, None
+ 
+   def to_hf_mappings(self):
+     if self.use_no_op_mappings:
+diff --git a/src/maxtext/layers/decoders.py b/src/maxtext/layers/decoders.py
+index fe0c3115..4209be22 100644
+--- a/src/maxtext/layers/decoders.py
++++ b/src/maxtext/layers/decoders.py
+@@ -884,6 +884,7 @@ class Decoder(nn.Module):
+       kv_caches: list[jax.Array] | None = None,
+       attention_metadata=None,
+       deepstack_visual_embeds: None | list[jnp.ndarray] = None,
++      skip_lm_head: bool = False,
+   ):
+     cfg = self.config
+     mesh = self.mesh
+@@ -1332,6 +1333,11 @@ class Decoder(nn.Module):
+         cfg.use_indexer and cfg.indexer_loss_scaling_factor > 0.0 and not cfg.indexer_sparse_training
+     ) and model_mode == MODEL_MODE_TRAIN:
+       logits = None
++    # Chunked log-probabilities (tunix compute_logps_chunk_size): the caller projects chunks of the pre-norm hidden
++    # state itself (Transformer.logits_from_hidden_states_for_vocab_tiling), so no full logits are built here.
++    # Ported from upstream MaxText 02df2579.
++    elif skip_lm_head:
++      logits = None
+     # When vocab tiling is enabled in training mode, full logits won't generate to reduce memory
+     # Instead, we keep track on the hidden states, which has smaller size compared to full logits
+     elif cfg.num_vocab_tiling > 1 and model_mode == MODEL_MODE_TRAIN:
+diff --git a/src/maxtext/layers/nnx_decoders.py b/src/maxtext/layers/nnx_decoders.py
+index db01aeba..8c5228d1 100644
+--- a/src/maxtext/layers/nnx_decoders.py
++++ b/src/maxtext/layers/nnx_decoders.py
+@@ -1685,6 +1685,7 @@ class NNXDecoder(nnx.Module):
+       deepstack_visual_embeds: None | list[jnp.ndarray] = None,
+       multimodal_input: None | MultimodalInput = None,
+       forced_routed_experts: jnp.ndarray | None = None,
++      skip_lm_head: bool = False,
+   ):
+     cfg = self.config
+     assert decoder_input_tokens.ndim == 2  # [batch, len]
+@@ -2193,6 +2194,10 @@ class NNXDecoder(nnx.Module):
+     ) and model_mode == MODEL_MODE_TRAIN:
+       logits = None
+ 
++    # Chunked log-probabilities (tunix compute_logps_chunk_size): no full logits; ported from upstream 02df2579
++    elif skip_lm_head:
++      logits = None
++
+     # When vocab tiling is enabled in training mode, full logits won't generate to reduce memory
+     # Instead, we keep track on the hidden states, which has smaller size compared to full logits
+     elif cfg.num_vocab_tiling > 1 and model_mode == MODEL_MODE_TRAIN:
+diff --git a/src/maxtext/models/models.py b/src/maxtext/models/models.py
+index 86c5ecee..6fbf94e8 100644
+--- a/src/maxtext/models/models.py
++++ b/src/maxtext/models/models.py
+@@ -473,6 +473,7 @@ class Transformer(nnx.Module):
+       kv_caches: list[jax.Array] | None = None,
+       attention_metadata: dict[str, Any] | None = None,
+       forced_routed_experts: jnp.ndarray | None = None,
++      skip_lm_head: bool = False,
+   ):
+     """Applies the Zero-1 FSDP wrapped Transformer model.
+ 
+@@ -574,6 +575,7 @@ class Transformer(nnx.Module):
+           attention_metadata=attention_metadata,
+           deepstack_visual_embeds=deepstack_visual_embeds,
+           forced_routed_experts=forced_routed_experts,
++          skip_lm_head=skip_lm_head,
+       )  # pytype: disable=wrong-keyword-args
+       if isinstance(res, tuple) and len(res) == 4:
+         logits, hidden_state, kv_caches, expert_indices = res
+@@ -597,6 +599,7 @@ class Transformer(nnx.Module):
+           kv_caches=kv_caches,
+           attention_metadata=attention_metadata,
+           deepstack_visual_embeds=deepstack_visual_embeds,
++          skip_lm_head=skip_lm_head,
+           mutable=mutable_collections,  # pyrefly: ignore[unexpected-keyword]
+       )  # pytype: disable=wrong-keyword-args
+       if isinstance(res, tuple) and len(res) == 4:
+@@ -643,4 +646,7 @@ class Transformer(nnx.Module):
+         return hidden_state, kv_caches, expert_indices
+       return hidden_state, kv_caches
+ 
++    if skip_lm_head:
++      return hidden_state   # pre-norm; logits_from_hidden_states_for_vocab_tiling projects it (upstream 02df2579)
++
+     return logits
+diff --git a/src/maxtext/utils/globals.py b/src/maxtext/utils/globals.py
+index 4091255a..8d08476c 100644
+--- a/src/maxtext/utils/globals.py
++++ b/src/maxtext/utils/globals.py
+@@ -88,6 +88,7 @@ HF_IDS = {
+     "qwen3.5-4b": "Qwen/Qwen3.5-4B-Base",
+     "olmicro-275m": "allenai/olmicro-275m-base",
+     "olmicro-2.7b": "allenai/olmicro-2.7b-base",
++    "olmicro-1.4b": "allenai/olmicro-1.4b-base",
+     "mixtral-8x7b": "mistralai/Mixtral-8x7B-Instruct-v0.1",
+     "mistral-7b": "mistralai/Mistral-7B-v0.1",
+     "mixtral-8x22b": "mistralai/Mixtral-8x22B-Instruct-v0.1",
+diff --git a/tests/post_training/unit/tunix_adapter_test.py b/tests/post_training/unit/tunix_adapter_test.py
+index ab0679e2..081ded39 100644
+--- a/tests/post_training/unit/tunix_adapter_test.py
++++ b/tests/post_training/unit/tunix_adapter_test.py
+@@ -40,7 +40,9 @@ class _CallableStubBase:
+     self.config = SimpleNamespace(model_name=_STUB_MODEL_NAME)
+     self.captured = {}
+ 
+-  def __call__(self, *, decoder_input_tokens, decoder_positions, decoder_segment_ids, forced_routed_experts=None):
++  def __call__(self, *, decoder_input_tokens, decoder_positions, decoder_segment_ids, forced_routed_experts=None,
++               skip_lm_head=False):
++    self.captured["skip_lm_head"] = skip_lm_head
+     self.captured["decoder_input_tokens"] = decoder_input_tokens
+     self.captured["decoder_positions"] = decoder_positions
+     self.captured["decoder_segment_ids"] = decoder_segment_ids

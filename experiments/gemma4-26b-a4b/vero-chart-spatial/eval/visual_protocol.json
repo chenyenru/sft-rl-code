@@ -1,0 +1,1110 @@
+{
+ "benchmarks": {
+  "blink": {
+   "aggregate": "macro_by_group",
+   "category": "spatial_action",
+   "files": [
+    {
+     "bytes": 146389711,
+     "config": "Art_Style",
+     "path": "Art_Style/val-00000-of-00001.parquet",
+     "sha256": "9400707b7d0e54809146f0f6e9eec058803bef7f50b58b7d21c75b95b90e37d4"
+    },
+    {
+     "bytes": 4694898,
+     "config": "Counting",
+     "path": "Counting/val-00000-of-00001.parquet",
+     "sha256": "7404d7b8e3c4a97a9ab5015739ad3b76a505bbe073286c8c3412f60f4d2b13e5"
+    },
+    {
+     "bytes": 19573243,
+     "config": "Forensic_Detection",
+     "path": "Forensic_Detection/val-00000-of-00001.parquet",
+     "sha256": "48499d694cfffe81fa1eac3dcb1a84804d30cee8ffb501d7ff7020d8c20dd00c"
+    },
+    {
+     "bytes": 25636347,
+     "config": "Functional_Correspondence",
+     "path": "Functional_Correspondence/val-00000-of-00001.parquet",
+     "sha256": "fa3b85a94002be63939088627224d53bca84b20efcebb2cfa95fd246004514c1"
+    },
+    {
+     "bytes": 3785491,
+     "config": "IQ_Test",
+     "path": "IQ_Test/val-00000-of-00001.parquet",
+     "sha256": "5753ee46f95354f5d3207ff51df6cb0a70a3ffd63114e80718ab465a3997ca61"
+    },
+    {
+     "bytes": 3710771,
+     "config": "Jigsaw",
+     "path": "Jigsaw/val-00000-of-00001.parquet",
+     "sha256": "cf6ae1c48389667e0c245e56c48479f86e9f0bc1f5d33f0559da5fc2f37b671f"
+    },
+    {
+     "bytes": 9736586,
+     "config": "Multi-view_Reasoning",
+     "path": "Multi-view_Reasoning/val-00000-of-00001.parquet",
+     "sha256": "f4e81718f844747bce372bcf046ffe207f82a1ea8b7ce308655c11f536114e19"
+    },
+    {
+     "bytes": 6196076,
+     "config": "Object_Localization",
+     "path": "Object_Localization/val-00000-of-00001.parquet",
+     "sha256": "cce5f661cc5c6ddde12d37c2a70e4f7dc4f18e613a5e647d6f5ae35c05799532"
+    },
+    {
+     "bytes": 4604789,
+     "config": "Relative_Depth",
+     "path": "Relative_Depth/val-00000-of-00001.parquet",
+     "sha256": "4cd1d5840a2f9e3ad86b310865bd44a29555344b0c6b67b36f9ab1c1029a4d1a"
+    },
+    {
+     "bytes": 18539198,
+     "config": "Relative_Reflectance",
+     "path": "Relative_Reflectance/val-00000-of-00001.parquet",
+     "sha256": "f6d6a7605b50f7283b09b4a2f98f7552bacd6a256ad61e6ecafa12e49b38e3ca"
+    },
+    {
+     "bytes": 46793618,
+     "config": "Semantic_Correspondence",
+     "path": "Semantic_Correspondence/val-00000-of-00001.parquet",
+     "sha256": "83b9882aca27f740e32d8973c2454e8b78203d3958d189cb5a5fe00a34b88e05"
+    },
+    {
+     "bytes": 7207871,
+     "config": "Spatial_Relation",
+     "path": "Spatial_Relation/val-00000-of-00001.parquet",
+     "sha256": "7ce3f778ac870af32151eb8a71512c203314404bd0d903f3bff6c80ff89322c2"
+    },
+    {
+     "bytes": 59759962,
+     "config": "Visual_Correspondence",
+     "path": "Visual_Correspondence/val-00000-of-00001.parquet",
+     "sha256": "c7c54374f3016df3781d306890c8921ed04ef5b8abd3fa404c6560b2f503d827"
+    },
+    {
+     "bytes": 44061241,
+     "config": "Visual_Similarity",
+     "path": "Visual_Similarity/val-00000-of-00001.parquet",
+     "sha256": "15857cd004055977c2486e39523a913762e9e6551603bc57b5bc097a70d19aa0"
+    }
+   ],
+   "image_columns": {
+    "image_1": "image",
+    "image_2": "image",
+    "image_3": "image",
+    "image_4": "image"
+   },
+   "items": 1901,
+   "judge": false,
+   "max_images": 4,
+   "metric": "blink_process_results: option letter == answer; the blink_reasoning group averages its 14 subtasks unweighted (aggregate_metric_list, weight_by_size false)",
+   "metric_name": "macro_accuracy",
+   "multi_image": true,
+   "path": "visual",
+   "repo": "BLINK-Benchmark/BLINK",
+   "revision": "a3666eb249237ba3d5eca8db21176cc47967e040",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/blink/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py",
+    "visual/vero_eval/lmms_eval/tasks/blink/_default_template_yaml"
+   ],
+   "split": "val (14 subsets)",
+   "status": "ready",
+   "train_split_in_vero600k": "no",
+   "vero_dataset": "BLINK-Benchmark/BLINK",
+   "vero_task": "blink_reasoning"
+  },
+  "chart_dev": {
+   "aggregate": "mean",
+   "category": "chart_ocr",
+   "images": "the rows' original Vero-600k images (zlab-princeton/Vero-600k @ a7ee5f0e), fetched from Hugging Face by chart/dev_images.py and checked against image_original_sha256",
+   "items": 1000,
+   "judge": false,
+   "metric": "Vero RL accuracy reward of the boxed answer == 1.0 (numeric with the row tolerance, string_match, multiple_choice)",
+   "metric_name": "vero_reward_correct",
+   "path": "chart",
+   "rows_file": "rows/dev-rows.parquet",
+   "scorer_files": [
+    "chart/dev_score.py",
+    "chart/vero_chart_reward.py",
+    "prompts/shared_format.py"
+   ],
+   "selection": "data/select_chart_sft.py dev rows (1,000 held out of chart SFT, stratified by source), in sha256(id) order",
+   "status": "ready",
+   "train_split_in_vero600k": "these are Vero-600k rows, held out of our SFT",
+   "vero_task": null
+  },
+  "chartmuseum": {
+   "category": "chart_ocr",
+   "items": 1000,
+   "judge": true,
+   "reason": "needs an LLM judge (Vero: grades the answer against the reference); DESIGN.md decision 3 is open",
+   "repo": "gsarch/ChartMuseum",
+   "revision": "b12b9bb1885703fd1b21e65ea8805035c65ee761",
+   "split": "test",
+   "status": "left",
+   "train_split_in_vero600k": "no",
+   "vero_task": "chartmuseum_reasoning"
+  },
+  "chartqa": {
+   "aggregate": "mean",
+   "category": "chart_ocr",
+   "files": [
+    {
+     "bytes": 72610993,
+     "path": "data/test-00000-of-00001.parquet",
+     "sha256": "165263505f2998aba65d819b44be832edecd92d676fee2c030645f784cd55d06"
+    }
+   ],
+   "items": 2500,
+   "judge": false,
+   "metric": "mean relaxed_correctness of the last \\boxed{} / <answer> (5% numeric tolerance, percent and ratio variants, else exact match ignoring case)",
+   "metric_name": "relaxed_overall",
+   "official_reference": "visual/vero_eval/lmms_eval/tasks/chartqa/utils.py (the official file; vero/ holds the copy the Qwen3.8 ChartQA run vendored: the same functions, without one unused import and some comments)",
+   "path": "chart",
+   "repo": "lmms-lab-encoder/ChartQA",
+   "repo_note": "lmms-lab/ChartQA redirects to lmms-lab-encoder/ChartQA on the Hub; the file stage 0 and chart-sft pin",
+   "revision": "9e63b7df1592a1c2158e735cc1725454aef0d6d9",
+   "scorer_files": [
+    "chart/ceval_tasks.py",
+    "host/serve_score.py",
+    "vero/lmms_eval/tasks/chartqa/utils.py",
+    "vero/lmms_eval/tasks/_task_utils/answer_extraction.py",
+    "prompts/shared_format.py"
+   ],
+   "selection": "rows of type human_test or augmented_test, in row order (ceval_tasks.chartqa_indexes)",
+   "split": "test",
+   "status": "ready",
+   "train_split_in_vero600k": "yes (chartqa_difficulty)",
+   "vero_dataset": "lmms-lab/ChartQA",
+   "vero_task": "chartqa_reasoning"
+  },
+  "chartqa_pro": {
+   "aggregate": "mean",
+   "category": "chart_ocr",
+   "files": [
+    {
+     "bytes": 193053989,
+     "path": "data/test-00000-of-00001.parquet",
+     "sha256": "feb03a5579e49114b45350b75aed7f674e285f795a425c83e22f400095c91489"
+    }
+   ],
+   "image_columns": {
+    "image": "binary"
+   },
+   "items": 1948,
+   "judge": false,
+   "max_images": 1,
+   "metric": "chartqa_pro relaxed_correctness: per list slot, exact match for Fact Checking / Multi Choice / year answers, else 5% numeric tolerance or ANLS >= 0.5; the slot mean (partial credit in [0, 1])",
+   "metric_name": "relaxed_overall",
+   "path": "visual",
+   "question": "chartqa_pro_doc_to_text_alt (the reasoning task's; chartqa_pro_prompts_alt templates)",
+   "repo": "ahmed-masry/ChartQAPro",
+   "revision": "e27c2874825874d6767d2bbc538ed4f0dc2c64c2",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Conversational.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Fact_Checking.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Factoid.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Hypothetical.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Multi_Choice.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Conversational.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Fact_Checking.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Factoid.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Hypothetical.txt",
+    "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Multi_Choice.txt",
+    "visual/vero_eval/lmms_eval/api/metrics.py"
+   ],
+   "split": "test",
+   "status": "ready",
+   "train_split_in_vero600k": "no",
+   "vero_dataset": "ahmed-masry/ChartQAPro",
+   "vero_task": "chartqa_pro_reasoning"
+  },
+  "charxiv": {
+   "category": "chart_ocr",
+   "items": 1000,
+   "judge": true,
+   "reason": "needs an LLM judge (Vero: Qwen3-32B, thinking off, extracts and grades in one call); DESIGN.md decision 3 is open",
+   "repo": "princeton-nlp/CharXiv",
+   "revision": "f441eb632fc62f6f777830a0f47619e6e86459b0",
+   "split": "validation (reasoning questions)",
+   "status": "left",
+   "train_split_in_vero600k": "no",
+   "vero_task": "charxiv_reasoning (group of charxiv_val_reasoning_reasoning)"
+  },
+  "cv_bench": {
+   "aggregate": "mean",
+   "category": "spatial_action",
+   "config": "default (test*.parquet: test_2d then test_3d)",
+   "files": [
+    {
+     "bytes": 184906137,
+     "path": "test_2d.parquet",
+     "sha256": "33196034ef4bf3265cae4a7ff5c4071b2ff1cc21123e8e285c6a91393897ecbc"
+    },
+    {
+     "bytes": 219902227,
+     "path": "test_3d.parquet",
+     "sha256": "ef91fe8b5392eb2a16e318ca68fa02449d45ba1e152afece12a0a526e9fbbc25"
+    }
+   ],
+   "image_columns": {
+    "image": "image"
+   },
+   "items": 2638,
+   "judge": false,
+   "max_images": 1,
+   "metric": "cv_bench_process_results: option letter (math_verify string extraction, then lmms-eval's multiple-choice parser) == answer; cv_bench_aggregate_results: plain accuracy (not the paper's 2D/3D source average)",
+   "metric_name": "accuracy",
+   "path": "visual",
+   "repo": "nyu-visionx/CV-Bench",
+   "revision": "bc284db50d036958861cb60cdd7b77612052ce0d",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/cv_bench/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py"
+   ],
+   "split": "test",
+   "status": "ready",
+   "train_split_in_vero600k": "no",
+   "vero_dataset": "nyu-visionx/CV-Bench",
+   "vero_task": "cv_bench_reasoning"
+  },
+  "embspatial": {
+   "aggregate": "mean",
+   "category": "spatial_action",
+   "files": [
+    {
+     "bytes": 408685444,
+     "path": "data/test-00000-of-00001.parquet",
+     "sha256": "a439675722fca13073e75965b9045eb949c30712c131832e41e97000caf3f88a"
+    }
+   ],
+   "image_columns": {
+    "image": "image"
+   },
+   "items": 3640,
+   "judge": false,
+   "max_images": 1,
+   "metric": "embspatial_process_results: option letter == \"ABCD\"[answer]",
+   "metric_name": "accuracy",
+   "path": "visual",
+   "repo": "FlagEval/EmbSpatial-Bench",
+   "revision": "3c0e6b34b632de666a51091727c0128d07a54a6a",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/embspatial/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py",
+    "visual/vero_eval/lmms_eval/tasks/embspatial/_default_template_yaml"
+   ],
+   "split": "test",
+   "status": "ready",
+   "train_split_in_vero600k": "no",
+   "vero_dataset": "FlagEval/EmbSpatial-Bench",
+   "vero_task": "embspatial_reasoning"
+  },
+  "erqa": {
+   "aggregate": "mean",
+   "category": "spatial_action",
+   "files": [
+    {
+     "bytes": 77790243,
+     "path": "data/test-00000-of-00001.parquet",
+     "sha256": "bf322be4c62c4d1a7b01f89921407133d3392f3f087a87e3298739298261649d"
+    }
+   ],
+   "image_columns": {
+    "images": "image_list"
+   },
+   "items": 400,
+   "judge": false,
+   "max_images": 16,
+   "metric": "erqa_process_results: option letter (A-D when the question lists options, else the first standalone capital letter) == answer",
+   "metric_name": "accuracy",
+   "multi_image": true,
+   "path": "visual",
+   "question": "erqa_doc_to_text_removepost (the \"answer directly with only the letter\" sentence removed, options on their own lines)",
+   "repo": "FlagEval/ERQA",
+   "revision": "6bf393250b0981c3f6dd77eb58b6d6879038633f",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/erqa/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py",
+    "visual/vero_eval/lmms_eval/tasks/erqa/_default_template_yaml"
+   ],
+   "split": "test",
+   "status": "ready",
+   "train_split_in_vero600k": "no",
+   "vero_dataset": "FlagEval/ERQA",
+   "vero_task": "erqa_reasoning"
+  },
+  "evochart": {
+   "aggregate": "mean",
+   "category": "chart_ocr",
+   "files": [
+    {
+     "bytes": 156637056,
+     "path": "data/train-00000-of-00001.parquet",
+     "sha256": "0b3fbba498932f2f8a5fe2a46ea1543c23b77c7b3278e63726d4f6e28d93a41e"
+    }
+   ],
+   "image_columns": {
+    "image": "image"
+   },
+   "items": 1250,
+   "judge": false,
+   "max_images": 1,
+   "metric": "evochart_process_results: is_clear rows exact (case-insensitive) or the same number within 1e-6; other rows 5% relaxed tolerance",
+   "metric_name": "accuracy",
+   "path": "visual",
+   "repo": "gsarch/EvoChart-QA",
+   "revision": "7ad141b29ccd734df073e163f59bb7cad8f2ed29",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/evochart/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py"
+   ],
+   "split": "train (the EvoChart-QA test questions; Vero's test_split is \"train\")",
+   "status": "ready",
+   "train_split_in_vero600k": "yes (evochart; EvoChart training data, not these test questions)",
+   "vero_dataset": "gsarch/EvoChart-QA",
+   "vero_task": "evochart_reasoning"
+  },
+  "game_qa_lite": {
+   "aggregate": "mean",
+   "category": "spatial_action",
+   "files": [
+    {
+     "bytes": 92304314,
+     "path": "data/train-00000-of-00001.parquet",
+     "sha256": "5908b6495bc32f8356b4fea5fb1e6e502b8a9c49c9f4009b6f890330e2287864"
+    }
+   ],
+   "image_columns": {
+    "image": "image"
+   },
+   "items": 2633,
+   "judge": false,
+   "max_images": 1,
+   "metric": "game_qa_process_results: option index / letter / number match, else the normalized text equal",
+   "metric_name": "accuracy",
+   "path": "visual",
+   "repo": "gsarch/Game-QA-Lite",
+   "revision": "6c3a87fafa50c7abd275b0f84a3ff7e22479910a",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/game_qa/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py"
+   ],
+   "split": "train (Vero's test_split is \"train\")",
+   "status": "ready",
+   "train_split_in_vero600k": "yes (game_QA; GameQA training data)",
+   "vero_dataset": "gsarch/Game-QA-Lite",
+   "vero_task": "game_qa_lite_reasoning"
+  },
+  "infovqa_val": {
+   "aggregate": "mean",
+   "category": "chart_ocr",
+   "config": "InfographicVQA",
+   "files": [
+    {
+     "bytes": 63414360,
+     "path": "InfographicVQA/validation-00000-of-00004.parquet",
+     "sha256": "a71b63eca8d3cedc5bda7f7d2a4c959b041dca8766592675f6bd0ac49500775a"
+    },
+    {
+     "bytes": 72073153,
+     "path": "InfographicVQA/validation-00001-of-00004.parquet",
+     "sha256": "12cbc18ad5a499deebca691fcdf9a852c3d3917e448b30dc604bfdfb4559e756"
+    },
+    {
+     "bytes": 57944291,
+     "path": "InfographicVQA/validation-00002-of-00004.parquet",
+     "sha256": "0f4b8f8633105395d8acb5fd341311c614033f35d99cc25337e43c7fd905b3c1"
+    },
+    {
+     "bytes": 73025844,
+     "path": "InfographicVQA/validation-00003-of-00004.parquet",
+     "sha256": "254fdbd3f69499aca70292167f61d89430fb485b3f6a2fce939ab84f02ae5776"
+    }
+   ],
+   "image_columns": {
+    "image": "image"
+   },
+   "items": 2801,
+   "judge": false,
+   "max_images": 1,
+   "metric": "infovqa_zs_process_results: max(ANLS of the raw output, ANLS of the extracted answer with a trailing % stripped and a format-only normalization override), threshold 0.5",
+   "metric_name": "anls",
+   "path": "visual",
+   "repo": "lmms-lab-encoder/DocVQA",
+   "repo_note": "lmms-lab/DocVQA redirects to lmms-lab-encoder/DocVQA on the Hub",
+   "revision": "539088ef8a8ada01ac8e2e6d4e372586748a265e",
+   "scorer_files": [
+    "visual/vtasks.py",
+    "visual/vcommon.py",
+    "prompts/shared_format.py",
+    "visual/vero_eval/lmms_eval/tasks/infovqa/utils.py",
+    "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py",
+    "visual/vero_eval/lmms_eval/api/metrics.py"
+   ],
+   "split": "validation",
+   "status": "ready",
+   "train_split_in_vero600k": "yes (infographic_vqa; its train split)",
+   "vero_dataset": "lmms-lab/DocVQA (InfographicVQA)",
+   "vero_task": "infovqa_val_reasoning"
+  }
+ },
+ "checkpoint_eval": {
+  "common_sh": {
+   "chartqa": {
+    "path": "data/test-00000-of-00001.parquet",
+    "repo": "lmms-lab-encoder/ChartQA",
+    "revision": "9e63b7df1592a1c2158e735cc1725454aef0d6d9",
+    "sha256": "165263505f2998aba65d819b44be832edecd92d676fee2c030645f784cd55d06"
+   },
+   "env_overridable": [
+    "S0_CHARTQA_SHA"
+   ],
+   "split_env": {
+    "CLOUD_TPU_TASK_ID": "0",
+    "TPU_CHIPS_PER_PROCESS_BOUNDS": "2,2,1",
+    "TPU_PROCESS_ADDRESSES": "127.0.0.1:8476",
+    "TPU_PROCESS_BOUNDS": "1,1,1",
+    "TPU_PROCESS_PORT": "8476",
+    "TPU_VISIBLE_CHIPS": "0,1,2,3"
+   }
+  },
+  "cserve_inputs_sha256": "82fde028061457e381841585e0ab124aefb0b826efa66a17759c88ef1cfb7627",
+  "cserve_own_files": [
+   "build_sft_parquet.py",
+   "chart/ceval_run.py",
+   "chart/ceval_tasks.py",
+   "chart/cserve.sh",
+   "chart/dev_images.py",
+   "chart/dev_score.py",
+   "chart/vero_chart_reward.py",
+   "host/serve_gemma4_compat.py",
+   "host/serve_run.py",
+   "host/serve_score.py",
+   "prompts/chat_template.jinja",
+   "prompts/shared_format.py",
+   "prompts/shared_system_prompt.txt",
+   "rows/dev-rows.parquet",
+   "vero/SOURCE.json",
+   "vero/lmms_eval/tasks/_task_utils/answer_extraction.py",
+   "vero/lmms_eval/tasks/chartqa/utils.py"
+  ],
+  "how": "sha256 of the lines \"cserve-inputs-v3\", name=sha256 of each cserve-own staged file (sorted), \"serve=\" + the profile's serve setting as sorted JSON, \"common=\" + the ChartQA pin and chip split read from host/common.sh as sorted JSON, then name=sha256 of each bundle/ file and host/setup.sh (sorted) (build_visual_protocol.cserve_inputs)",
+  "not_recorded_yet": "chart-sft's cserve step does not yet record this protocol's sha256 or this digest in its EVAL.json",
+  "profile": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/profiles/eval.json",
+  "serve": {
+   "dev_wait_s": 10800,
+   "hbm": 0.7,
+   "max_num_seqs": 16
+  },
+  "step": "cserve (stage0-dev/driver.py with chart-sft/profiles/eval.json)"
+ },
+ "decided": [
+  "user 2026-12-05 (DESIGN.md): the shared prompt format, 672x960 images first, 16,384 new tokens",
+  "user 2026-12-07 (relayed): \"make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints\"",
+  "DESIGN.md \"Our protocol (proposed)\": shared system prompt, <think>\\n prefill, stop on <eos>, temperature 0.6, top-p 0.95, 16,384 new tokens, one sample; official rule on the \\boxed{} answer as Vero's *_reasoning tasks",
+  "DESIGN.md decision 3 (open): judge-free benchmarks first; CharXiv and ChartMuseum wait for a judge",
+  "user 2026-12-13 ~07:37Z (relayed by the coordinator session; harness/JOURNAL.md): \"yes, recommended for the other four\", which accepted the recommendation \"visual protocol c046ece4 + JAX_PLATFORMS=tpu,cpu, TP4 on the us-east5-a v5p-16, for the base visual eval and the chart auto-evals\": engine env JAX_PLATFORMS tpu -> tpu,cpu (chart-sft/cserve.sh the same), nothing else changed. tpu-inference 0.0.0.post2 converts weights under cpu_mesh_context(), which calls jax.devices(\"cpu\"); with tpu alone a us-east5-a v5p-16 smoke failed at weight loading. TPU, listed first, stays JAX's default backend",
+  "user 2026-12-13 ~09:01Z (relayed by the coordinator session; harness/JOURNAL.md): \"TRY LOWERING THE ENGINE MEMORY SHARE FROM 0.85 TO 0.70\": gpu_memory_utilization 0.85 -> 0.70 for every layout (chart-sft/profiles/eval.json serve.hbm, ceval_tasks.SERVE_DEFAULTS, the cserve.sh and ceval_run.py defaults), nothing else changed. With 0.85 the stage 0 serve engine (TP4 on one v6e-64 worker, 4 x 31.25 GB) failed RESOURCE_EXHAUSTED E0101 RuntimeProgramAllocationFailure at start-up. A memory setting, not a decoding setting",
+  "user 2026-12-13 ~09:40Z in the Vero session (multiple choice, \"Batched tokens 16384->4096 (Recommended)\", after the stage 0 serve engine still failed RESOURCE_EXHAUSTED E0101 RuntimeProgramAllocationFailure at 0.70 on one v6e-64 worker): max_num_batched_tokens 16384 -> 4096 for every layout (stage0/stage0-dev host/serve_run.py, chart-sft/ceval_run.py, the protocol engine), gpu_memory_utilization stays 0.70, nothing else changed. Chunked prefill is on for this model (16384 was already below max_model_len 19456), so a prompt longer than 4,096 tokens (e.g. an ERQA item with 16 images, about 5,200) is prefilled over several steps; each image is still encoded whole. A memory setting, not a decoding setting",
+  "user 2026-12-13 in the TP8 base-eval session (multiple choice, \"Approve TP8 change (Recommended)\", after every TP4 engine of this model on 4 v6e chips failed RESOURCE_EXHAUSTED E0101 at start-up): a base-eval chip group \"all\", one TP8 engine over all 8 chips of a v6e-8 (layouts.base_eval chip_groups.all, chip_group_tp.all = 8), for the base visual eval only; chart-sft/ceval_run.py takes --tp (default 4, which cserve.sh keeps), so the checkpoint auto-eval stays TP4. Sampling, prompt, gpu_memory_utilization 0.70 and max_num_batched_tokens 4096 unchanged. Only where the engine is split differs: per-chip weights halve, the sampled distribution is the same"
+ ],
+ "decoding": {
+  "budget": "prompt + max_tokens is capped at max_model_len by the engine; vrun.py passes min(16384, max_model_len - prompt) and records it",
+  "ended_with_eos": "the last generated token id is 1 (serve_score.ended_with_eos)",
+  "engine_seed": 1,
+  "logprobs": null,
+  "max_tokens": 16384,
+  "n": 1,
+  "per_request_seed": null,
+  "skip_special_tokens": false,
+  "stop": null,
+  "stop_token_ids": [
+   1
+  ],
+  "temperature": 0.6,
+  "top_k": null,
+  "top_p": 0.95
+ },
+ "engine": {
+  "checks": [
+   "tpu-inference registry class == model_class",
+   "the engine runner's model class == model_class, multimodal",
+   "prompt ids == MaxText expansion on every request",
+   "image evidence on 3 items per engine (another image moves the greedy top-20 distribution)"
+  ],
+  "disable_chunked_mm_input": true,
+  "enable_prefix_caching": false,
+  "env": {
+   "HF_HUB_OFFLINE": "1",
+   "JAX_PLATFORMS": "tpu,cpu",
+   "TOKENIZERS_PARALLELISM": "false",
+   "TRANSFORMERS_OFFLINE": "1",
+   "VLLM_ENABLE_V1_MULTIPROCESSING": "0"
+  },
+  "generation_config": "vllm",
+  "gpu_memory_utilization": 0.7,
+  "limit_mm_per_prompt": {
+   "image": 1,
+   "video": 0
+  },
+  "max_model_len": 19456,
+  "max_num_batched_tokens": 4096,
+  "max_num_seqs": 16,
+  "model_class": "tpu_inference.models.jax.gemma4_mm.Gemma4ForConditionalGeneration",
+  "model_view": {
+   "base_config_sha256": "0364256c5de7863a22b5dd666043d542d42b681c02fd83eb67dc7b483d859e96",
+   "base_view_config_sha256": "e5ed3b1c148262475e721161d20a709f06b5252fe03d56b8b7fac95d76efdeef",
+   "base_view_reference": "experiments/gemma4-26b-a4b/vero-chart-spatial/rl/hf-config-24548b62.json",
+   "checks": [
+    "transformers == transformers; the engine built in this process (VLLM_ENABLE_V1_MULTIPROCESSING=0, no Ray backend)",
+    "the model dir's config, generation config, processor and tokenizer files == the snapshot pin's (base snapshot and exports alike), so the view config is base_view_config_sha256 for every served model",
+    "AutoConfig on the view: the text config's sizes == text (head_dim readable), attention_k_eq_v true, every layer's own head dim and KV heads == layout for its kind",
+    "every layer's K projection (safetensors headers: the index and the shards hold the same tensors, each in the shard the index names, none twice, no consolidated*.safetensors) == [its kind's KV heads x head dim, hidden_size]; V absent on full-attention (K = V) layers, the same shape as K on sliding ones",
+    "any failure: SERVE_FAIL / VRUN_FAIL model_class, exit 4, before the engine is built",
+    "after the engine is built: its own text config (llm.llm_engine.vllm_config.model_config.hf_text_config) passes the same config checks (engine_check); unreachable or different: exit 4 before any request"
+   ],
+   "code": "host/serve_gemma4_compat.py (prepare), called by chart/ceval_run.py, host/serve_run.py and visual/vrun.py before the engine",
+   "config_fix": "Gemma4TextConfig.__init__ wrapped: global_head_dim and num_global_key_value_heads, when unset, from the first full-attention layer's per-layer config (rl/entry.py restore_gemma4_global_attributes)",
+   "flag": "allow_global_per_layer_attribute_access",
+   "layout": {
+    "full_attention": {
+     "head_dim": 512,
+     "kv_heads": 2
+    },
+    "sliding_attention": {
+     "head_dim": 256,
+     "kv_heads": 8
+    }
+   },
+   "recorded": "meta.json model_view (view, source and view config sha256, the sizes, layers, the K rows, engine_text)",
+   "rule": "view config = json.loads(model config.json); config[\"allow_global_per_layer_attribute_access\"] = True; config[\"text_config\"][\"allow_global_per_layer_attribute_access\"] = True; json.dumps(config, indent=2) + \"\\n\" (keys in the model config's order, a new key last); every other entry of the model dir: a symlink to it",
+   "text": {
+    "global_head_dim": 512,
+    "head_dim": 256,
+    "num_global_key_value_heads": 2,
+    "num_key_value_heads": 8
+   },
+   "transformers": "5.15.1",
+   "view": "<the engine's --out>/model-view: a symlink to every entry of the model dir but config.json and hidden entries, and config.json by the rule; the engine is built on the view (LLM(model=view))",
+   "why": "transformers 5.15.1 keeps Gemma 4's per-layer sizes only in per_layer_config: config.head_dim raises (vLLM reads it) and global_head_dim / num_global_key_value_heads are gone (tpu-inference sizes the full-attention KV caches from them and would fall back to 256 against 512-wide K/V)"
+  },
+  "multi_image": "BLINK and ERQA only: limit_mm_per_prompt image = the benchmark's max_images, an engine of its own",
+  "packages": {
+   "tpu-inference": "0.0.0.post2"
+  },
+  "patch_markers": {
+   "tpu_inference/kernels/sparse_core/ragged_gather_reduce_v2.py": "Large expert-parallel meshes can expose more SparseCore row partitions",
+   "tpu_inference/runner/kv_cache_manager.py": "def _global_cache_allocation_barrier(stage: str)"
+  },
+  "seed": 1,
+  "sharding": {
+   "enable_dp_attention": false,
+   "expert_parallelism": 1
+  },
+  "tensor_parallel_size": 4,
+  "tpu_inference": "0.0.0.post2 (bundle tarball) + patches/tpu_inference.py --gdn-beta-scale",
+  "trust_remote_code": false,
+  "vllm": "git+https://github.com/vllm-project/vllm@0ba2aa35a81dcc3246b26291368b53fa2389c7d7",
+  "vllm_commit": "0ba2aa35a81dcc3246b26291368b53fa2389c7d7"
+ },
+ "files": {
+  "build_sft_parquet.py": {
+   "sha256": "78e212ce77c30c6259d633fb492db2833d65e253bb89b7c7ae67175130f54372",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/data/build_sft_parquet.py"
+  },
+  "chart/ceval_run.py": {
+   "sha256": "713ed7e20acb82eb8bd961a43069e92e07e9c4d33170947ad80ea485dd3e93c2",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/ceval_run.py"
+  },
+  "chart/ceval_tasks.py": {
+   "sha256": "75bf1bd535bd0866359a060f1d4c145a81f4b296a7886ffd74f58195fc0f2675",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/ceval_tasks.py"
+  },
+  "chart/cserve.sh": {
+   "sha256": "392f075d68a210e1abc6dd6a5c285a45536efdf21a278c6fd62994d389cb0252",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/cserve.sh"
+  },
+  "chart/dev_images.py": {
+   "sha256": "f56d6c71a23262a7f144802ec3c0dca15e54a85aade92b5b78c6daa56722ab40",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/dev_images.py"
+  },
+  "chart/dev_score.py": {
+   "sha256": "10953397e0f2db3ec9d4fabbc8793555df0a9ba2911c2de09e452fbb8884f8af",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/dev_score.py"
+  },
+  "chart/vero_chart_reward.py": {
+   "sha256": "4a68807bf7b9e11d2b57c7125b2dbc1aafd627e56bc38877acf6eeb3d71ede7f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/chart-sft/vero_chart_reward.py"
+  },
+  "host/serve_gemma4_compat.py": {
+   "sha256": "c9bb3f24411dc2416d71ecf0e9c3b818fe1ee872ba6dbbf530504ae7fb9fd40b",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/host/serve_gemma4_compat.py"
+  },
+  "host/serve_run.py": {
+   "sha256": "56f60b9c860d3c84970b9d069fa5913d0031111f54ec3d2cdeda641dd765513a",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/host/serve_run.py"
+  },
+  "host/serve_score.py": {
+   "sha256": "b81dff7bb370235c77b113a4a1a1c08d5358731c9dc9bd519f1812a593dac9c2",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/host/serve_score.py"
+  },
+  "host/setup.sh": {
+   "sha256": "f345147cb4b82d764a0366c8ccfce8d22dc8fe32b3d727f3f067732f3a5b1fea",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/host/setup.sh"
+  },
+  "prompts/chat_template.jinja": {
+   "sha256": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+   "source": "data/prompts/chat_template.jinja"
+  },
+  "prompts/shared_format.py": {
+   "sha256": "c0eca10e5d9ae2446dcfae303ccb732922d9d52faa11ec0d1af23204fa57b3d1",
+   "source": "data/prompts/shared_format.py"
+  },
+  "prompts/shared_system_prompt.txt": {
+   "sha256": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+   "source": "data/prompts/shared_system_prompt.txt"
+  },
+  "rows/dev-rows.parquet": {
+   "sha256": "06e2dc5e01c6e31f2614cd796304f6ea4b667b9b7ac753b94b058c290007092f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/chart-sft/dev-rows.parquet"
+  },
+  "snapshot.json": {
+   "sha256": "0093b12d7294fe170338fc91f0c6bafa6bd2b0f47a4e199208096ec94459bd6e",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/snapshot-24548b62.json"
+  },
+  "vero/SOURCE.json": {
+   "sha256": "de9091b1f4a15fb007d10cd7139962007f22131428e33e7efed1bd6d09356d30",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/vero/SOURCE.json"
+  },
+  "vero/lmms_eval/tasks/_task_utils/answer_extraction.py": {
+   "sha256": "1f93a879fb0497cde91888709e38fef4c039c0d046cd25ce22a9c3022f0943e2",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/vero/lmms_eval/tasks/_task_utils/answer_extraction.py"
+  },
+  "vero/lmms_eval/tasks/chartqa/utils.py": {
+   "sha256": "e3234644cf15a9c83dd8907f8deb8aa3f967688c52bc9187a773209cbdb84886",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/stage0-dev/vero/lmms_eval/tasks/chartqa/utils.py"
+  },
+  "visual/vchart.py": {
+   "sha256": "cf50a98ad4592cb562f56dd20d681a534e4924fb9b59d3943285b5b07f8c1f59",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vchart.py"
+  },
+  "visual/vcommon.py": {
+   "sha256": "9066775c8b7b6585dd60307006ba99cab9ec7a3cc2c5ac2376574ae41cfe7082",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vcommon.py"
+  },
+  "visual/vero_eval/SOURCE.json": {
+   "sha256": "a875e18a6ffade677b90ba2a6c4b9e0a5c640e09aa1ac533786699a17d812e93",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/SOURCE.json"
+  },
+  "visual/vero_eval/lmms_eval/api/metrics.py": {
+   "sha256": "045ba0570a807b6f871c0caedd7c10da5ad0b443ade9c9d51dd4b1ec1e45c5be",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/api/metrics.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py": {
+   "sha256": "1f93a879fb0497cde91888709e38fef4c039c0d046cd25ce22a9c3022f0943e2",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/_task_utils/file_utils.py": {
+   "sha256": "ac24b740b6bdcb16c7aa7d0c84da830a57ffd698819494d8d0eea7afc1045ca5",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/_task_utils/file_utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/_default_template_yaml": {
+   "sha256": "3245f71ef384cc91218aa9ed18ae8b35bd83a4524c4c53ccfa50ea4f3c384d31",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/_default_template_yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_art_style.yaml": {
+   "sha256": "3913093bbe9a35cb4dc571c12dced82ec6fd26cb62640897402bfb27d817d961",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_art_style.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_counting.yaml": {
+   "sha256": "aa8bccd5be3c9a3495df71c7b58b47bb1d88db633b4d9e3062013e527beaebc2",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_counting.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_forensic_detection.yaml": {
+   "sha256": "787c978e9cec73dc9a1e27ba4275fdb5309495f324e7f687b87757def6ab8917",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_forensic_detection.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_functional_correspondence.yaml": {
+   "sha256": "d0e4c344d901a72ec431ad8ce190de3ea365dce0085ecdde4fac6ec8e4bf6071",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_functional_correspondence.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_iq_test.yaml": {
+   "sha256": "8fb5443160f94862fc9846f7251090bdc20e1394dd3fc82413b5d31afae8cf42",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_iq_test.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_jigsaw.yaml": {
+   "sha256": "ae885ff0efebf1afc2b62f125d49d4cf78ffaffa3c30093cfe2489201f74a085",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_jigsaw.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_multi_view_reasoning.yaml": {
+   "sha256": "496f0ceb15953f90881fbd0a86df79e410ab225b03abfc58fa3cb689cdbd76ee",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_multi_view_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_object_localization.yaml": {
+   "sha256": "2d7da38f714b14aa044973e54eeaf4260781c96bd2f7dc44f67176026a1d8f32",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_object_localization.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_reasoning.yaml": {
+   "sha256": "1d1d49f88c7e16a7febed30c81fffdac4b9470e088056195168790a0e07ad421",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_relative_depth.yaml": {
+   "sha256": "3a0e6526d54fd318347369c6a8806735b029a7cdeb0277fdfb47a69c35ed219d",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_relative_depth.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_relative_reflectance.yaml": {
+   "sha256": "51e21d77e65092306d2748c9a38000d500fad2d0973c463a714a80a334b8a025",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_relative_reflectance.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_semantic_correspondence.yaml": {
+   "sha256": "0cac88cddf1d30f715981f48936be281e4f19b61b8299170401f890f0884b82f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_semantic_correspondence.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_spatial_relation.yaml": {
+   "sha256": "5aef526c1c54c28f8d8708621abd4b48bcca24882d0b9674eb7e5bfd6541c575",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_spatial_relation.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_visual_correspondence.yaml": {
+   "sha256": "038edf8bddf4f67d0d4468a8f12f746515d7d9277514802b08520ec0b6752960",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_visual_correspondence.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/blink_visual_similarity.yaml": {
+   "sha256": "6ad50af095b514b0be2e69bb66f335172b6b46a80faa971d4bf459dd7b7c0b9b",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/blink_visual_similarity.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/blink/utils.py": {
+   "sha256": "996631d37c47b2c31bb86a266871b6dffbc047fbd0dd904c8cc41f01c28f4cd5",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/blink/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa/chartqa_reasoning.yaml": {
+   "sha256": "4379eb0c39dbc276ca9b0958be84e40f121235aad53e0327a19f8551de5bc08f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa/chartqa_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa/utils.py": {
+   "sha256": "18a3838f5ba9ee38e2b4c648df5b5a45f539dccb1b8d813593a27fc9de67e15c",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Conversational.txt": {
+   "sha256": "af484b213f17db404c8223a53591dad02274be6405776800934d36544e1f21e1",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Conversational.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Fact_Checking.txt": {
+   "sha256": "4ba8d059e34e0cfd891258e5bb85272b1c0a74ef05362b83491f7b3aaf885a6b",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Fact_Checking.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Factoid.txt": {
+   "sha256": "7d6a4e152deff1717261786127e3a4bf7544bb33b0acf49071d8994e1450194a",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Factoid.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Hypothetical.txt": {
+   "sha256": "7c2f6c84eca86120f9f0f9062b88135f59eed8b61c2327f0f5a8df0c4ff859bf",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Hypothetical.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Multi_Choice.txt": {
+   "sha256": "1d8d5e4fe8547550e6d7d569d9ad67f32f62d1d4165552b4de13ae0c8b050996",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Multi_Choice.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Conversational.txt": {
+   "sha256": "8f19c5a4de687d408a3729df3a67b160822e89bc38b508a39fb699b5d2c3ddcd",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Conversational.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Fact_Checking.txt": {
+   "sha256": "86fdec0de53279252e7dc0170648dbffdf8464cb6a294e9de8f760fcce175ef6",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Fact_Checking.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Factoid.txt": {
+   "sha256": "22d61d870d4c73aaec2409d3f72a76a362fcb5acbfc5cc8a23e4bf77c8d707f8",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Factoid.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Hypothetical.txt": {
+   "sha256": "22d61d870d4c73aaec2409d3f72a76a362fcb5acbfc5cc8a23e4bf77c8d707f8",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Hypothetical.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Multi_Choice.txt": {
+   "sha256": "22d61d870d4c73aaec2409d3f72a76a362fcb5acbfc5cc8a23e4bf77c8d707f8",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Multi_Choice.txt"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_reasoning.yaml": {
+   "sha256": "91d83d6d607edff8e02d496aefe054f608e7d036a3da5018af2d1e04652cc0dd",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/chartqa_pro/utils.py": {
+   "sha256": "6a6836b44961190c8b2fb89c6a184702567a03267954d06361e9b4185cc43cbb",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/chartqa_pro/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/cv_bench/_default_template_yaml": {
+   "sha256": "a6cd8421ef400c3f66dd2337d9f26324a743383d7d9cfe4ebdb6b47809519c1c",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/cv_bench/_default_template_yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/cv_bench/cv_bench_reasoning.yaml": {
+   "sha256": "1a4fb6462428cd881b6a10068e70799f8e0f003c3634a6d5fa04e28a7a13681f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/cv_bench/cv_bench_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/cv_bench/utils.py": {
+   "sha256": "43054d19b338baebe7c621f7021b4848bbf2467ccb3f1e78c2bdeb8c362cb038",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/cv_bench/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/embspatial/_default_template_yaml": {
+   "sha256": "aa90c6ceed6bdf737a21f8be3e612ea34f3259f2f0a63ef5581e545613e4616f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/embspatial/_default_template_yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/embspatial/embspatial_reasoning.yaml": {
+   "sha256": "e98f7119357c4bb010d3af5ad09df7e0dba0ac5bd6f18707690edfb0ec51499f",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/embspatial/embspatial_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/embspatial/utils.py": {
+   "sha256": "a290f94add865dea3ac6c2234f1408c7fd20596f2162b472d2c0d2f95d31b398",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/embspatial/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/erqa/_default_template_yaml": {
+   "sha256": "13454976ec356baf86e5c7973da77cea627fe8f6e774f61251c4ebed8366d567",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/erqa/_default_template_yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/erqa/erqa_reasoning.yaml": {
+   "sha256": "f95cf935a1c8ec632967a90e26ea93711d68241527d4553184e7214aaedb6763",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/erqa/erqa_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/erqa/utils.py": {
+   "sha256": "72aaa259d6311b27a5ea8b659a54e86b9d1d71a289880362aaa6418b6d05890b",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/erqa/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/evochart/evochart_reasoning.yaml": {
+   "sha256": "758b3924e26d4b60f6715ec4d2b3809b4866dc4e3938f9737b19af7b7b0ccbb3",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/evochart/evochart_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/evochart/utils.py": {
+   "sha256": "23eab54a1da807c27f1fa040a5a8a8141dc881d0a3c99728f33e11353d461d2d",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/evochart/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/game_qa/_default_template_yaml": {
+   "sha256": "df5e0b81c3a1bca9ef5ff5c33f8e0fa0d82808444b87dd8085a5575d084345fc",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/game_qa/_default_template_yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/game_qa/game_qa_lite_reasoning.yaml": {
+   "sha256": "823767782e64ac627f411f3b5e2c2f672e5c51f9a4884d886d5565b8d6602b6d",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/game_qa/game_qa_lite_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/game_qa/utils.py": {
+   "sha256": "9dd7918d951f66820f5f0c0d7adf53e30ff97c5dad8eb2cdb5e5e3ee14e99103",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/game_qa/utils.py"
+  },
+  "visual/vero_eval/lmms_eval/tasks/infovqa/_default_template_infovqa_yaml": {
+   "sha256": "db0ba1ba762e9bc622a743d5200716cb1fe91ae88edf457d725a0d24ed08796c",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/infovqa/_default_template_infovqa_yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/infovqa/infovqa_val_reasoning.yaml": {
+   "sha256": "91ce61b17ff4079d6637dca39b640d4232b6feb9d3b11e9954a53fd080b14f52",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/infovqa/infovqa_val_reasoning.yaml"
+  },
+  "visual/vero_eval/lmms_eval/tasks/infovqa/utils.py": {
+   "sha256": "7c2b7d9912253486ae27c977abc9fa2bbd7deda8b0d1d1f3c92532188188fb3d",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vero_eval/lmms_eval/tasks/infovqa/utils.py"
+  },
+  "visual/vrun.py": {
+   "sha256": "72aadacca8975fb8f02714280294dba82a637e5d3e0147783c129d7e62e7f795",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vrun.py"
+  },
+  "visual/vscore.py": {
+   "sha256": "67d5c789aca71c560239bce8b04ab4ac37cb5c5b6c5877a5eeb035a6029b11d2",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vscore.py"
+  },
+  "visual/vtasks.py": {
+   "sha256": "0ea29be865b172984627c3a9ec18823bbbe40130b2e9837efdef25532f3bd4c7",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/visual/vtasks.py"
+  }
+ },
+ "image": {
+  "begin_id": 255999,
+  "check": "every request's prompt ids as the engine reports them == serve_score.expand(ids sent): each <|image|> -> begin + 280 soft tokens + end",
+  "code": "chart/ceval_run.py resized (= host/serve_run.py resized); visual/vtasks.py visuals after the task's doc_to_visual",
+  "convert": "RGB",
+  "end_id": 258882,
+  "exif_transpose": false,
+  "image_token_id": 258880,
+  "library": "PIL",
+  "resample": "BICUBIC",
+  "size_wh": [
+   960,
+   672
+  ],
+  "soft_tokens": 280
+ },
+ "layouts": {
+  "base_eval": {
+   "accelerator": "v6e-8 (europe-west4-a, us-east5-b)",
+   "chip_group_tp": {
+    "0": 4,
+    "1": 4,
+    "all": 8
+   },
+   "chip_groups": {
+    "0": {
+     "TPU_PROCESS_ADDRESSES": "127.0.0.1:8476",
+     "TPU_PROCESS_PORT": "8476",
+     "TPU_VISIBLE_CHIPS": "0,1,2,3"
+    },
+    "1": {
+     "TPU_PROCESS_ADDRESSES": "127.0.0.1:8477",
+     "TPU_PROCESS_PORT": "8477",
+     "TPU_VISIBLE_CHIPS": "4,5,6,7"
+    },
+    "all": {
+     "TPU_CHIPS_PER_PROCESS_BOUNDS": "2,4,1",
+     "TPU_PROCESS_ADDRESSES": "127.0.0.1:8476",
+     "TPU_PROCESS_PORT": "8476",
+     "TPU_VISIBLE_CHIPS": "0,1,2,3,4,5,6,7"
+    }
+   },
+   "common_env": {
+    "ALLOW_MULTIPLE_LIBTPU_LOAD": "1",
+    "CLOUD_TPU_TASK_ID": "0",
+    "TPU_CHIPS_PER_PROCESS_BOUNDS": "2,2,1",
+    "TPU_PROCESS_BOUNDS": "1,1,1"
+   },
+   "differences": [
+    "two TP4 engines per v6e-8 instead of one per v6e-64 worker: the chip-group environment above (TPU_VISIBLE_CHIPS 0-3 or 4-7, its own process port, ALLOW_MULTIPLE_LIBTPU_LOAD=1); the engine itself (TP4, same settings) is unchanged",
+    "chip group \"all\" (us-east5-b v6e-8 site): one TP8 engine over the VM's 8 chips instead of two TP4 engines (chip_group_tp; chart: ceval_run.py --tp 8); every other engine setting is the same",
+    "N engines instead of 16 in the same k mod N split: which engine asks a question, not what is asked",
+    "generations gathered on a VM instead of through the bucket; the dev images built on each VM by the same dev_images.py from Hugging Face (sha256-checked against the dev rows) instead of once per region",
+    "VLLM_XLA_CACHE_PATH per engine directory (compile cache only)",
+    "non-chart benchmarks (vrun.py): generate calls of 256 requests instead of one per kind (scheduling only), per-request max_tokens = min(16384, max_model_len - prompt) (the engine stops there anyway); BLINK and ERQA engines take max_images images per prompt",
+    "no setting differs: max_num_seqs, gpu_memory_utilization, max_model_len, max_num_batched_tokens, seed, prefix caching, decoding, prompt, image resize and scorers are the auto-eval's",
+    "neither layout gives a per-request seed (JAX), so samples are not reproducible run to run in either; a layout change moves individual samples, not their distribution"
+   ],
+   "engines": "2 per VM (chips 0-3 and 4-7), or 1 (chip group all), N over all VMs of the run",
+   "model_dir": "the base's Hugging Face snapshot directory",
+   "sharding": "chart: ceval_tasks.tasks with N engines (k mod N); other benchmarks: item index mod N (vrun.py --shard K/N)"
+  },
+  "checkpoint_auto_eval": {
+   "accelerator": "v6e-64 (us-central1-b)",
+   "engines": "16 (one TP4 engine per worker, its 4 chips)",
+   "env": {
+    "CLOUD_TPU_TASK_ID": "0",
+    "TPU_CHIPS_PER_PROCESS_BOUNDS": "2,2,1",
+    "TPU_PROCESS_ADDRESSES": "127.0.0.1:8476",
+    "TPU_PROCESS_BOUNDS": "1,1,1",
+    "TPU_PROCESS_PORT": "8476",
+    "TPU_VISIBLE_CHIPS": "0,1,2,3"
+   },
+   "model_dir": "the pexport step's export directory",
+   "serve": {
+    "dev_wait_s": 10800,
+    "hbm": 0.7,
+    "max_num_seqs": 16
+   },
+   "sharding": "ceval_tasks.tasks: ChartQA question k / dev question j -> engine k mod 16 / j mod 16",
+   "step": "chart/cserve.sh"
+  }
+ },
+ "model": {
+  "base": {
+   "pin_file": "snapshot.json",
+   "repo": "google/gemma-4-26B-A4B",
+   "revision": "24548b62aa021d562695c04aaf7758a1ea47990b"
+  },
+  "check_files": {
+   "config.json": "0364256c5de7863a22b5dd666043d542d42b681c02fd83eb67dc7b483d859e96",
+   "generation_config.json": "de16fa1d777387d5fe6df54a9565d9c0f1213f7b31f2a2cf44805e27686d9c7c",
+   "processor_config.json": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+   "tokenizer.json": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+   "tokenizer_config.json": "6a9383197f000d2723684efd2210f5bf217bc29fa2cf360ae1574201b47af060"
+  },
+  "dir": "the base: its Hugging Face snapshot directory (all pinned files); a checkpoint: its export directory (the snapshot's config, processor and tokenizer files + the exported weights)"
+ },
+ "name": "gemma4-26b-a4b-vero-chart-spatial-visual-v1",
+ "note": "One protocol for the Vero chart and spatial evals of DESIGN.md (stage 1 base eval, stage 2a chart SFT auto-eval, later headline evals): the shared prompt and format, the RL runtime's vLLM engine with images pre-resized to 960x672, and each benchmark's official Vero *_reasoning score on the boxed answer. The base model is asked and scored exactly as the checkpoints are (no base-specific prompt, no native chat template); its format-valid and truncation rates are reported instead. Built by eval/build_visual_protocol.py; eval/test_visual_protocol.py fails when a named file or setting no longer matches.",
+ "prompt": {
+  "bos_id": 2,
+  "call": "shared_format.prompt_ids([{'type': 'image'}] * n_images + [{'type': 'text', 'text': question}], tokenizers.Tokenizer.from_file(<model dir>/tokenizer.json))",
+  "code": "prompts/shared_format.py",
+  "eos_id": 1,
+  "images": "before the question text",
+  "not_used": "data/prompts/vero_system_prompt.txt is not staged and not read: shared_format.SYSTEM is shared_system_prompt.txt",
+  "prefill": "<think>\\n",
+  "question": "chart: the ChartQA row's question / the dev row's prompt_text without Vero's suffix (dev_images.question); other benchmarks: the Vero *_reasoning task's doc_to_text with pre_prompt \"\" and post_prompt \"\"",
+  "rendered": "<bos>{shared system prompt}\\n\\nUser: {<|image|> per image}{question, trimmed}\\n\\nAssistant: <think>\\n",
+  "sent_as": "{'prompt_token_ids': ids, 'multi_modal_data': {'image': image (one) or [images] (several)}}",
+  "suffix": null,
+  "system_prompt": "prompts/shared_system_prompt.txt",
+  "template": "prompts/chat_template.jinja"
+ },
+ "runtime_files": {
+  "bundle/maxtext-patched.tar.gz": {
+   "sha256": "09e0f343078ed1ba17423c92a3be8e087d20cf54c4959167ac4cb5a9bd443afc",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/maxtext-patched.tar.gz"
+  },
+  "bundle/olmicro-plugin.tar.gz": {
+   "sha256": "e630846d1666e0f1cc188138327db22ea69b2517503a1a1a8a9a842354f194c3",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/olmicro-plugin.tar.gz"
+  },
+  "bundle/patches/tpu_inference.py": {
+   "sha256": "d85a53d911d900132d8d48c85a9e19c8d7d4a5926ab2c9d24ca70fccb1f4a893",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/patches/tpu_inference.py"
+  },
+  "bundle/tools/host_setup.sh": {
+   "sha256": "b80183fe9219ee723a90b0437c1a265a87b131ded430086a9fbdeb383c71623b",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/tools/host_setup.sh"
+  },
+  "bundle/tools/pipeline.sh": {
+   "sha256": "29aa8da06a9e1785979cd5ed9b7bc13a6954e055ef8a22fc115522d568871ceb",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/tools/pipeline.sh"
+  },
+  "bundle/tpu_inference-0.0.0.post2.tar.gz": {
+   "sha256": "20bda8fa2ce7876d75fbea100fca92d6294428fe182934feb72c282b57cda20a",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/tpu_inference-0.0.0.post2.tar.gz"
+  },
+  "bundle/tunix.tar.gz": {
+   "sha256": "b3b11f6d80278cab402f010c54bd0260e6c31f88ea582e82052626be60fd64bc",
+   "source": "experiments/gemma4-26b-a4b/vero-chart-spatial/runs/stage0/s0-us-central1-v6e-64/bundle/tunix.tar.gz"
+  }
+ },
+ "schema": "vero-visual-protocol-v1",
+ "scoring": {
+  "deps": "math-verify[antlr4_9_3]==0.9.0 (as chart-sft/cserve.sh installs it), pyyaml, Pillow, pyarrow",
+  "format_valid": "shared_format.parse(text).valid and ended_with_eos",
+  "mcq_random_guess": "the Vero multiple-choice parsers draw a random option when they find none; the draw is seeded by sha256(benchmark:index) and counted (guessed)",
+  "no_box": "shared_format.extract_answer(text) is None",
+  "packages": {
+   "math-verify": "0.9.0"
+  },
+  "se": "population SD of item scores / sqrt(n) (binomial for 0/1); BLINK: sqrt(sum se_g^2) / G",
+  "text": "non-chart benchmarks (vrun.py / vscore.py): the official rule reads the generation decoded without special tokens (text_plain, vLLM's default decode, what Vero's lmms-eval scores); chart path (chart-sft, unchanged): the text with special tokens kept and its closing \"<eos>\" taken off. format_valid and no_box always read the text with special tokens kept",
+  "truncated": "finish_reason == \"length\""
+ },
+ "smoke": {
+  "n_each": 32,
+  "what": "the 64 ChartQA test questions of stage 0's serve step (serve_score.select: 32 human_test + 32 augmented_test by sha256 of the row index) through vchart.py on one engine (chip group 0)"
+ },
+ "vero": {
+  "commit": "025ca3c800fc95224c86323c1f7fd33dceed3090",
+  "files_record": "visual/vero_eval/SOURCE.json",
+  "paper": "arXiv 2604.04917",
+  "repo": "https://github.com/zlab-princeton/vero"
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "note": "Chart SFT learning-rate sweep, shared settings (DESIGN.md stage 2a; user 2026-12-06, journaled: 'for sft i meant sft for chart reasoning. add that. and also do learning rate sweep and add autoeval.'). One us-central1-b v6e-64 per run, from stage 0's multimodal base in rebecca_central1 (its base tag; never reconverted), the gate's recipe with only the learning rate, the caps and the checkpoint period changed, and the vision encoder trained with the language model at the same learning rate (user 2026-12-13: 'no we want to train vision encoder'; sft.train_vision_encoder: freeze_vision_encoder_params=false and the encoder's per-block remat, remat_policy_for_vit=full). The bundle is the 2a training bundle: the gate's MaxText tree plus the per-block vision-encoder remat (gemma4_vision.py) and its CPU test, built once by stage0-dev/build_bundle.sh into runs/chart-sft/train-bundle and pinned by bundle_sha256 (the evals keep the gate's bundle: serving does not run the remat). Starts only once the us-central1 gate run has recorded its sft and export steps (require_done, checked on the TPU VM); its serve step is not required (user 2026-12-13, after stage 0 serve failed again: 'Launch training now', with the auto-eval off until serving works). W&B: psft logs online from worker 0's trainer when rebecca_central1 holds olmicro-secrets/wandb-api-key, offline otherwise, project vero26b-chart-sft, one run per train prefix (id <run>-<train key>-central1, resumed by every launch; user 2026-12-13: 'remember to have wandb logging').",
+ "region": "us-central1",
+ "acc": "v6e-64",
+ "group": "chart-sft",
+ "steps": "setup,pdata,psft",
+ "base_tag": "mt09e0f343078e",
+ "bundle_from": "runs/chart-sft/train-bundle",
+ "bundle_sha256": "477a2738f6a05c6c2fe2824a21e1992859f7c1d0d6526d3525e9308c6b0b7beb",
+ "require_done": "stage0/s0-us-central1-v6e-64:sft:export",
+ "stage": {
+  "rows/train-rows.parquet": "runs/chart-sft/train-rows.parquet"
+ },
+ "rows_file": "rows/train-rows.parquet",
+ "data": {
+  "tag": "chart",
+  "max_prompt_tokens": 1280,
+  "max_response_tokens": 4096,
+  "min_rows": 60000,
+  "num_shards": 16,
+  "exclude": "chartqa",
+  "min_disk_gb": 60,
+  "min_ram_gb": 100
+ },
+ "sft": {
+  "train_vision_encoder": true,
+  "checkpoints_per_epoch": 4,
+  "min_updates": 1875,
+  "keep_extra": 4,
+  "stall_s": 3600,
+  "first_step_s": 10800
+ },
+ "step_max_h": {
+  "pdata": 10,
+  "psft": 72
+ }
+}

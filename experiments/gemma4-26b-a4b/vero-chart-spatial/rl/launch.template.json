@@ -1,0 +1,6 @@
+{
+  "_": "One launch of Vero RL with images (driver.py --data THIS_FILE). Copy, fill in, and keep the copy beside the run's records. Both paths must be in the bucket of the region the run trains in (us-east5: rebecca_east5).",
+  "domain": "chart",
+  "base_marker": "FILL: the CONVERTED.json that stage 0 wrote beside its multimodal conversion of google/gemma-4-26B-A4B @ 24548b62 (.../afterpretraining/gemma4-26b-a4b/base-maxtext-24548b62-multimodal-<tag>/CONVERTED.json); it names the checkpoint",
+  "pool": "FILL: the bucket folder written by rl/build_pool.py from this domain's SFT parquet (rl-*.parquet and report.json)"
+}

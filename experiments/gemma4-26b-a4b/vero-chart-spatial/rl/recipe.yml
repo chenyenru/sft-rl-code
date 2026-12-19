@@ -1,0 +1,160 @@
+# MaxText RL config: Gemma 4 26B-A4B base (google/gemma-4-26B-A4B @ 24548b62) with its vision tower, RL-Zero (RL straight
+# from the base) on Vero chart or spatial prompts with one image each. Design: ../DESIGN.md, ../DESIGN-RL-IMAGES.md.
+#
+# Learner and sampling are the study's RL-Zero recipe (experiments/gemma4-e4b/openr1-sftrl/rl/zero/recipe.yml): DAPO
+# learner with drgrpo advantages (set by entry.py), token-mean loss, no KL, clip 0.2 / 0.272, 32 prompts x 8 rollouts, one
+# update per rollout step, constant LR 1e-6 with no warmup and no weight decay, T 1.0 / top-p 1.0, dynamic sampling.
+# Model, attention, kernel, precision and sharding settings are the validated fp32 26B run's
+# (experiments/gemma4-26b-a4b/deepscaler-dapo/recipe.yml; entry.py compares them with validated-gsm8k-settings.json).
+# Images: the trainer has the vision tower (use_multimodal) and trains all of it, encoder and projector (user
+# 2026-12-06: "train it in both. this is because this task has vision input"); the vLLM sampler is the
+# text model with an image interface and receives each image as projected soft tokens (MaxTextForConditionalGeneration).
+# Hardware mapping comes from layouts.py; ${...} values are filled in by entry.py.
+
+base_config: "post_train/rl.yml"
+
+model_name: "gemma4-26b"
+tokenizer_type: "huggingface"
+tokenizer_path: "${TOKENIZER}"
+use_multimodal: true
+freeze_vision_encoder_params: false    # the encoder trains: the learner gets each sequence's pixels and runs the
+                                       # encoder and projector in the loss (rl_images.VisionFeatures.learner_images)
+scan_layers: false
+load_parameters_path: "${BASE_CKPT}"   # stage 0's conversion of the base with its vision tower
+
+chat_template_path: "${PROMPTS}/chat_template.jinja"   # only satisfies MaxText's check: process_data renders the prompt
+dataset_type: "hf"
+hf_train_files: "${DATA}"
+train_split: "train"
+data_shuffle_seed: 42
+dataset_processor_path: "${RLDIR}/process_data.py"
+reward_functions_path: "${RLDIR}/reward.py"
+reward_functions: "shared_format_vero"
+
+batch_size: 32                         # prompts per rollout step
+rollout_micro_batch_size: 32
+num_batches: ${NUM_BATCHES}
+num_test_batches: 0
+
+rl:
+  learner: "dapo"
+  num_generations: 8
+  num_iterations: 1
+  grpo_beta: 0.0
+  grpo_epsilon: 0.2
+  epsilon_high: 0.272
+  loss_algo: "grpo"
+  loss_agg_mode: "token-mean"
+  mini_batch_size: 32                  # one optimizer update per rollout step
+  return_rollout_logprobs: true
+  lr_schedule: "warmup_constant"
+  dynamic_sampling: true
+  dynamic_sampling_max_rounds: 4
+  dynamic_sampling_seed: 20261203     # the study's RL-Zero seed
+  dynamic_sampling_extra_prompts: 16
+  overlong_buffer_length: 0            # no overlong shaping
+  measure_sampler_mismatch: true
+  use_agentic_rollout: false
+  reshard_chunk_size: 420
+
+learning_rate: 1.0e-6
+learning_rate_schedule_steps: ${NUM_BATCHES}
+warmup_steps_fraction: 0.0
+adam_b1: 0.9
+adam_b2: 0.999
+adam_weight_decay: 0.0                 # the RL-Zero recipe
+gradient_clipping_threshold: 1.0
+
+max_prefill_predict_length: ${MAX_PROMPT}   # chart 1,280, spatial 3,072: the SFT prompt caps, image tokens included
+max_target_length: ${MAX_TARGET}            # prompt cap + 16,384 response tokens
+kv_cache_buffer: 256
+decode_sampling_temperature: 1.0
+decode_sampling_nucleus_p: 1.0
+decode_sampling_top_k: 0
+
+weight_dtype: "float32"
+mu_dtype: "float32"
+grad_dtype: "float32"
+dtype: "bfloat16"
+
+attention: "flash"                     # required with images: only the flash kernel treats image tokens causally, as
+                                       # the sampler does (dot-product attention would make them bidirectional)
+remat_policy: "full"
+decoder_layer_input: "offload"
+megablox: true
+sparse_matmul: true
+use_custom_sort_vjp: true
+use_iota_embed: true
+allow_split_physical_axes: true
+sa_block_q: 256
+sa_block_kv: 256
+sa_block_kv_compute: 256
+sa_block_q_dkv: 256
+sa_block_kv_dkv: 256
+sa_block_kv_dkv_compute: 256
+sa_block_q_dq: 256
+sa_block_kv_dq: 256
+sa_use_fused_bwd_kernel: false
+local_sa_block_q: 256
+local_sa_block_kv: 256
+local_sa_block_kv_compute: 256
+local_sa_block_q_dkv: 256
+local_sa_block_kv_dkv: 256
+local_sa_block_kv_dkv_compute: 256
+local_sa_block_q_dq: 256
+local_sa_block_kv_dq: 256
+local_sa_use_fused_bwd_kernel: false
+local_sa_q_layout: "HEAD_DIM_MINOR"
+local_sa_k_layout: "HEAD_DIM_MINOR"
+local_sa_v_layout: "HEAD_DIM_MINOR"
+local_sa_fuse_reciprocal: true
+local_sa_use_base2_exp: true
+local_use_splash_scheduler: false
+use_tokamax_splash: false
+packing: false
+
+ici_expert_parallelism: 1
+rollout_data_parallelism: 1
+enable_dp_attention: true
+enable_expert_parallel: true
+enable_prefix_caching: false           # not validated with image prompts (train_rl refuses it)
+async_scheduling: false
+use_weight_converter: false
+hbm_utilization_vllm: 0.6
+max_num_batched_tokens: 2048
+vllm_hf_overrides:
+  architectures: ["MaxTextForConditionalGeneration"]
+vllm_additional_config:
+  maxtext_config:                      # the sampler's MaxText model: text-only, it holds no vision weights
+    model_name: "gemma4-26b"
+    model_call_mode: "inference"
+    enable_dp_attention: true
+    allow_split_physical_axes: true
+    log_config: false
+    weight_dtype: "bfloat16"
+    prefuse_moe_weights: true
+
+chips_per_vm: 4
+trainer_devices_fraction: 1.0
+sampler_devices_fraction: 1.0
+use_pathways: false
+skip_jax_distributed_system: true      # entry.py runs jax.distributed.initialize before MaxText
+enable_single_controller: false
+hardware: "tpu"
+
+enable_dropout: false
+dropout_rate: 0.0
+enable_tunix_perf_metrics: false
+log_period: 1
+enable_wandb: true
+wandb_project_name: "gemma4-26b-vero-chart-spatial"
+enable_checkpointing: true
+async_checkpointing: false
+checkpoint_period: 1                   # every rollout step (one update per step)
+max_num_checkpoints_to_keep: 2
+save_checkpoint_on_completion: true
+checkpoint_storage_use_ocdbt: false
+checkpoint_storage_use_zarr3: false
+base_output_directory: "${OUTPUT}"
+run_name: "${RUN_NAME}"
+jax_cache_dir: "${JAX_CACHE}"          # persistent XLA compilation cache in this region's bucket

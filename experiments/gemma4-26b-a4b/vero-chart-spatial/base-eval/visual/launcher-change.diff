@@ -1,0 +1,83 @@
+--- a/experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py
++++ b/experiments/gemma4-26b-a4b/vero-chart-spatial/base-eval/launcher/supervisor.py
+@@ -471,6 +471,8 @@
+           if why:
+             self.verdicts[rid] = why
+             continue
++          if self.priority != 'text' and self.yield_to_text():
++            return
+           got = self.claim(rid, ident, node_id)
+           self.publish_intent(self.wants_capacity() and not self.text_ceiling_reached())
+       except TimeoutError as e:
+@@ -650,7 +652,10 @@
+            f'd=$(mktemp -d {base}/src/.stage-XXXXXX); cat > $d/b.tar; '
+            f'test "$(sha256sum $d/b.tar | cut -c1-64)" = {b["sha256"]}; mkdir $d/x; tar -xf $d/b.tar -C $d/x; touch $d/x/.staged; '
+            f'rm -rf {src}; mv $d/x {src}; rm -rf $d; echo STAGED')
+-    r = ssh(p, cmd, timeout=600, stdin=b['tar'])
++    if last_line(ssh(p, f'test -f {src}/.staged && echo STAGED || echo MISSING', timeout=120)) == 'STAGED':
++      r = ssh(p, cmd, timeout=600, stdin=b'')       # already there: the same command, nothing to send
++    else:
++      r = ssh(p, cmd, timeout=600, stdin=b['tar'])
+     if last_line(r) != 'STAGED':
+       raise RuntimeError(f'staging answered {last_line(r)[:200]!r}')
+     spec = self.suite.setup_spec()
+@@ -738,6 +743,8 @@
+     if not grp['jobs']:
+       if self.state['blocker']:
+         return
++      if self.priority != 'text' and text_suites_waiting(self.suite.NAME, self.intents):
++        return   # a text suite waits for a slice: start no new job here; trim() gives the slice back once it is idle
+       todo = self.pending()
+       if not todo:
+         return
+@@ -1070,6 +1077,12 @@
+       for p in idle:
+         self.close(p, 'blocker: ' + self.state['blocker'][:200])
+       return
++    if self.priority != 'text':
++      ahead = text_suites_waiting(self.suite.NAME, self.intents)
++      if ahead:   # a visual suite gives an idle slice back to a waiting text suite (dispatch() lets busy ones drain)
++        for p in idle:
++          self.close(p, f'yielding the slice to text suites waiting for one: {ahead}')
++        return
+     if self.pending():
+       return
+     keep = 0 if busy else 1
+@@ -1082,13 +1095,19 @@
+     """The engine placement(s) that generated the results, e.g. 'tp4x2 (E4B rows: one engine per chip)': from each result's
+     recorded engine (tensor_parallel_size; 'unknown' for a reused output whose metadata was lost), else from the layouts of
+     the placements that collected them (suites whose results carry no engine)."""
++    per = {}
++    for d in self.state['done'].values():
++      if isinstance(d.get('layout'), dict) and 'chip_group' in d['layout']:
++        per.setdefault(d.get('session'), set()).add(d['layout']['chip_group'])
+     engines = [d['engine'] for d in self.state['done'].values() if 'engine' in d]
+-    if engines:
++    if per:   # e.g. visual: tp4x2 where both chip groups of a slice collected results, tp4x1 where one did
++      used = sorted({'tp4x2' if len(g) > 1 else 'tp4x1' for g in per.values()})
++    elif engines:
+       used = sorted({f'tp{e["tensor_parallel_size"]}x{8 // e["tensor_parallel_size"]}' if e else 'unknown' for e in engines})
+     else:
+       used = sorted({self.state['placements'][d['session']]['layout']['name'] for d in self.state['done'].values()
+                      if d.get('session') in self.state['placements']})
+-    return f'{"+".join(used) or self.layout["name"]} ({PLACEMENT_NOTE})'
++    return f'{"+".join(used) or self.layout["name"]} ({getattr(self.suite, "PLACEMENT_NOTE", PLACEMENT_NOTE)})'
+ 
+   def finalize_step(self):
+     if self.state['final'] or not self.suite.complete(self.state['done']):
+@@ -1136,6 +1155,15 @@
+   # ------------------------------------------------------------------------------------------------------- main loop
+   def tick(self):
+     self.verdicts = {}
++    stop = getattr(self.suite, 'stop_reason', None)
++    if stop is not None and not self.state['blocker']:
++      try:
++        why = stop()
++      except Exception as e:  # pylint: disable=broad-except  (a suite that cannot tell is stopped too)
++        why = f'stop_reason failed: {e}'
++      if why:
++        self.state['blocker'] = f'suite: {str(why)[:400]}'
++        log(f'blocker from the suite: {why}')
+     try:
+       self.lifecycle = jobman('lifecycles', experiments=[self.experiment])[self.experiment]
+     except Exception as e:  # pylint: disable=broad-except

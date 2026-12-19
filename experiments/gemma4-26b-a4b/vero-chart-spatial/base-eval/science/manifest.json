@@ -1,0 +1,161 @@
+{
+ "capacity": {
+  "accelerator": "v6e-8",
+  "bucket": "rebecca_europe_west4",
+  "region": "europe-west4",
+  "zone": "europe-west4-a"
+ },
+ "checkpoint": "hf:google/gemma-4-26B-A4B@24548b62aa021d562695c04aaf7758a1ea47990b",
+ "conversion": {
+  "checkpoint": "hf:google/gemma-4-26B-A4B@24548b62aa021d562695c04aaf7758a1ea47990b",
+  "checkpoint_metadata_sha256": "9ed25f346699060b51266736f300e9e8b533f258376cbb9449e2ff6e99b0c836",
+  "converted": 0,
+  "files": 8,
+  "note": "hf snapshot, no conversion"
+ },
+ "created": "2026-12-07",
+ "decided": {
+  "consistency": "user 2026-12-07: \"make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints\": the E4B science protocol (4a7228da5b2e) byte for byte (prompt, sampling, n, cap, rows, grader, aggregation); no base-specific prompt, no native chat template",
+  "gpqa": "benchmarks.jsonl reaches the VM only inside the launcher's SSH bundle (upload only, sha256-checked); part files and graded files carry problem_sha256 instead of the problem text; nothing returned to the controller holds GPQA text (the inspect record uses an MMLU-Pro problem)",
+  "placement": "the one deviation from the E4B rows is engine placement: 51.6 GB of bf16 weights do not fit one 31.25 GB v6e chip (E4B: one TP1 engine per chip). generate.py's LLM(...) arguments are checked against protocol.json and only tensor_parallel_size changes (1 -> 8); every other engine setting, max_num_seqs included, is the protocol's. Layout tp8x1 only (one TP8 engine on all 8 chips, no split environment; launch with --layout tp8x1): coordinator 2026-12-07, live on the math suite: \"two TP4 vllm-torchtpu engines on one v6e-8 do NOT work ... Failed to acquire a TPU device node ... The math placement is moving to tp8x1 ... Science and code ... must use tp8x1 too\". TP8 on a v6e-8 had not run before (October's one v6e-8 TP8 placement was lost while loading)",
+  "task": "user 2026-12-07: \"hmm how about code? and maybe eval for gemma4-26b-a4b on math and science\"; \"can math science code start running first? since visual seems to need more time\""
+ },
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)",
+  "hbm_utilization": 0.85,
+  "max_model_len": 18560,
+  "max_num_batched_tokens": 8192,
+  "max_num_seqs": 64,
+  "prefix_caching": false,
+  "source": "protocol.json \"engine\" (unchanged)"
+ },
+ "engine_overrides": {
+  "max_num_seqs_ladder": [
+   64
+  ],
+  "tensor_parallel_size": [
+   8
+  ]
+ },
+ "host_base": "/home/rebecca/g426b-base-eval",
+ "inspect_sources": [
+  "mmlu_pro_sci"
+ ],
+ "label": "gemma-4-26B-A4B-base",
+ "layout": {
+  "accelerator": "v6e-8",
+  "chips": 8,
+  "note": "E4B rows: one engine per chip",
+  "options": {
+   "tp8x1": {
+    "groups": [
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    ],
+    "tp": 8
+   }
+  },
+  "preferred": "tp8x1"
+ },
+ "model": {
+  "bytes": 51644317538,
+  "download": "huggingface_hub.snapshot_download(token=False) on the VM, implicit tokens disabled; never published",
+  "files": {
+   "config.json": "0364256c5de7863a22b5dd666043d542d42b681c02fd83eb67dc7b483d859e96",
+   "generation_config.json": "de16fa1d777387d5fe6df54a9565d9c0f1213f7b31f2a2cf44805e27686d9c7c",
+   "model-00001-of-00002.safetensors": "a0e671c5e81ce9a8fd151e60676e7b3a7f2e9ec685a1e8b6b504de2082453f96",
+   "model-00002-of-00002.safetensors": "dda6797de622b19c46320bb31073323d06a3444a149d4e0e028a3dbd682e0364",
+   "model.safetensors.index.json": "907826a6e46ff454272bd6db1fee629d5531a2303be22986d825a0871d7dc7a7",
+   "processor_config.json": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+   "tokenizer.json": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+   "tokenizer_config.json": "6a9383197f000d2723684efd2210f5bf217bc29fa2cf360ae1574201b47af060"
+  },
+  "local_name": "gemma-4-26B-A4B-24548b62aa02",
+  "repo": "google/gemma-4-26B-A4B",
+  "revision": "24548b62aa021d562695c04aaf7758a1ea47990b"
+ },
+ "outputs": {
+  "bucket_prefix": "gs://rebecca_europe_west4/gemma4-26b-a4b-vero-chart-spatial/base-eval/science",
+  "hf": "never"
+ },
+ "parts_per_chunk": 1,
+ "protocol": {
+  "aggregate": {
+   "file": "science/host/aggregate_e4b.py",
+   "sha256": "5f82dd79518627926abf096c1771cdc15c4ba94b7fef6f20ad51e71ba4b82b2e",
+   "text_sha256": "9f7d18b4fe6d007727bdecbfbe1a869ff84edbef164efbafd4be6f932a2314df"
+  },
+  "bench_path": "experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl",
+  "benchmark_order": [
+   "gpqa_diamond",
+   "mmlu_pro_sci"
+  ],
+  "built": {
+   "dir": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-eval",
+   "files": {
+    "benchmarks.jsonl": "e4af70644d51660bedf92b96838bd84a0ebf9245b35352bc0317794375d5c07f",
+    "protocol.json": "4a7228da5b2e4c535ba3f14346bcfb48e53793cf96bfda61d26899db1127168d",
+    "selection.json": "2461799bd5d4c47b2fa5b510ac096db0584fa393b46b38016dd3700435d7bb40"
+   }
+  },
+  "chunks": 16,
+  "commit": "c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774",
+  "derived_from": {
+   "commit": "c2eeacf2933f4a12d3d87f94bf9d833f4e4d4774",
+   "path": "experiments/gemma4-e4b/openr1-sftrl/eval/protocol.json",
+   "sha256": "062355133fcc9d3ac63f250a48308183733bc04fbb66601e060808e27bd47805"
+  },
+  "git_files": {
+   "data/prompts/chat_template.jinja": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+   "data/prompts/shared_format.py": "9acbe5514f997a0f20a14a1f55110c82cea7db9bfafa5562306afbc4e07590e2",
+   "data/prompts/shared_system_prompt.txt": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/generate.py": "72bcdfcbd2a396971e193dbf0db52743b5da4018f9e516db794106b0209a6c68",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/grade.py": "6128be7653d9b4bff08db99e69213de6f7409e0fe48c4ce79ce57c99c20bd314"
+  },
+  "path": "experiments/gemma4-e4b/openr1-sftrl/eval/protocol.json",
+  "problems": 1198,
+  "runner": {
+   "note": "untracked in git; its AGGREGATE is frozen in aggregate_e4b.py",
+   "path": "experiments/scp116k-science/eval_science.py",
+   "sha256": "a08180538d5cea0e1ef7c6072ef57c09ce0c3532f8a4de74aec7378814d65b96"
+  },
+  "samples": 2584,
+  "schema": "e4b-science-gpqa-mmlupro-v1",
+  "sha256": "4a7228da5b2e4c535ba3f14346bcfb48e53793cf96bfda61d26899db1127168d"
+ },
+ "runtime": {
+  "eval_packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "grade_note": "the E4B grader ran in the MaxText runtime with math-verify[antlr4_9_3]==0.9.0 and antlr4-python3-runtime==4.9.3; here a small venv with the same two pins (its sympy/latex2sympy2_extended versions are recorded, not matched)",
+  "grade_packages": [
+   "math-verify[antlr4_9_3]==0.9.0",
+   "antlr4-python3-runtime==4.9.3",
+   "jinja2"
+  ],
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0"
+ },
+ "schema": "g426b-base-eval-science-v1",
+ "staged": {
+  "proto/data/prompts/chat_template.jinja": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+  "proto/data/prompts/shared_format.py": "9acbe5514f997a0f20a14a1f55110c82cea7db9bfafa5562306afbc4e07590e2",
+  "proto/data/prompts/shared_system_prompt.txt": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+  "proto/experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl": "e4af70644d51660bedf92b96838bd84a0ebf9245b35352bc0317794375d5c07f",
+  "proto/experiments/gemma4-e4b/openr1-sftrl/eval/generate.py": "72bcdfcbd2a396971e193dbf0db52743b5da4018f9e516db794106b0209a6c68",
+  "proto/experiments/gemma4-e4b/openr1-sftrl/eval/grade.py": "6128be7653d9b4bff08db99e69213de6f7409e0fe48c4ce79ce57c99c20bd314",
+  "proto/experiments/gemma4-e4b/openr1-sftrl/eval/protocol.json": "4a7228da5b2e4c535ba3f14346bcfb48e53793cf96bfda61d26899db1127168d"
+ }
+}

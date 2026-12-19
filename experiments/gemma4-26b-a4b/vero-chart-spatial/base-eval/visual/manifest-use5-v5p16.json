@@ -1,0 +1,250 @@
+{
+ "capacity": {
+  "accelerator": "v5p-16",
+  "bucket": "rebecca_east5",
+  "chips_per_host": 4,
+  "hosts": 2,
+  "region": "us-east5",
+  "zone": "us-east5-a"
+ },
+ "created": "2026-12-07",
+ "decided": {
+  "consistency": "user 2026-12-07 (relayed): \"make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints\": eval/visual_protocol.json, the chart path through chart-sft's own scripts, unmodified",
+  "priority": "user 2026-12-07 (relayed): \"can math science code start running first? since visual seems to need more time\": PRIORITY visual, smoke first and gated",
+  "sites": "user 2026-12-08 (relayed): \"Yes, use v6e-8s\": the visual eval also runs on free v6e-8s; one job ledger across this suite's sites (suite.py), split by job, no job run twice, outputs in each site's own bucket, summary lines merged on the controller",
+  "task": "user 2026-12-07 (relayed): \"can you run visual reasoning eval on the base on it\": the idle us-east5-a v5p-16 they named (rebecca-us-east5-a-v5p16-machine-1-r091-r130b3f995fb39baf37c8, slot olmo31-aime24-v5p16-x4-20260905-r1:3)"
+ },
+ "disk_gb": {
+  "data": 3,
+  "dev_images": 1,
+  "job_free": 8,
+  "note": "needed free on each host beside what is already there: the runtime, data, dev images and work here, plus the model's 49 GiB where a pinned file is absent (always on a first setup: nothing of base-eval/math is on these VMs), 87 GiB in all on a fresh host; nothing is deleted, too little fails the setup. work: the free space every job requires (job_free) plus 1 GiB for df's rounding up, so a host that passes setup takes jobs. runtime: the venv and uv's cache for MaxText [tpu-post-train], vLLM and tpu-inference, not measured",
+  "runtime": 25,
+  "work": 9
+ },
+ "engine": {
+  "max_num_seqs_ladder": [
+   16
+  ],
+  "note": "the protocol's max_num_seqs only: vrun.py has no override and the auto-eval runs 16; an engine-start out of memory stops the group (a person decides)"
+ },
+ "host_base": "/home/rebecca/g426b-base-eval-visual",
+ "items": {
+  "blink": 1901,
+  "chart_dev": 1000,
+  "chartqa": 2500,
+  "chartqa_pro": 1948,
+  "cv_bench": 2638,
+  "embspatial": 3640,
+  "erqa": 400,
+  "evochart": 1250,
+  "game_qa_lite": 2633,
+  "infovqa_val": 2801
+ },
+ "jobs": {
+  "note": "parts chosen for at most about 230 items per job: 230 x 16,384 tokens at 300 tok/s per engine is about 3.5 h, under the launcher's 6 h job limit with the engine load; throughput is not measured yet",
+  "parts": {
+   "blink": 8,
+   "chart": 16,
+   "erqa": 2,
+   "single": 64
+  },
+  "smoke": {
+   "chart": 64,
+   "multi_limit": 8,
+   "multi_pick": "multi",
+   "single": [
+    "chartqa_pro",
+    "infovqa_val",
+    "evochart",
+    "cv_bench",
+    "embspatial",
+    "game_qa_lite"
+   ],
+   "single_limit": 8
+  }
+ },
+ "label": "gemma-4-26B-A4B-base",
+ "layout": {
+  "accelerator": "v5p-16",
+  "groups": [
+   [
+    0,
+    1,
+    2,
+    3
+   ],
+   [
+    0,
+    1,
+    2,
+    3
+   ]
+  ],
+  "hosts": [
+   0,
+   1
+  ],
+  "name": "tp4xhosts",
+  "tensor_parallel_size": 4
+ },
+ "layouts": {
+  "tp4host0": {
+   "groups": [
+    [
+     0,
+     1,
+     2,
+     3
+    ]
+   ],
+   "hosts": [
+    0
+   ],
+   "tp": 4
+  },
+  "tp4xhosts": {
+   "groups": [
+    [
+     0,
+     1,
+     2,
+     3
+    ],
+    [
+     0,
+     1,
+     2,
+     3
+    ]
+   ],
+   "hosts": [
+    0,
+    1
+   ],
+   "tp": 4
+  }
+ },
+ "model": {
+  "bytes": 51644317538,
+  "dir": "/home/rebecca/g426b-base-eval-visual/models/gemma-4-26B-A4B-24548b62aa02",
+  "download": "on each host, only where the dir lacks a pinned file: huggingface_hub.snapshot_download(token=False, implicit tokens off) into this suite's host base (no base-eval/math copy on these VMs); then every pinned file hashed (vtasks.py verify-model)",
+  "repo": "google/gemma-4-26B-A4B",
+  "revision": "24548b62aa021d562695c04aaf7758a1ea47990b"
+ },
+ "outputs": {
+  "bucket_prefix": "gs://rebecca_east5/gemma4-26b-a4b-vero-chart-spatial/base-eval/visual",
+  "hf": "never"
+ },
+ "placement": {
+  "note": "the slice the user named; claimed through Jobman by the launcher",
+  "slot": "olmo31-aime24-v5p16-x4-20260905-r1:3",
+  "tpu_name": "rebecca-us-east5-a-v5p16-machine-1-r091-r130b3f995fb39baf37c8"
+ },
+ "protocol": {
+  "files": {
+   "build_sft_parquet.py": "78e212ce77c30c6259d633fb492db2833d65e253bb89b7c7ae67175130f54372",
+   "chart/ceval_run.py": "713ed7e20acb82eb8bd961a43069e92e07e9c4d33170947ad80ea485dd3e93c2",
+   "chart/ceval_tasks.py": "75bf1bd535bd0866359a060f1d4c145a81f4b296a7886ffd74f58195fc0f2675",
+   "chart/cserve.sh": "392f075d68a210e1abc6dd6a5c285a45536efdf21a278c6fd62994d389cb0252",
+   "chart/dev_images.py": "f56d6c71a23262a7f144802ec3c0dca15e54a85aade92b5b78c6daa56722ab40",
+   "chart/dev_score.py": "10953397e0f2db3ec9d4fabbc8793555df0a9ba2911c2de09e452fbb8884f8af",
+   "chart/vero_chart_reward.py": "4a68807bf7b9e11d2b57c7125b2dbc1aafd627e56bc38877acf6eeb3d71ede7f",
+   "host/serve_gemma4_compat.py": "c9bb3f24411dc2416d71ecf0e9c3b818fe1ee872ba6dbbf530504ae7fb9fd40b",
+   "host/serve_run.py": "56f60b9c860d3c84970b9d069fa5913d0031111f54ec3d2cdeda641dd765513a",
+   "host/serve_score.py": "b81dff7bb370235c77b113a4a1a1c08d5358731c9dc9bd519f1812a593dac9c2",
+   "host/setup.sh": "f345147cb4b82d764a0366c8ccfce8d22dc8fe32b3d727f3f067732f3a5b1fea",
+   "prompts/chat_template.jinja": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+   "prompts/shared_format.py": "c0eca10e5d9ae2446dcfae303ccb732922d9d52faa11ec0d1af23204fa57b3d1",
+   "prompts/shared_system_prompt.txt": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+   "rows/dev-rows.parquet": "06e2dc5e01c6e31f2614cd796304f6ea4b667b9b7ac753b94b058c290007092f",
+   "snapshot.json": "0093b12d7294fe170338fc91f0c6bafa6bd2b0f47a4e199208096ec94459bd6e",
+   "vero/SOURCE.json": "de9091b1f4a15fb007d10cd7139962007f22131428e33e7efed1bd6d09356d30",
+   "vero/lmms_eval/tasks/_task_utils/answer_extraction.py": "1f93a879fb0497cde91888709e38fef4c039c0d046cd25ce22a9c3022f0943e2",
+   "vero/lmms_eval/tasks/chartqa/utils.py": "e3234644cf15a9c83dd8907f8deb8aa3f967688c52bc9187a773209cbdb84886",
+   "visual/vchart.py": "cf50a98ad4592cb562f56dd20d681a534e4924fb9b59d3943285b5b07f8c1f59",
+   "visual/vcommon.py": "9066775c8b7b6585dd60307006ba99cab9ec7a3cc2c5ac2376574ae41cfe7082",
+   "visual/vero_eval/SOURCE.json": "a875e18a6ffade677b90ba2a6c4b9e0a5c640e09aa1ac533786699a17d812e93",
+   "visual/vero_eval/lmms_eval/api/metrics.py": "045ba0570a807b6f871c0caedd7c10da5ad0b443ade9c9d51dd4b1ec1e45c5be",
+   "visual/vero_eval/lmms_eval/tasks/_task_utils/answer_extraction.py": "1f93a879fb0497cde91888709e38fef4c039c0d046cd25ce22a9c3022f0943e2",
+   "visual/vero_eval/lmms_eval/tasks/_task_utils/file_utils.py": "ac24b740b6bdcb16c7aa7d0c84da830a57ffd698819494d8d0eea7afc1045ca5",
+   "visual/vero_eval/lmms_eval/tasks/blink/_default_template_yaml": "3245f71ef384cc91218aa9ed18ae8b35bd83a4524c4c53ccfa50ea4f3c384d31",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_art_style.yaml": "3913093bbe9a35cb4dc571c12dced82ec6fd26cb62640897402bfb27d817d961",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_counting.yaml": "aa8bccd5be3c9a3495df71c7b58b47bb1d88db633b4d9e3062013e527beaebc2",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_forensic_detection.yaml": "787c978e9cec73dc9a1e27ba4275fdb5309495f324e7f687b87757def6ab8917",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_functional_correspondence.yaml": "d0e4c344d901a72ec431ad8ce190de3ea365dce0085ecdde4fac6ec8e4bf6071",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_iq_test.yaml": "8fb5443160f94862fc9846f7251090bdc20e1394dd3fc82413b5d31afae8cf42",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_jigsaw.yaml": "ae885ff0efebf1afc2b62f125d49d4cf78ffaffa3c30093cfe2489201f74a085",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_multi_view_reasoning.yaml": "496f0ceb15953f90881fbd0a86df79e410ab225b03abfc58fa3cb689cdbd76ee",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_object_localization.yaml": "2d7da38f714b14aa044973e54eeaf4260781c96bd2f7dc44f67176026a1d8f32",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_reasoning.yaml": "1d1d49f88c7e16a7febed30c81fffdac4b9470e088056195168790a0e07ad421",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_relative_depth.yaml": "3a0e6526d54fd318347369c6a8806735b029a7cdeb0277fdfb47a69c35ed219d",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_relative_reflectance.yaml": "51e21d77e65092306d2748c9a38000d500fad2d0973c463a714a80a334b8a025",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_semantic_correspondence.yaml": "0cac88cddf1d30f715981f48936be281e4f19b61b8299170401f890f0884b82f",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_spatial_relation.yaml": "5aef526c1c54c28f8d8708621abd4b48bcca24882d0b9674eb7e5bfd6541c575",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_visual_correspondence.yaml": "038edf8bddf4f67d0d4468a8f12f746515d7d9277514802b08520ec0b6752960",
+   "visual/vero_eval/lmms_eval/tasks/blink/blink_visual_similarity.yaml": "6ad50af095b514b0be2e69bb66f335172b6b46a80faa971d4bf459dd7b7c0b9b",
+   "visual/vero_eval/lmms_eval/tasks/blink/utils.py": "996631d37c47b2c31bb86a266871b6dffbc047fbd0dd904c8cc41f01c28f4cd5",
+   "visual/vero_eval/lmms_eval/tasks/chartqa/chartqa_reasoning.yaml": "4379eb0c39dbc276ca9b0958be84e40f121235aad53e0327a19f8551de5bc08f",
+   "visual/vero_eval/lmms_eval/tasks/chartqa/utils.py": "18a3838f5ba9ee38e2b4c648df5b5a45f539dccb1b8d813593a27fc9de67e15c",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Conversational.txt": "af484b213f17db404c8223a53591dad02274be6405776800934d36544e1f21e1",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Fact_Checking.txt": "4ba8d059e34e0cfd891258e5bb85272b1c0a74ef05362b83491f7b3aaf885a6b",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Factoid.txt": "7d6a4e152deff1717261786127e3a4bf7544bb33b0acf49071d8994e1450194a",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Hypothetical.txt": "7c2f6c84eca86120f9f0f9062b88135f59eed8b61c2327f0f5a8df0c4ff859bf",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts/Multi_Choice.txt": "1d8d5e4fe8547550e6d7d569d9ad67f32f62d1d4165552b4de13ae0c8b050996",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Conversational.txt": "8f19c5a4de687d408a3729df3a67b160822e89bc38b508a39fb699b5d2c3ddcd",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Fact_Checking.txt": "86fdec0de53279252e7dc0170648dbffdf8464cb6a294e9de8f760fcce175ef6",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Factoid.txt": "22d61d870d4c73aaec2409d3f72a76a362fcb5acbfc5cc8a23e4bf77c8d707f8",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Hypothetical.txt": "22d61d870d4c73aaec2409d3f72a76a362fcb5acbfc5cc8a23e4bf77c8d707f8",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_prompts_alt/Multi_Choice.txt": "22d61d870d4c73aaec2409d3f72a76a362fcb5acbfc5cc8a23e4bf77c8d707f8",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/chartqa_pro_reasoning.yaml": "91d83d6d607edff8e02d496aefe054f608e7d036a3da5018af2d1e04652cc0dd",
+   "visual/vero_eval/lmms_eval/tasks/chartqa_pro/utils.py": "6a6836b44961190c8b2fb89c6a184702567a03267954d06361e9b4185cc43cbb",
+   "visual/vero_eval/lmms_eval/tasks/cv_bench/_default_template_yaml": "a6cd8421ef400c3f66dd2337d9f26324a743383d7d9cfe4ebdb6b47809519c1c",
+   "visual/vero_eval/lmms_eval/tasks/cv_bench/cv_bench_reasoning.yaml": "1a4fb6462428cd881b6a10068e70799f8e0f003c3634a6d5fa04e28a7a13681f",
+   "visual/vero_eval/lmms_eval/tasks/cv_bench/utils.py": "43054d19b338baebe7c621f7021b4848bbf2467ccb3f1e78c2bdeb8c362cb038",
+   "visual/vero_eval/lmms_eval/tasks/embspatial/_default_template_yaml": "aa90c6ceed6bdf737a21f8be3e612ea34f3259f2f0a63ef5581e545613e4616f",
+   "visual/vero_eval/lmms_eval/tasks/embspatial/embspatial_reasoning.yaml": "e98f7119357c4bb010d3af5ad09df7e0dba0ac5bd6f18707690edfb0ec51499f",
+   "visual/vero_eval/lmms_eval/tasks/embspatial/utils.py": "a290f94add865dea3ac6c2234f1408c7fd20596f2162b472d2c0d2f95d31b398",
+   "visual/vero_eval/lmms_eval/tasks/erqa/_default_template_yaml": "13454976ec356baf86e5c7973da77cea627fe8f6e774f61251c4ebed8366d567",
+   "visual/vero_eval/lmms_eval/tasks/erqa/erqa_reasoning.yaml": "f95cf935a1c8ec632967a90e26ea93711d68241527d4553184e7214aaedb6763",
+   "visual/vero_eval/lmms_eval/tasks/erqa/utils.py": "72aaa259d6311b27a5ea8b659a54e86b9d1d71a289880362aaa6418b6d05890b",
+   "visual/vero_eval/lmms_eval/tasks/evochart/evochart_reasoning.yaml": "758b3924e26d4b60f6715ec4d2b3809b4866dc4e3938f9737b19af7b7b0ccbb3",
+   "visual/vero_eval/lmms_eval/tasks/evochart/utils.py": "23eab54a1da807c27f1fa040a5a8a8141dc881d0a3c99728f33e11353d461d2d",
+   "visual/vero_eval/lmms_eval/tasks/game_qa/_default_template_yaml": "df5e0b81c3a1bca9ef5ff5c33f8e0fa0d82808444b87dd8085a5575d084345fc",
+   "visual/vero_eval/lmms_eval/tasks/game_qa/game_qa_lite_reasoning.yaml": "823767782e64ac627f411f3b5e2c2f672e5c51f9a4884d886d5565b8d6602b6d",
+   "visual/vero_eval/lmms_eval/tasks/game_qa/utils.py": "9dd7918d951f66820f5f0c0d7adf53e30ff97c5dad8eb2cdb5e5e3ee14e99103",
+   "visual/vero_eval/lmms_eval/tasks/infovqa/_default_template_infovqa_yaml": "db0ba1ba762e9bc622a743d5200716cb1fe91ae88edf457d725a0d24ed08796c",
+   "visual/vero_eval/lmms_eval/tasks/infovqa/infovqa_val_reasoning.yaml": "91ce61b17ff4079d6637dca39b640d4232b6feb9d3b11e9954a53fd080b14f52",
+   "visual/vero_eval/lmms_eval/tasks/infovqa/utils.py": "7c2b7d9912253486ae27c977abc9fa2bbd7deda8b0d1d1f3c92532188188fb3d",
+   "visual/vrun.py": "72aadacca8975fb8f02714280294dba82a637e5d3e0147783c129d7e62e7f795",
+   "visual/vscore.py": "67d5c789aca71c560239bce8b04ab4ac37cb5c5b6c5877a5eeb035a6029b11d2",
+   "visual/vtasks.py": "0ea29be865b172984627c3a9ec18823bbbe40130b2e9837efdef25532f3bd4c7"
+  },
+  "frozen": "base-eval/visual/staged/0c4a2dba8ad7",
+  "name": "gemma4-26b-a4b-vero-chart-spatial-visual-v1",
+  "path": "experiments/gemma4-26b-a4b/vero-chart-spatial/eval/visual_protocol.json",
+  "runtime_files": {
+   "bundle/maxtext-patched.tar.gz": "09e0f343078ed1ba17423c92a3be8e087d20cf54c4959167ac4cb5a9bd443afc",
+   "bundle/olmicro-plugin.tar.gz": "e630846d1666e0f1cc188138327db22ea69b2517503a1a1a8a9a842354f194c3",
+   "bundle/patches/tpu_inference.py": "d85a53d911d900132d8d48c85a9e19c8d7d4a5926ab2c9d24ca70fccb1f4a893",
+   "bundle/tools/host_setup.sh": "b80183fe9219ee723a90b0437c1a265a87b131ded430086a9fbdeb383c71623b",
+   "bundle/tools/pipeline.sh": "29aa8da06a9e1785979cd5ed9b7bc13a6954e055ef8a22fc115522d568871ceb",
+   "bundle/tpu_inference-0.0.0.post2.tar.gz": "20bda8fa2ce7876d75fbea100fca92d6294428fe182934feb72c282b57cda20a",
+   "bundle/tunix.tar.gz": "b3b11f6d80278cab402f010c54bd0260e6c31f88ea582e82052626be60fd64bc"
+  },
+  "sha256": "0c4a2dba8ad7a19284bf106ebc81095d8b4a5fc8bd7fd5ea88eb664a29072ca0"
+ },
+ "runtime": {
+  "build": "the bundle (protocol runtime_files) unpacked as stage0-dev/host/setup.sh lays it out, then tools/pipeline.sh setup-base setup-vllm",
+  "extra_packages": [
+   "math-verify[antlr4_9_3]==0.9.0",
+   "pyyaml",
+   "pyarrow",
+   "pillow",
+   "jinja2"
+  ],
+  "python": "3.12.14 (uv)"
+ },
+ "schema": "g426b-base-eval-visual-v1",
+ "site": "use5-v5p16"
+}

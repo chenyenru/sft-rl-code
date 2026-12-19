@@ -1,0 +1,128 @@
+{
+ "capacity": {
+  "accelerator": "v6e-8",
+  "bucket": "rebecca_europe_west4",
+  "max_slices": 3,
+  "region": "europe-west4",
+  "zone": "europe-west4-a"
+ },
+ "created": "2026-12-07",
+ "decided": {
+  "consistency": "user 2026-12-07: \"make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints\": the E4B checkpoint protocol at HEAD byte for byte (prompt, decoding, n, grading, aggregation); no base-specific prompt",
+  "layout": "the one deviation from the E4B evals is engine placement: 51.6 GB of bf16 weights do not fit one 31.25 GB v6e chip (E4B: one TP1 engine per chip). generate.py runs unmodified; its LLM(...) arguments are checked against protocol.json and only tensor_parallel_size (1 -> 4, or 8) and, after an out-of-memory start, max_num_seqs (64 -> 32) are changed; neither changes the sampling distribution. Default tp4x2 (chips 0-3 and 4-7, one TP4 engine each): October ran this model only as TP4 on 4 v6e chips with this split env (v6e-32 hosts, 30 jobs collected); its one v6e-8 TP8 placement was lost before its engine was ready, so TP8 on v6e-8 was never run either. tp8x1 is the launcher's --layout option.",
+  "task": "user 2026-12-07: \"i want europe v6e-8 i have available to be running base eval for math and visual reasoning chart and spatial\""
+ },
+ "engine_overrides": {
+  "max_num_seqs_ladder": [
+   64,
+   32
+  ],
+  "tensor_parallel_size": [
+   4,
+   8
+  ]
+ },
+ "host_base": "/home/rebecca/g426b-base-eval",
+ "label": "gemma-4-26B-A4B-base",
+ "layout": {
+  "accelerator": "v6e-8",
+  "chips": 8,
+  "default": "tp4x2",
+  "options": {
+   "tp4x2": {
+    "groups": [
+     [
+      0,
+      1,
+      2,
+      3
+     ],
+     [
+      4,
+      5,
+      6,
+      7
+     ]
+    ],
+    "tp": 4
+   },
+   "tp8x1": {
+    "groups": [
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    ],
+    "tp": 8
+   }
+  }
+ },
+ "model": {
+  "bytes": 51644317538,
+  "download": "huggingface_hub.snapshot_download(token=False) on the VM, implicit tokens disabled; never published",
+  "files": {
+   "config.json": "0364256c5de7863a22b5dd666043d542d42b681c02fd83eb67dc7b483d859e96",
+   "generation_config.json": "de16fa1d777387d5fe6df54a9565d9c0f1213f7b31f2a2cf44805e27686d9c7c",
+   "model-00001-of-00002.safetensors": "a0e671c5e81ce9a8fd151e60676e7b3a7f2e9ec685a1e8b6b504de2082453f96",
+   "model-00002-of-00002.safetensors": "dda6797de622b19c46320bb31073323d06a3444a149d4e0e028a3dbd682e0364",
+   "model.safetensors.index.json": "907826a6e46ff454272bd6db1fee629d5531a2303be22986d825a0871d7dc7a7",
+   "processor_config.json": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+   "tokenizer.json": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+   "tokenizer_config.json": "6a9383197f000d2723684efd2210f5bf217bc29fa2cf360ae1574201b47af060"
+  },
+  "local_name": "gemma-4-26B-A4B-24548b62aa02",
+  "repo": "google/gemma-4-26B-A4B",
+  "revision": "24548b62aa021d562695c04aaf7758a1ea47990b"
+ },
+ "outputs": {
+  "bucket_prefix": "gs://rebecca_europe_west4/gemma4-26b-a4b-vero-chart-spatial/base-eval/math",
+  "hf": "never"
+ },
+ "parts_per_chunk": 2,
+ "protocol": {
+  "benchmark_order": [
+   "aime26",
+   "math500",
+   "gsm8k_platinum",
+   "omega500"
+  ],
+  "chunks": 20,
+  "commit": "fd2ddfff1c1647e97c4ebeddc1189598db28aa01",
+  "files": {
+   "data/prompts/chat_template.jinja": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+   "data/prompts/shared_format.py": "c0eca10e5d9ae2446dcfae303ccb732922d9d52faa11ec0d1af23204fa57b3d1",
+   "data/prompts/shared_system_prompt.txt": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/aggregate.py": "6730171519f7ccbbc81212669939568f4c967f62d914da20f74f817fab7fd9a9",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/benchmarks.jsonl": "03ca57eaa4527c8d6a7fa6f39ba6c0f95bffd28347dac2b0f29fc6274cffaf9a",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/build_benchmarks.py": "b0a81c5997afff3f631cce471e0e8893c1b58bbc2a6332384b835a42223ee20e",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/generate.py": "17777204ef7d5fe2792cb3917aeeff8cd776a50c2cdebb2a38b113b62d1e2119",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/grade.py": "6128be7653d9b4bff08db99e69213de6f7409e0fe48c4ce79ce57c99c20bd314",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/protocol.json": "e7af1eda63968ee51d884057c2ffb8591f2fa0bb09fac613308d8bf2710b55be"
+  },
+  "path": "experiments/gemma4-e4b/openr1-sftrl/eval/protocol.json",
+  "schema": "e4b-openr1-math-benchmarks-v1",
+  "sha256": "e7af1eda63968ee51d884057c2ffb8591f2fa0bb09fac613308d8bf2710b55be"
+ },
+ "runtime": {
+  "eval_packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "grade_note": "the E4B grader ran in the MaxText runtime with math-verify[antlr4_9_3]==0.9.0 and antlr4-python3-runtime==4.9.3; here a small venv with the same two pins (its sympy/latex2sympy2_extended versions are recorded, not matched)",
+  "grade_packages": [
+   "math-verify[antlr4_9_3]==0.9.0",
+   "antlr4-python3-runtime==4.9.3",
+   "jinja2"
+  ],
+  "python": "3.12.14 (uv)"
+ },
+ "schema": "g426b-base-eval-math-v1"
+}

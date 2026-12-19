@@ -1,0 +1,177 @@
+{
+ "capacity": {
+  "accelerator": "v6e-8",
+  "bucket": "rebecca_europe_west4",
+  "region": "europe-west4",
+  "zone": "europe-west4-a"
+ },
+ "checkpoint": "hf:google/gemma-4-26B-A4B@24548b62aa021d562695c04aaf7758a1ea47990b",
+ "conversion": {
+  "checkpoint": "hf:google/gemma-4-26B-A4B@24548b62aa021d562695c04aaf7758a1ea47990b",
+  "checkpoint_metadata_sha256": "9ed25f346699060b51266736f300e9e8b533f258376cbb9449e2ff6e99b0c836",
+  "converted": 0,
+  "files": 8,
+  "note": "hf snapshot, no conversion"
+ },
+ "created": "2026-12-07",
+ "decided": {
+  "consistency": "user 2026-12-07: \"make sure the system prompt and evaluatoin setting are consistent to how we evaluate the checkpoints\": the E4B Codeforces protocol (2d7ed07f1532) byte for byte (prompt, sampling, n, cap, problems, fixtures, sandboxed grader, aggregation); no base-specific prompt, no native chat template",
+  "placement": "the one deviation from the E4B rows is engine placement: 51.6 GB of bf16 weights do not fit one 31.25 GB v6e chip (E4B: one TP1 engine per chip). generate.py's LLM(...) arguments are checked against protocol.json and only tensor_parallel_size changes (1 -> 8); every other engine setting, max_num_seqs included, is the protocol's. Layout tp8x1 only (one TP8 engine on all 8 chips, no split environment; launch with --layout tp8x1): coordinator 2026-12-07, live on the math suite: \"two TP4 vllm-torchtpu engines on one v6e-8 do NOT work ... Failed to acquire a TPU device node ... The math placement is moving to tp8x1 ... Science and code ... must use tp8x1 too\". TP8 on a v6e-8 had not run before (October's one v6e-8 TP8 placement was lost while loading)",
+  "protocol_status": "PROVISIONAL: e4b-codeforces-holdout-v1-provisional was built by Claude Code and awaits the user's confirmation (plan item codeforces-eval); kept byte for byte, sha unchanged",
+  "sandbox": "programs run only inside bubblewrap (grade_code.py, verify_code_targets.ISOLATION through bwrap_status.sh, prlimit, the host's /usr/bin/python3 -I); setup installs bubblewrap when missing (as run_eval.sh) and fails unless grade_code.py --selftest passes; every grade job runs the self-test again first and refuses to grade without it",
+  "task": "user 2026-12-07: \"hmm how about code? and maybe eval for gemma4-26b-a4b on math and science\"; \"can math science code start running first? since visual seems to need more time\""
+ },
+ "engine": {
+  "backend": "vllm-torchtpu",
+  "generation_config": "vllm (ignore the snapshot's generation_config.json: stop only at <eos>)",
+  "hbm_utilization": 0.85,
+  "max_model_len": 18560,
+  "max_num_batched_tokens": 8192,
+  "max_num_seqs": 64,
+  "prefix_caching": false,
+  "source": "protocol.json \"engine\" (unchanged)"
+ },
+ "engine_overrides": {
+  "max_num_seqs_ladder": [
+   64
+  ],
+  "tensor_parallel_size": [
+   8
+  ]
+ },
+ "grade_workers": 8,
+ "host_base": "/home/rebecca/g426b-base-eval",
+ "inspect_sources": [
+  "codeforces-holdout"
+ ],
+ "label": "gemma-4-26B-A4B-base",
+ "layout": {
+  "accelerator": "v6e-8",
+  "chips": 8,
+  "note": "E4B rows: one engine per chip",
+  "options": {
+   "tp8x1": {
+    "groups": [
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    ],
+    "tp": 8
+   }
+  },
+  "preferred": "tp8x1"
+ },
+ "model": {
+  "bytes": 51644317538,
+  "download": "huggingface_hub.snapshot_download(token=False) on the VM, implicit tokens disabled; never published",
+  "files": {
+   "config.json": "0364256c5de7863a22b5dd666043d542d42b681c02fd83eb67dc7b483d859e96",
+   "generation_config.json": "de16fa1d777387d5fe6df54a9565d9c0f1213f7b31f2a2cf44805e27686d9c7c",
+   "model-00001-of-00002.safetensors": "a0e671c5e81ce9a8fd151e60676e7b3a7f2e9ec685a1e8b6b504de2082453f96",
+   "model-00002-of-00002.safetensors": "dda6797de622b19c46320bb31073323d06a3444a149d4e0e028a3dbd682e0364",
+   "model.safetensors.index.json": "907826a6e46ff454272bd6db1fee629d5531a2303be22986d825a0871d7dc7a7",
+   "processor_config.json": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+   "tokenizer.json": "12bac982b793c44b03d52a250a9f0d0b666813da566b910c24a6da0695fd11e6",
+   "tokenizer_config.json": "6a9383197f000d2723684efd2210f5bf217bc29fa2cf360ae1574201b47af060"
+  },
+  "local_name": "gemma-4-26B-A4B-24548b62aa02",
+  "repo": "google/gemma-4-26B-A4B",
+  "revision": "24548b62aa021d562695c04aaf7758a1ea47990b"
+ },
+ "outputs": {
+  "bucket_prefix": "gs://rebecca_europe_west4/gemma4-26b-a4b-vero-chart-spatial/base-eval/code",
+  "hf": "never"
+ },
+ "parts_per_chunk": 1,
+ "protocol": {
+  "bench_path": "experiments/open-r1-codeforces-sftrl/eval/problems.jsonl",
+  "chunks": 8,
+  "commit": "9e3af44f7a2970f6e17730c77425a768a8847489",
+  "fixtures": {
+   "bytes": 1470464,
+   "sha256": "02d8b7fe9589166283584a6a76a918105301228cedfc0de18e761c50070c14d6",
+   "source": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-eval/holdout-fixtures.sqlite",
+   "staged": "fixtures/holdout-fixtures-02d8b7fe9589.sqlite"
+  },
+  "git_files": {
+   "data/prompts/chat_template.jinja": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+   "data/prompts/shared_format.py": "9acbe5514f997a0f20a14a1f55110c82cea7db9bfafa5562306afbc4e07590e2",
+   "data/prompts/shared_system_prompt.txt": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+   "experiments/gemma4-e4b/openr1-sftrl/eval/generate.py": "17777204ef7d5fe2792cb3917aeeff8cd776a50c2cdebb2a38b113b62d1e2119",
+   "experiments/open-r1-codeforces-sftrl/eval/aggregate_code.py": "3546636ab7b79399fae6c5f6ceb6e10cb0eeeadd065096bee6a79bf4acf2aa5e",
+   "experiments/open-r1-codeforces-sftrl/eval/bwrap_status.sh": "1fb634c48f1ecfac128b7e5c7a0f1fa5eb1f7930d049c6261e2645872a20e6c7",
+   "experiments/open-r1-codeforces-sftrl/eval/grade_code.py": "41839415c799133451773c0fe9a1d6736a23cba77c593f7e7084c2b420e90c18",
+   "experiments/open-r1-codeforces-sftrl/eval/problems.jsonl": "3b88116b993eddff81d8e83a8c28e64b3ebe02e8c65a192a0ca7f11b004e21c2",
+   "experiments/open-r1-codeforces-sftrl/eval/protocol.json": "2d7ed07f15324d0f66da20e4b92b95af00c2a54a40d916cde9238b2de6133d87",
+   "experiments/open-r1-codeforces-sftrl/eval/run_eval.sh": "d4eee6c12bfc8b47e81135760f8ef8d3346b51444989d2075956f65aedbde971",
+   "experiments/open-r1-codeforces-sftrl/reward.py": "1fb070fe66eb1fb751d39f7216905b0ed047dfa6f09d92aae5a83a1d0f8c06fb",
+   "experiments/openthoughts3-test-coverage/count_code_tests.py": "9bb943d1c62a1381161a59719a707e17091c3d3acf5ce002786c384a6a53efcc",
+   "experiments/openthoughts3-test-coverage/verify_code_targets.py": "77e0285dda483a277b9211ea6f3f8a0862c82f4ea2d0d597427d1d98e91d2e7e"
+  },
+  "n": 4,
+  "official_cases": 4979,
+  "path": "experiments/open-r1-codeforces-sftrl/eval/protocol.json",
+  "problems": 100,
+  "samples": 400,
+  "schema": "e4b-codeforces-holdout-v1-provisional",
+  "sha256": "2d7ed07f15324d0f66da20e4b92b95af00c2a54a40d916cde9238b2de6133d87",
+  "status": "PROVISIONAL (not confirmed by the user)"
+ },
+ "runtime": {
+  "eval_packages": [
+   "vllm-torchtpu==0.29.0",
+   "huggingface_hub",
+   "numpy",
+   "jinja2"
+  ],
+  "grade_note": "the E4B grader ran in the MaxText runtime venv; grade_code.py needs jinja2 (shared_format) and pyarrow (imported by count_code_tests, unused by the judge); judged programs run under the host's /usr/bin/python3 in bubblewrap, not this venv (versions recorded, not matched)",
+  "grade_packages": [
+   "jinja2",
+   "pyarrow"
+  ],
+  "python": "3.12.14 (uv)",
+  "vllm_torchtpu": "0.29.0"
+ },
+ "sandbox": {
+  "fixtures_rel": "fixtures/holdout-fixtures-02d8b7fe9589.sqlite",
+  "fixtures_sha256": "02d8b7fe9589166283584a6a76a918105301228cedfc0de18e761c50070c14d6",
+  "grade_code_rel": "proto/experiments/open-r1-codeforces-sftrl/eval/grade_code.py",
+  "judge_expected": {
+   "bwrap": "bubblewrap 0.6.1",
+   "python": "Python 3.10.12"
+  },
+  "judge_source": "experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-openr1-codeforces-eval/results/eval-base.json \"judge\" (every E4B code row: bubblewrap 0.6.1, Python 3.10.12)",
+  "tools": [
+   "bwrap",
+   "setpriv",
+   "timeout",
+   "/usr/bin/prlimit",
+   "/usr/bin/python3",
+   "/bin/sh"
+  ]
+ },
+ "schema": "g426b-base-eval-code-v1",
+ "staged": {
+  "fixtures/holdout-fixtures-02d8b7fe9589.sqlite": "02d8b7fe9589166283584a6a76a918105301228cedfc0de18e761c50070c14d6",
+  "proto/data/prompts/chat_template.jinja": "4fa398281f3a52918899044932c4f806598ea357b51aaa9443bf455508b5254e",
+  "proto/data/prompts/shared_format.py": "9acbe5514f997a0f20a14a1f55110c82cea7db9bfafa5562306afbc4e07590e2",
+  "proto/data/prompts/shared_system_prompt.txt": "247b49765e6f494effedba8f17655c392ace7398ec09b4c60297e81f41caf035",
+  "proto/experiments/gemma4-e4b/openr1-sftrl/eval/generate.py": "17777204ef7d5fe2792cb3917aeeff8cd776a50c2cdebb2a38b113b62d1e2119",
+  "proto/experiments/open-r1-codeforces-sftrl/eval/aggregate_code.py": "3546636ab7b79399fae6c5f6ceb6e10cb0eeeadd065096bee6a79bf4acf2aa5e",
+  "proto/experiments/open-r1-codeforces-sftrl/eval/bwrap_status.sh": "1fb634c48f1ecfac128b7e5c7a0f1fa5eb1f7930d049c6261e2645872a20e6c7",
+  "proto/experiments/open-r1-codeforces-sftrl/eval/grade_code.py": "41839415c799133451773c0fe9a1d6736a23cba77c593f7e7084c2b420e90c18",
+  "proto/experiments/open-r1-codeforces-sftrl/eval/problems.jsonl": "3b88116b993eddff81d8e83a8c28e64b3ebe02e8c65a192a0ca7f11b004e21c2",
+  "proto/experiments/open-r1-codeforces-sftrl/eval/protocol.json": "2d7ed07f15324d0f66da20e4b92b95af00c2a54a40d916cde9238b2de6133d87",
+  "proto/experiments/open-r1-codeforces-sftrl/eval/run_eval.sh": "d4eee6c12bfc8b47e81135760f8ef8d3346b51444989d2075956f65aedbde971",
+  "proto/experiments/open-r1-codeforces-sftrl/reward.py": "1fb070fe66eb1fb751d39f7216905b0ed047dfa6f09d92aae5a83a1d0f8c06fb",
+  "proto/experiments/openthoughts3-test-coverage/count_code_tests.py": "9bb943d1c62a1381161a59719a707e17091c3d3acf5ce002786c384a6a53efcc",
+  "proto/experiments/openthoughts3-test-coverage/verify_code_targets.py": "77e0285dda483a277b9211ea6f3f8a0862c82f4ea2d0d597427d1d98e91d2e7e"
+ }
+}

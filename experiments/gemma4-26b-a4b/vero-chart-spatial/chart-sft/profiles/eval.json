@@ -1,0 +1,27 @@
+{
+ "note": "Chart SFT auto-eval (DESIGN.md stage 2a): one committed checkpoint per run of this profile, exported with stage 0's checks and served with one TP4 engine per worker on the 1,000 dev rows and the 2,500 ChartQA test rows, on one us-central1-b v6e-64. chart-sft/auto_eval.py writes a per-eval profile that extends this one with the run name and the checkpoint (eval).",
+ "region": "us-central1",
+ "acc": "v6e-64",
+ "group": "chart-sft-eval",
+ "steps": "setup,pexport,cserve",
+ "base_tag": "mt09e0f343078e",
+ "bundle_from": "runs/stage0/s0-us-central1-v6e-64/bundle",
+ "stage": {
+  "rows/dev-rows.parquet": "runs/chart-sft/dev-rows.parquet",
+  "chart/cserve.sh": "chart-sft/cserve.sh",
+  "chart/ceval_run.py": "chart-sft/ceval_run.py",
+  "chart/ceval_tasks.py": "chart-sft/ceval_tasks.py",
+  "chart/dev_images.py": "chart-sft/dev_images.py",
+  "chart/dev_score.py": "chart-sft/dev_score.py",
+  "chart/vero_chart_reward.py": "chart-sft/vero_chart_reward.py"
+ },
+ "serve": {
+  "max_num_seqs": 16,
+  "hbm": 0.70,
+  "dev_wait_s": 10800
+ },
+ "step_max_h": {
+  "pexport": 4,
+  "cserve": 8
+ }
+}

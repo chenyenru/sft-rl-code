@@ -1,0 +1,1015 @@
+diff --git a/tests/rl/grpo/dapo_learner_test.py b/tests/rl/grpo/dapo_learner_test.py
+index 4795ac4..a83490f 100644
+--- a/tests/rl/grpo/dapo_learner_test.py
++++ b/tests/rl/grpo/dapo_learner_test.py
+@@ -72,6 +72,7 @@ class DAPOlearnerTest(parameterized.TestCase):
+     example.segment_ids = None
+     example.segment_positions = None
+     example.sampler_is_weights = None
++    example.images = None
+     return example
+ 
+   def test_diff_loss(self):
+diff --git a/tests/rl/grpo/drgrpo_learner_test.py b/tests/rl/grpo/drgrpo_learner_test.py
+index 3d712ea..120338b 100644
+--- a/tests/rl/grpo/drgrpo_learner_test.py
++++ b/tests/rl/grpo/drgrpo_learner_test.py
+@@ -67,6 +67,7 @@ class DrGRPOlearnerTest(parameterized.TestCase):
+     example.segment_ids = None
+     example.segment_positions = None
+     example.sampler_is_weights = None
++    example.images = None
+     return example
+ 
+   def test_create_config(self):
+diff --git a/tests/rl/rl_images_test.py b/tests/rl/rl_images_test.py
+new file mode 100644
+index 0000000..6b6346d
+--- /dev/null
++++ b/tests/rl/rl_images_test.py
+@@ -0,0 +1,373 @@
++# Copyright 2025 Google LLC
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++"""Image inputs in RL: from the rollout to the train example to the loss (CPU)."""
++
++import contextlib
++import types
++from unittest import mock
++
++from absl.testing import absltest
++from flax import nnx
++import jax
++import jax.numpy as jnp
++import numpy as np
++from tunix.generate import utils as generate_utils
++from tunix.rl import common
++from tunix.rl import function_registry
++from tunix.rl import rl_cluster as rl_engine_lib
++from tunix.rl import rl_learner
++from tunix.rl import utils as rl_utils
++from tunix.rl.agentic import agentic_rl_learner
++from tunix.rl.grpo import dapo_learner
++from tunix.rl.grpo import grpo_learner
++from tunix.rl.ppo import ppo_learner
++from tunix.rl.rollout import base_rollout
++
++VOCAB, DIM, FEATURE_DIM, IMAGE_TOKEN = 12, 8, 5, 9
++PAD, EOS = 0, 1
++
++
++class ImageModel(nnx.Module):
++  """A model whose logits depend on `images` through a trainable projector.
++
++  `images` is [batch, tokens_per_image, FEATURE_DIM]; the projected rows replace
++  the embeddings at IMAGE_TOKEN positions, in order.
++  """
++
++  def __init__(self):
++    rngs = nnx.Rngs(0)
++    self.emb = nnx.Embed(VOCAB, DIM, rngs=rngs)
++    self.projector = nnx.Linear(FEATURE_DIM, DIM, use_bias=False, rngs=rngs)
++    self.mix = nnx.Linear(DIM, DIM, rngs=rngs)
++    self.head = nnx.Linear(DIM, VOCAB, rngs=rngs)
++    self.saw_images = nnx.Variable(jnp.zeros((), jnp.int32))
++
++  def __call__(self, x, positions, cache=None, attention_mask=None, images=None):
++    del positions
++    h = self.emb(x)
++    if images is not None:
++      soft = self.projector(images)  # [B, K, DIM]
++      is_image = x == IMAGE_TOKEN
++      index = jnp.clip(jnp.cumsum(is_image, axis=1) - 1, 0, soft.shape[1] - 1)
++      h = jnp.where(is_image[..., None], jnp.take_along_axis(soft, index[..., None], axis=1), h)
++    # A causal running mean, so later positions depend on the image tokens.
++    weights = attention_mask.astype(h.dtype)
++    h = jnp.einsum("bts,bsd->btd", weights, h) / jnp.maximum(weights.sum(-1, keepdims=True), 1.0)
++    return self.head(jax.nn.tanh(self.mix(h))), cache
++
++
++def example(images=None):
++  prompt = jnp.array([[PAD, 3, IMAGE_TOKEN, IMAGE_TOKEN, 4], [2, IMAGE_TOKEN, IMAGE_TOKEN, 5, 6]], jnp.int32)
++  completion = jnp.array([[7, 8, EOS, PAD], [8, 7, 6, EOS]], jnp.int32)
++  return common.TrainExample(
++      prompt_ids=prompt,
++      prompt_mask=prompt != PAD,
++      completion_ids=completion,
++      completion_mask=(completion != PAD).astype(jnp.float32),
++      advantages=jnp.array([0.7, -0.4], jnp.float32),
++      ref_per_token_logps=None,
++      old_per_token_logps=jnp.full(completion.shape, -2.0, jnp.float32),
++      images=images,
++  )
++
++
++def features(seed):
++  return jax.random.normal(jax.random.key(seed), (2, 2, FEATURE_DIM), jnp.float32)
++
++
++class LossTest(absltest.TestCase):
++
++  def loss(self, model, train_example):
++    config = grpo_learner.GRPOConfig(beta=0.0, loss_agg_mode="token-mean")
++    config.temperature = 1.0
++    fn = function_registry.get_policy_loss_fn(config.policy_loss_fn)
++    return fn(model, train_example, config, PAD, EOS).primary_loss.compute()
++
++  def test_images_reach_the_loss(self):
++    model = ImageModel()
++    with_a = self.loss(model, example(features(1)))
++    with_b = self.loss(model, example(features(2)))
++    without = self.loss(model, example(None))
++    self.assertNotAlmostEqual(float(with_a), float(with_b), places=5)
++    self.assertNotAlmostEqual(float(with_a), float(without), places=5)
++
++  def test_gradient_reaches_the_image_projector(self):
++    model = ImageModel()
++    grads = nnx.grad(lambda m: self.loss(m, example(features(1))))(model)
++    self.assertGreater(float(jnp.abs(grads["projector"]["kernel"][...]).max()), 0.0)
++    # Without images the projector is not part of the loss.
++    grads = nnx.grad(lambda m: self.loss(m, example(None)))(model)
++    self.assertEqual(float(jnp.abs(grads["projector"]["kernel"][...]).max()), 0.0)
++
++  def test_ppo_loss_takes_images(self):
++    model = ImageModel()
++    config = types.SimpleNamespace(epsilon_low=0.2, epsilon_high=0.2, entropy_coef=None, epsilon_c=None, kl_coef=0.0)
++    fn = function_registry.get_policy_loss_fn("ppo")
++    per_token = jnp.array([[0.7, 0.2, -0.1, 0.0], [-0.4, 0.3, 0.5, -0.2]], jnp.float32)  # PPO advantages are per token
++    a = fn(model, example(features(1)).replace(advantages=per_token), config, PAD, EOS).primary_loss.compute()
++    b = fn(model, example(features(2)).replace(advantages=per_token), config, PAD, EOS).primary_loss.compute()
++    self.assertNotAlmostEqual(float(a), float(b), places=5)
++
++  def test_logps_with_images_match_a_direct_model_call(self):
++    model = ImageModel()
++    ex = example(features(3))
++    graphdef, state = nnx.split(model)
++    logps = common.compute_per_token_logps(
++        graphdef, state, ex.prompt_ids, ex.completion_ids, PAD, EOS, images=ex.images, stop_gradient=True
++    )
++    tokens, positions, attn_mask, _ = common.process_ids(ex.prompt_ids, ex.completion_ids, PAD, EOS)
++    logits, _ = model(tokens, positions, attention_mask=attn_mask, images=ex.images)
++    n = ex.completion_ids.shape[1]
++    want = jnp.take_along_axis(jax.nn.log_softmax(logits[:, -n - 1 : -1]), ex.completion_ids[..., None], axis=-1)[..., 0]
++    np.testing.assert_allclose(np.asarray(logps), np.asarray(want), rtol=1e-5, atol=1e-5)
++
++  def test_train_example_images_slice_with_the_batch(self):
++    ex = example(features(1))
++    part = jax.tree.map(lambda x: x[1:], ex)
++    self.assertEqual(part.images.shape, (1, 2, FEATURE_DIM))
++    np.testing.assert_array_equal(np.asarray(part.images[0]), np.asarray(ex.images[1]))
++    self.assertIsNone(jax.tree.map(lambda x: x[1:], example(None)).images)
++
++
++def rollout(rows, with_images=True, width=3):
++  return base_rollout.RolloutOutput(
++      text=[f"t{r}" for r in rows],
++      logits=None,
++      tokens=[np.array([r, r + 1], np.int32) for r in rows],
++      left_padded_prompt_tokens=np.array([[PAD] * (width - 1) + [r] for r in rows], np.int32),
++      logprobs=[np.array([-0.1 * r, -0.2], np.float32) for r in rows],
++      images=np.stack([np.full((2, FEATURE_DIM), r, np.float32) for r in rows]) if with_images else None,
++  )
++
++
++class DapoSelectionTest(absltest.TestCase):
++
++  def test_selected_rows_keep_their_images(self):
++    first, second = rollout([10, 11, 12, 13]), rollout([20, 21, 22, 23], width=4)
++    out = dapo_learner._concat_rollouts([first, second], [[2, 3], [0, 1]], PAD)  # pylint: disable=protected-access
++    self.assertEqual(out.text, ["t12", "t13", "t20", "t21"])
++    self.assertEqual(out.images.shape, (4, 2, FEATURE_DIM))
++    np.testing.assert_array_equal(out.images[:, 0, 0], [12, 13, 20, 21])
++    # Each row's image still belongs to its tokens and prompt.
++    for row in range(4):
++      self.assertEqual(out.images[row, 0, 0], out.tokens[row][0])
++      self.assertEqual(out.images[row, 0, 0], out.left_padded_prompt_tokens[row, -1])
++
++  def test_text_rollouts_have_no_images(self):
++    out = dapo_learner._concat_rollouts([rollout([1, 2], False)], [[1]], PAD)  # pylint: disable=protected-access
++    self.assertIsNone(out.images)
++
++  def test_mixed_rounds_are_refused(self):
++    with self.assertRaisesRegex(ValueError, "image inputs"):
++      dapo_learner._concat_rollouts([rollout([1, 2]), rollout([3, 4], False)], [[0], [1]], PAD)  # pylint: disable=protected-access
++
++  def test_repeat_take_and_concat_keep_image_rows(self):
++    pixels = np.arange(2 * 3 * 4 * 3, dtype=np.uint8).reshape(2, 3, 4, 3)
++    inputs = {"prompts": ["a", "b"], "answer": ["1", "2"], "images": pixels}
++    repeated = dapo_learner._repeat(inputs, 2)  # pylint: disable=protected-access
++    self.assertEqual(repeated["images"].shape, (4, 3, 4, 3))
++    np.testing.assert_array_equal(repeated["images"][1], pixels[0])
++    np.testing.assert_array_equal(repeated["images"][2], pixels[1])
++    taken = dapo_learner._take(repeated, np.array([2, 3]))  # pylint: disable=protected-access
++    np.testing.assert_array_equal(taken["images"][0], pixels[1])
++    both = dapo_learner._concat_inputs([repeated, taken])  # pylint: disable=protected-access
++    self.assertEqual(both["images"].shape, (6, 3, 4, 3))
++    self.assertEqual(list(both["prompts"]), ["a", "a", "b", "b", "b", "b"])
++    # Every row still has its own prompt's image, in the same order as the prompts.
++    for prompt, image in zip(both["prompts"], both["images"]):
++      np.testing.assert_array_equal(image, pixels[0] if prompt == "a" else pixels[1])
++
++  def test_rewards_do_not_receive_the_images(self):
++    kwargs = grpo_learner.reward_kwargs({"prompts": ["p"], "answer": ["1"], "images": np.zeros((1, 2, 2, 3))})
++    self.assertEqual(set(kwargs), {"answer"})
++
++  def test_a_null_images_column_is_an_absent_column(self):
++    cleaned = grpo_learner.without_null_columns({"prompts": ["p"], "answer": ["1"], "images": None})
++    self.assertEqual(set(cleaned), {"prompts", "answer"})
++    self.assertEqual(grpo_learner.image_kwargs(cleaned), {})
++    repeated = dapo_learner._repeat(cleaned, 2)  # pylint: disable=protected-access
++    self.assertEqual(list(repeated["prompts"]), ["p", "p"])
++
++
++class UnsupportedPathsTest(absltest.TestCase):
++  """Paths without image support refuse image inputs instead of dropping them."""
++
++  def test_images_is_keyword_only_so_subclass_positional_arguments_do_not_shift(self):
++    import inspect  # pylint: disable=g-import-not-at-top
++
++    for cls in (common.TrainExample, ppo_learner.TrainExample, agentic_rl_learner.TrainExample):
++      parameter = inspect.signature(cls).parameters["images"]
++      self.assertEqual(parameter.kind, inspect.Parameter.KEYWORD_ONLY, cls)
++    base = [n for n, p in inspect.signature(common.TrainExample).parameters.items() if p.kind != p.KEYWORD_ONLY]
++    ppo = [n for n, p in inspect.signature(ppo_learner.TrainExample).parameters.items() if p.kind != p.KEYWORD_ONLY]
++    self.assertEqual(ppo[: len(base)], base)
++    self.assertNotIn("images", ppo)
++
++  def test_sequence_packing_refuses_image_inputs(self):
++    with self.assertRaisesRegex(NotImplementedError, "packing"):
++      rl_utils.unpad_train_example(example(features(1)))
++    self.assertLen(rl_utils.unpad_train_example(example(None)), 2)
++
++  def test_ppo_refuses_image_inputs(self):
++    learner = mock.MagicMock()
++    with self.assertRaisesRegex(NotImplementedError, "image inputs"):
++      ppo_learner.PPOLearner._generate_and_compute_advantage(  # pylint: disable=protected-access
++          learner, {"prompts": ["p"], "images": np.zeros((1, 2, 2, 3), np.uint8)}
++      )
++
++  def test_agentic_refuses_image_inputs(self):
++    batch = {"prompts": np.array(["p0", "p1"]), "images": np.zeros((2, 2, 2, 3), np.uint8)}
++    it = agentic_rl_learner.AgenticRLLearner._create_micro_batch_iterator(mock.MagicMock(), iter([batch]), 1)  # pylint: disable=protected-access
++    with self.assertRaisesRegex(NotImplementedError, "image inputs"):
++      next(it)
++
++  def test_mixed_micro_batches_are_refused(self):
++    learner = mock.MagicMock()
++    batches = [{"prompts": np.array(["a"])}, {"prompts": np.array(["b"]), "images": np.zeros((1, 2, 2, 3), np.uint8)}]
++    with self.assertRaisesRegex(ValueError, "images"):
++      rl_learner.RLLearner._process_accumulated_batches(learner, batches, [1, 1], rl_engine_lib.Mode.TRAIN)  # pylint: disable=protected-access
++    # Two text micro-batches, one with an explicit None, are not "mixed".
++    learner._generate_and_compute_advantage.return_value = example(None)  # pylint: disable=protected-access
++    text = [{"prompts": np.array(["a"]), "images": None}, {"prompts": np.array(["b"])}]
++    out = rl_learner.RLLearner._process_accumulated_batches(learner, text, [1, 1], rl_engine_lib.Mode.TRAIN)  # pylint: disable=protected-access
++    self.assertLen(out, 2)
++
++
++class MicroBatchIteratorTest(absltest.TestCase):
++
++  def test_per_sample_arrays_stay_aligned_with_their_prompts(self):
++    pixels = np.stack([np.full((3, 4, 3), i, np.uint8) for i in range(4)])
++    batch = {"prompts": np.array(["p0", "p1", "p2", "p3"]), "answer": ["0", "1", "2", "3"], "images": pixels}
++    it = rl_learner.RLLearner._create_micro_batch_iterator(None, iter([batch]), 2)  # pylint: disable=protected-access
++    micro = list(it)
++    self.assertLen(micro, 2)
++    for m, first in zip(micro, (0, 2)):
++      self.assertEqual(m["images"].shape, (2, 3, 4, 3))
++      self.assertEqual(list(m["prompts"]), [f"p{first}", f"p{first + 1}"])
++      np.testing.assert_array_equal(m["images"][:, 0, 0, 0], [first, first + 1])
++    repeated = jax.tree.map(lambda x: np.repeat(x, 2, axis=0), micro[1])
++    np.testing.assert_array_equal(repeated["images"][:, 0, 0, 0], [2, 2, 3, 3])
++
++  def test_image_and_text_batches_cannot_be_mixed_but_other_optional_columns_can(self):
++    text = {"prompts": np.array(["p0"])}
++    image = {"prompts": np.array(["p1"]), "images": np.zeros((1, 2, 2, 3), np.uint8)}
++    it = rl_learner.RLLearner._create_micro_batch_iterator(None, iter([text, image]), 2)  # pylint: disable=protected-access
++    with self.assertRaisesRegex(ValueError, "'images' column"):
++      list(it)
++    # A text run whose optional column appears only in some batches re-batches as it did before this change.
++    first = {"prompts": np.array(["p0", "p1"])}
++    second = {"prompts": np.array(["p2", "p3"]), "rubric": np.array(["r2", "r3"])}
++    micro = list(rl_learner.RLLearner._create_micro_batch_iterator(None, iter([first, second]), 2))  # pylint: disable=protected-access
++    self.assertEqual([m["prompts"].tolist() for m in micro], [["p0", "p1"], ["p2", "p3"]])
++    self.assertEqual(micro[1]["rubric"].tolist(), ["r2", "r3"])
++    # An explicit None and a missing key are the same thing.
++    same = [{"prompts": np.array(["p0"]), "images": None}, {"prompts": np.array(["p1"])}]
++    (micro,) = list(rl_learner.RLLearner._create_micro_batch_iterator(None, iter(same), 2))  # pylint: disable=protected-access
++    self.assertEqual(micro["prompts"].tolist(), ["p0", "p1"])
++
++  def test_one_element_per_sample_columns_flatten_as_before_and_null_columns_are_skipped(self):
++    batch = {"prompts": np.array([["p0"], ["p1"]]), "ids": np.array([[7], [8]]), "images": None}
++    (micro,) = list(rl_learner.RLLearner._create_micro_batch_iterator(None, iter([batch]), 2))  # pylint: disable=protected-access
++    self.assertEqual(micro["prompts"].tolist(), ["p0", "p1"])  # scalars per sample, not ["p0"]
++    self.assertEqual(micro["ids"].tolist(), [7, 8])
++    self.assertNotIn("images", micro)
++    # A zero-width column is flattened to nothing, as before.
++    empty = {"prompts": np.array(["a", "b"]), "optional": np.empty((2, 0))}
++    (micro,) = list(rl_learner.RLLearner._create_micro_batch_iterator(None, iter([empty]), 2))  # pylint: disable=protected-access
++    self.assertEqual(micro["optional"].shape, (0,))
++
++
++class PromptObjectsTest(absltest.TestCase):
++
++  def test_multi_modal_data_is_attached_per_prompt(self):
++    prompts = generate_utils.build_prompt_objects([np.array([2, 5, 9]), [2, 6]], [{"image": "x"}, None])
++    self.assertEqual(prompts[0], {"prompt_token_ids": [2, 5, 9], "multi_modal_data": {"image": "x"}})
++    self.assertEqual(prompts[1], {"prompt_token_ids": [2, 6]})
++    self.assertEqual(generate_utils.build_prompt_objects([[2, 6]]), [{"prompt_token_ids": [2, 6]}])
++
++  def test_unchanged_ids_pass_and_any_rewrite_raises(self):
++    sent = [[2, 5, 9, 9, 7], [2, 6]]
++    out = [types.SimpleNamespace(prompt_token_ids=list(s)) for s in sent]
++    generate_utils.check_prompt_ids_unchanged(sent, out)
++    out[0].prompt_token_ids = [2, 5, 9, 9, 9, 7]  # a processor expanded a placeholder
++    with self.assertRaisesRegex(ValueError, "prompt 0.*position 4"):
++      generate_utils.check_prompt_ids_unchanged(sent, out)
++    out[0].prompt_token_ids = None
++    with self.assertRaisesRegex(ValueError, "no prompt_token_ids"):
++      generate_utils.check_prompt_ids_unchanged(sent, out)
++    with self.assertRaisesRegex(ValueError, "1 outputs for 2 prompts"):
++      generate_utils.check_prompt_ids_unchanged(sent, out[:1])
++
++
++class FakeRollout:
++  """Returns one image input per sequence (the first pixel value), or none."""
++
++  def __init__(self, return_images=True):
++    self.return_images = return_images
++    self.calls = []
++
++  def model(self):
++    return None
++
++  def generate(self, prompts, rollout_config, **kwargs):
++    del rollout_config
++    self.calls.append((list(prompts), kwargs))
++    images = kwargs.get("images")
++    out = rollout(list(range(len(prompts))), with_images=False)
++    if images is not None and self.return_images:
++      out.images = np.stack([np.full((2, FEATURE_DIM), float(np.asarray(i).flat[0]), np.float32) for i in images])
++    return out
++
++
++def fake_engine(rollout_engine):
++  engine = mock.MagicMock()
++  engine.rollout = rollout_engine
++  engine.cluster_config.offload_to_cpu = False
++  engine.cluster_config.rollout_config = base_rollout.RolloutConfig()
++  engine._get_mesh_and_logical_axis_rules_cm = lambda role: contextlib.nullcontext((mock.MagicMock(), None))
++  return engine
++
++
++class ClusterGenerateTest(absltest.TestCase):
++
++  def test_images_are_sliced_with_the_prompts_and_returned_per_sequence(self):
++    engine = fake_engine(FakeRollout())
++    pixels = np.stack([np.full((3, 4, 3), i, np.uint8) for i in range(4)])
++    out = rl_engine_lib.RLEngine.generate(engine, prompts=["a", "b", "c", "d"], micro_batch_size=3, images=pixels)
++    calls = engine.rollout.calls
++    self.assertEqual([c[0] for c in calls], [["a", "b", "c"], ["d"]])
++    np.testing.assert_array_equal(calls[0][1]["images"][:, 0, 0, 0], [0, 1, 2])
++    np.testing.assert_array_equal(calls[1][1]["images"][:, 0, 0, 0], [3])
++    self.assertEqual(out.images.shape, (4, 2, FEATURE_DIM))
++    np.testing.assert_array_equal(out.images[:, 0, 0], [0, 1, 2, 3])
++
++  def test_text_generation_passes_no_images(self):
++    engine = fake_engine(FakeRollout())
++    out = rl_engine_lib.RLEngine.generate(engine, prompts=["a", "b"])
++    self.assertEqual(engine.rollout.calls[0][1], {})
++    self.assertIsNone(out.images)
++
++  def test_a_rollout_that_drops_the_images_is_an_error(self):
++    engine = fake_engine(FakeRollout(return_images=False))
++    with self.assertRaisesRegex(ValueError, "did not return one image input"):
++      rl_engine_lib.RLEngine.generate(engine, prompts=["a"], images=np.zeros((1, 3, 4, 3), np.uint8))
++
++  def test_image_count_must_match_the_prompts(self):
++    with self.assertRaisesRegex(ValueError, "1 entries for 2 prompts"):
++      rl_engine_lib.RLEngine.generate(fake_engine(FakeRollout()), prompts=["a", "b"], images=np.zeros((1, 2, 2, 3)))
++
++
++if __name__ == "__main__":
++  absltest.main()
+diff --git a/tunix/generate/utils.py b/tunix/generate/utils.py
+index 056be47..b9e029e 100644
+--- a/tunix/generate/utils.py
++++ b/tunix/generate/utils.py
+@@ -1906,3 +1906,51 @@ def verify_state_closeness(golden_state, state, atol=1e-2):
+       logging.info('Loaded state: %s', state_flatten[key].value.ravel()[:10])
+       matched = False
+   return matched
++
++
++def build_prompt_objects(
++    prompt_ids: List[Any],
++    multi_modal_data: Optional[List[Optional[Dict[str, Any]]]] = None,
++) -> List[Dict[str, Any]]:
++  """vLLM token prompts, each with its multi-modal data when it has any."""
++  prompts = []
++  for index, ids in enumerate(prompt_ids):
++    prompt: Dict[str, Any] = {"prompt_token_ids": [int(t) for t in ids]}
++    item = None if multi_modal_data is None else multi_modal_data[index]
++    if item:
++      prompt["multi_modal_data"] = item
++    prompts.append(prompt)
++  return prompts
++
++
++def check_prompt_ids_unchanged(prompt_ids: List[Any], outputs: List[Any]):
++  """Raises unless vLLM processed exactly the prompt ids that were sent.
++
++  A multi-modal processor may rewrite a prompt (insert or expand
++  placeholders). The sampler returns the ids it sent as the learner's prompt
++  tokens, so any rewrite would make the learner score a different sequence
++  from the one that was sampled.
++  """
++  if len(outputs) != len(prompt_ids):
++    raise ValueError(
++        f"vLLM returned {len(outputs)} outputs for {len(prompt_ids)} prompts."
++    )
++  for index, (sent, output) in enumerate(zip(prompt_ids, outputs)):
++    sent = [int(t) for t in sent]
++    used = getattr(output, "prompt_token_ids", None)
++    if used is None:
++      raise ValueError(
++          f"vLLM returned no prompt_token_ids for prompt {index}; the ids it"
++          " processed cannot be checked against the ids sent."
++      )
++    used = [int(t) for t in used]
++    if used != sent:
++      first = next(
++          (i for i, (a, b) in enumerate(zip(sent, used)) if a != b),
++          min(len(sent), len(used)),
++      )
++      raise ValueError(
++          f"vLLM changed the ids of prompt {index}: sent {len(sent)} tokens,"
++          f" processed {len(used)}, first difference at position {first}"
++          f" (sent {sent[first:first + 4]}, processed {used[first:first + 4]})."
++      )
+diff --git a/tunix/generate/vllm_sampler.py b/tunix/generate/vllm_sampler.py
+index efc750b..9361a55 100644
+--- a/tunix/generate/vllm_sampler.py
++++ b/tunix/generate/vllm_sampler.py
+@@ -439,11 +439,26 @@ class VllmSampler(base_sampler.BaseSampler):  # pylint: disable=invalid-name
+       return_logits: bool = True,
+       echo: bool = False,
+       pad_output: bool = False,
++      multi_modal_data: Optional[List[Optional[Dict[str, Any]]]] = None,
+       **kwargs,
+   ) -> base_sampler.SamplerOutput:
+-    """The entry point API for vLLM Sampler"""
++    """The entry point API for vLLM Sampler
++
++    multi_modal_data: one vLLM `multi_modal_data` dict per prompt (or None for
++      a text-only prompt), e.g. {"image": embeddings}. The prompt ids from
++      `tokenize` must already hold each item's full placeholder run: the ids
++      vLLM reports back for these requests are checked against the ids sent,
++      because the learner trains on the ids returned here.
++    """
+     if isinstance(input_strings, str):
+       input_strings = [input_strings]
++    if multi_modal_data is not None and len(multi_modal_data) != len(
++        input_strings
++    ):
++      raise ValueError(
++          f"multi_modal_data has {len(multi_modal_data)} entries for"
++          f" {len(input_strings)} prompts."
++      )
+ 
+     # max_tokens: maximum number of tokens to generate
+     if max_generation_steps > self.args["max_model_len"]:
+@@ -527,7 +542,7 @@ class VllmSampler(base_sampler.BaseSampler):  # pylint: disable=invalid-name
+     prompt_ids = [self.tokenize(x) for x in input_strings]
+     prompt_objects = cast(
+         List[TokensPrompt],
+-        [{"prompt_token_ids": list(ids)} for ids in prompt_ids],
++        utils.build_prompt_objects(prompt_ids, multi_modal_data),
+     )
+     if self._driver is not None:
+       outputs = self._generate_server_mode(prompt_objects, sampling_params)
+@@ -537,6 +552,8 @@ class VllmSampler(base_sampler.BaseSampler):  # pylint: disable=invalid-name
+           sampling_params=sampling_params,
+           use_tqdm=True,
+       )
++    if multi_modal_data is not None:
++      utils.check_prompt_ids_unchanged(prompt_ids, outputs)
+     decoded_outputs, out_logprobs, out_tokens = self.detokenize(
+         input_strings, outputs
+     )
+diff --git a/tunix/rl/agentic/agentic_rl_learner.py b/tunix/rl/agentic/agentic_rl_learner.py
+index 727c594..9ba5012 100644
+--- a/tunix/rl/agentic/agentic_rl_learner.py
++++ b/tunix/rl/agentic/agentic_rl_learner.py
+@@ -374,6 +374,12 @@ class AgenticRLLearner(abc.ABC, Generic[TConfig]):
+       return len(next(iter(buf.values())))
+ 
+     for large_batch in full_batch_iterator:
++      if large_batch.get("images") is not None:
++        # This learner has no image path: it would flatten the pixel arrays
++        # here and sample from the text alone. GRPO and DAPO carry images.
++        raise NotImplementedError(
++            f"{type(self).__name__} does not support image inputs."
++        )
+       for key, values in large_batch.items():
+         if key not in buffer:
+           buffer[key] = []
+diff --git a/tunix/rl/algo_core.py b/tunix/rl/algo_core.py
+index 27cc133..5a1e15d 100644
+--- a/tunix/rl/algo_core.py
++++ b/tunix/rl/algo_core.py
+@@ -194,6 +194,7 @@ def ppo_policy_loss_fn(
+       segment_ids=getattr(train_example, "segment_ids", None),
+       segment_positions=getattr(train_example, "segment_positions", None),
+       chunk_size=kwargs.get("compute_logps_chunk_size", 0),
++      images=getattr(train_example, "images", None),
+   )
+   if return_entropy:
+     per_token_logps, token_entropy = outputs
+@@ -423,6 +424,7 @@ def grpo_loss_fn(
+       segment_positions=getattr(train_example, "segment_positions", None),
+       temperature=algo_config.temperature,
+       chunk_size=kwargs.get("compute_logps_chunk_size", 0),
++      images=getattr(train_example, "images", None),
+   )
+   per_token_logps = jnp.astype(per_token_logps, jnp.float32)
+   # TODO(tsbao): We should handle token level advantages.
+diff --git a/tunix/rl/common.py b/tunix/rl/common.py
+index a1d0476..8cb6af6 100644
+--- a/tunix/rl/common.py
++++ b/tunix/rl/common.py
+@@ -120,6 +120,14 @@ class TrainExample:
+   # to dampen positions where the trainer's recomputed log-probability
+   # diverges from the rollout sampler's. ``None`` disables the correction.
+   sampler_is_weights: jax.Array | None = None
++  # Per-sequence image inputs for vision models, with the batch as the leading
++  # axis so they are sharded and micro-batched like the token arrays. They are
++  # passed to the model as ``images=`` wherever log-probabilities are computed;
++  # the model defines the format (pixel values, or precomputed encoder
++  # features). ``None`` for text-only training. Keyword-only, so that the
++  # positional order of this class and of its subclasses' own fields is
++  # unchanged.
++  images: jax.Array | None = flax.struct.field(default=None, kw_only=True)
+ 
+ 
+ def compute_kl_divergence(
+diff --git a/tunix/rl/grpo/dapo_learner.py b/tunix/rl/grpo/dapo_learner.py
+index cffbcd4..4c0e547 100644
+--- a/tunix/rl/grpo/dapo_learner.py
++++ b/tunix/rl/grpo/dapo_learner.py
+@@ -210,8 +210,13 @@ def _concat_rollouts(parts, rows_per_part, pad_value):
+   Sampler logits are dropped: building the train example does not read them.
+   """
+   width = max(np.asarray(p.left_padded_prompt_tokens).shape[1] for p in parts)
+-  text, tokens, logprobs, prompts = [], [], [], []
++  text, tokens, logprobs, prompts, images = [], [], [], [], []
+   with_logprobs = all(p.logprobs is not None for p in parts)
++  # Image inputs are all or nothing: a round without them cannot be mixed into
++  # a batch whose other rounds carry them.
++  with_images = [getattr(p, "images", None) is not None for p in parts]
++  if any(with_images) and not all(with_images):
++    raise ValueError("Some rollout rounds have image inputs and some do not.")
+   for p, rows in zip(parts, rows_per_part):
+     text.extend(p.text[i] for i in rows)
+     tokens.extend(p.tokens[i] for i in rows)
+@@ -220,12 +225,15 @@ def _concat_rollouts(parts, rows_per_part, pad_value):
+     prompts.append(
+         _left_pad(np.asarray(p.left_padded_prompt_tokens)[rows], width, pad_value)
+     )
++    if all(with_images):
++      images.append(np.asarray(p.images)[np.asarray(rows, dtype=np.int64)])
+   return base_rollout.RolloutOutput(
+       text=text,
+       logits=None,
+       tokens=tokens,
+       left_padded_prompt_tokens=np.concatenate(prompts),
+       logprobs=logprobs if with_logprobs else None,
++      images=np.concatenate(images) if images else None,
+   )
+ 
+ 
+@@ -311,6 +319,7 @@ class DAPOLearner(grpo_learner_lib.GrpoLearner[DAPOConfig]):
+         mode=mode,
+         micro_batch_size=len(training_input["prompts"]),
+         trace_tags={perf_constants.STEP: self.rl_engine.global_steps},
++        **grpo_learner_lib.image_kwargs(training_input),
+     )
+ 
+   def _overlong_rewards(self, lengths: np.ndarray, num: int) -> np.ndarray:
+@@ -334,7 +343,7 @@ class DAPOLearner(grpo_learner_lib.GrpoLearner[DAPOConfig]):
+         prompts=list(training_input["prompts"]),
+         completions=rollout_output.text,
+         mode=mode,
+-        **{k: v for k, v in training_input.items() if k != "prompts"},
++        **grpo_learner_lib.reward_kwargs(training_input),
+     )
+     lengths = np.asarray([len(t) for t in rollout_output.tokens], np.float32)
+     agreed = _same_on_all_hosts(
+@@ -357,7 +366,7 @@ class DAPOLearner(grpo_learner_lib.GrpoLearner[DAPOConfig]):
+     self._call_index += 1
+ 
+     g = self.algo_config.num_generations
+-    training_input = dict(training_input)
++    training_input = grpo_learner_lib.without_null_columns(training_input)
+     training_input["prompts"] = list(training_input["prompts"])
+     num_groups = len(training_input["prompts"]) // g
+     pad_value = self.rl_engine.rollout.pad_id()
+@@ -372,7 +381,14 @@ class DAPOLearner(grpo_learner_lib.GrpoLearner[DAPOConfig]):
+       rounds, extra = 1, 0
+ 
+     def fresh_input(round_index, count):
+-      fresh = _repeat(self._resample_fn(step, call_index, round_index, count), g)
++      # Replacement rows get the same null-column treatment as the batch, so
++      # both have the same keys.
++      fresh = _repeat(
++          grpo_learner_lib.without_null_columns(
++              self._resample_fn(step, call_index, round_index, count)
++          ),
++          g,
++      )
+       fresh["prompts"] = list(fresh["prompts"])
+       if len(fresh["prompts"]) != count * g:
+         raise ValueError("resample_fn returned the wrong number of prompts.")
+diff --git a/tunix/rl/grpo/grpo_learner.py b/tunix/rl/grpo/grpo_learner.py
+index 3098cd1..b57d7d1 100644
+--- a/tunix/rl/grpo/grpo_learner.py
++++ b/tunix/rl/grpo/grpo_learner.py
+@@ -38,6 +38,36 @@ TrainingInputT = rl_learner.TrainingInputT
+ RewardFn = rl_learner.RewardFn
+ MetricFn = rl_learner.MetricFn
+ 
++# Keys of a training input that reward and metric functions do not receive:
++# the prompts are passed by name, and the images are model inputs only (large
++# arrays; the rollout engine turns them into the learner's image inputs).
++IMAGES_KEY = "images"
++NON_REWARD_KEYS = ("prompts", IMAGES_KEY)
++
++
++def without_null_columns(training_input: TrainingInputT) -> dict:
++  """The training input without columns that are None.
++
++  A column that is None (e.g. "images" of a text-only input) is an absent
++  column; the array helpers below index, repeat and concatenate every column.
++  """
++  return {k: v for k, v in training_input.items() if v is not None}
++
++
++def image_kwargs(training_input: TrainingInputT) -> dict:
++  """`images=` for `RLEngine.generate` when the training input has images.
++
++  Text inputs add no keyword, so engines and test doubles with the text-only
++  `generate` signature keep working.
++  """
++  images = training_input.get(IMAGES_KEY)
++  return {} if images is None else {"images": images}
++
++
++def reward_kwargs(training_input: TrainingInputT) -> dict:
++  """The extra columns of a training input that reward functions receive."""
++  return {k: v for k, v in training_input.items() if k not in NON_REWARD_KEYS}
++
+ 
+ @flax.struct.dataclass(frozen=True)
+ class TrainExample(common.TrainExample):
+@@ -239,6 +269,7 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+     Raises:
+       RuntimeError: If old_per_token_logps is not available for off-policy RL.
+     """
++    training_input = without_null_columns(training_input)
+     training_input["prompts"] = list(training_input["prompts"])  # pyrefly: ignore[bad-argument-type]
+     rollout_output = self._generate_rollouts(training_input, mode)
+     return self._build_train_example(training_input, rollout_output, mode)
+@@ -260,6 +291,7 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+             self._rollout_micro_batch_size * self.algo_config.num_generations  # pyrefly: ignore[unsupported-operation]
+         ),
+         trace_tags=perf_tags,
++        **image_kwargs(training_input),
+     )
+ 
+   def _build_train_example(
+@@ -311,6 +343,26 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+     # Convert completion_ids and completion_mask to jax arrays
+     jax_completion_ids = jnp.array(padded_completion_ids)
+     jax_completion_mask = jnp.array(completion_mask)
++    # The learner's image inputs come from the rollout engine, row-aligned with
++    # the completions. A training input with images and a rollout without them
++    # would train a text-only loss on image prompts.
++    images = getattr(rollout_output, "images", None)
++    if training_input.get(IMAGES_KEY) is not None and images is None:
++      raise ValueError(
++          "The training input has images but the rollout output has none."
++      )
++    if images is not None:
++      if len(images) != len(padded_completion_ids):
++        raise ValueError(
++            f"{len(images)} image inputs for"
++            f" {len(padded_completion_ids)} completions."
++        )
++      if self.algo_config.beta != 0.0:
++        raise NotImplementedError(
++            "A KL term against a reference model is not supported with image"
++            " inputs: the reference log-probabilities take no images yet."
++        )
++      images = jnp.asarray(images)
+     compute_logps_micro_batch_size = (
+         self._compute_logps_micro_batch_size * self.algo_config.num_generations
+         if self._compute_logps_micro_batch_size
+@@ -372,6 +424,9 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+             pad_id=pad_value,
+             eos_id=eos_value,
+             micro_batch_size=compute_logps_micro_batch_size,
++            # Only image rollouts pass `images`, so engines and test doubles
++            # with the text-only signature keep working.
++            **({} if images is None else {"images": images}),
+         )
+         interval.device_end([trainer_per_token_logps])
+         interval_v2.async_end([trainer_per_token_logps])
+@@ -399,7 +454,7 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+             prompts=training_input["prompts"],
+             completions=rollout_output.text,
+             mode=mode,
+-            **{k: v for k, v in training_input.items() if k != "prompts"},  # pyrefly: ignore[bad-argument-type]
++            **reward_kwargs(training_input),  # pyrefly: ignore[bad-argument-type]
+         )
+       advantage_estimator = function_registry.get_advantage_estimator(
+           self.algo_config.advantage_estimator
+@@ -541,7 +596,7 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+           completions=rollout_output.text,
+           advantages=advantages,
+           rewards=rewards,
+-          **{k: v for k, v in training_input.items() if k != "prompts"},
++          **reward_kwargs(training_input),
+       )
+       self.rl_engine.buffer_metrics(user_defined_metric, mode=mode)
+ 
+@@ -554,6 +609,7 @@ class GRPOLearner(rl_learner.RLLearner[TGrpoConfig]):
+         advantages=jax.device_put(advantages),
+         old_per_token_logps=old_per_token_logps,
+         sampler_is_weights=sampler_is_weights,
++        images=images,
+     )
+ 
+   def _compute_trajectory_ids(
+diff --git a/tunix/rl/ppo/ppo_learner.py b/tunix/rl/ppo/ppo_learner.py
+index 0646532..7bea816 100644
+--- a/tunix/rl/ppo/ppo_learner.py
++++ b/tunix/rl/ppo/ppo_learner.py
+@@ -259,6 +259,12 @@ class PPOLearner(rl_learner.RLLearner[PPOConfig]):
+     if isinstance(rollout_config, dict):
+       rollout_config = rollout_config[mode]
+     pad_value = self.rl_engine.rollout.pad_id()
++    if training_input.get("images") is not None:
++      # This learner has no image path: it would sample and train on the text
++      # alone. GRPO and DAPO carry images (tunix/rl/grpo).
++      raise NotImplementedError(
++          f"{type(self).__name__} does not support image inputs."
++      )
+     eos_value = self.rl_engine.rollout.eos_id()
+ 
+     # TODO(abheesht): Other RL libraries may allow specifying different micro batch sizes for
+diff --git a/tunix/rl/rl_cluster.py b/tunix/rl/rl_cluster.py
+index 7f400f1..49d19af 100644
+--- a/tunix/rl/rl_cluster.py
++++ b/tunix/rl/rl_cluster.py
+@@ -906,6 +906,7 @@ class RLEngine:
+       micro_batch_size: int | None = None,
+       trace_tags: Mapping[str, Any] | None = None,
+       max_generation_steps: int | None = None,
++      images: Any = None,
+   ) -> base_rollout.RolloutOutput:
+     """Generates text from the given prompts.
+ 
+@@ -919,10 +920,17 @@ class RLEngine:
+       micro_batch_size: The micro-batch size for generation. If None, no
+         micro-batching is performed.
+       trace_tags: Optional tags to add to the performance tracer.
++      images: Optional image inputs, one entry per prompt and in the same
++        order. They are handed to the rollout engine, which must return the
++        learner's per-sequence image inputs in `RolloutOutput.images`.
+ 
+     Returns:
+       A `RolloutOutput` object containing the generated text and other info.
+     """
++    if images is not None and len(images) != len(prompts):
++      raise ValueError(
++          f"images has {len(images)} entries for {len(prompts)} prompts."
++      )
+     if apply_chat_template:
+       if self.tokenizer is None:
+         raise ValueError("Tokenizer must be initialized to use chat templates.")
+@@ -971,7 +979,11 @@ class RLEngine:
+           tags=perf_tags,
+       ) as span_v2:
+         outputs = [
+-            self.rollout.generate(string_prompts[s], rollout_config)
++            self.rollout.generate(
++                string_prompts[s],
++                rollout_config,
++                **({} if images is None else {"images": images[s]}),
++            )
+             for s in rl_utils.chunk_slices_by_size(
+                 stop=len(string_prompts), step=micro_batch_size
+             )
+@@ -997,6 +1009,20 @@ class RLEngine:
+           itertools.chain.from_iterable(out.logits for out in outputs)
+       )
+ 
++    out_images = None
++    if images is not None:
++      # Sampling from image prompts and then training without the images would
++      # be silent: require the learner-side image inputs for every sequence.
++      for out in outputs:
++        if out.images is None or len(out.images) != len(out.tokens):
++          raise ValueError(
++              "The rollout engine was given images but did not return one"
++              " image input per generated sequence in RolloutOutput.images."
++          )
++      out_images = np.concatenate(
++          [np.asarray(out.images) for out in outputs], axis=0
++      )
++
+     return base_rollout.RolloutOutput(
+         text=texts,
+         logits=logits,
+@@ -1007,6 +1033,7 @@ class RLEngine:
+             [out.left_padded_prompt_tokens for out in outputs], axis=0
+         ),
+         logprobs=logprobs,
++        images=out_images,
+     )
+ 
+   def per_token_logps(
+@@ -1171,9 +1198,13 @@ class RLEngine:
+       temperature: float | None = None,
+       segment_ids: jax.Array | None = None,
+       segment_positions: jax.Array | None = None,
++      images: jax.Array | np.ndarray | None = None,
+   ) -> jax.Array:
+     """Gets per-token logps from the actor model on the trainer side.
+ 
++    `images`: per-sequence image inputs (batch-leading), passed to the model as
++    `images=` for each micro-batch, as the training loss does.
++
+     Mirrors `get_ref_per_token_logps` — must pass through the rollout
+     temperature
+     so the actor's recomputed logps match the temperature scaling used at
+@@ -1222,6 +1253,19 @@ class RLEngine:
+               host_replicated=True,
+           )
+       )
++      if images is not None and len(images) != batch_size:
++        raise ValueError(
++            f"images has {len(images)} rows for a batch of {batch_size}."
++        )
++      dest_images = (
++          None
++          if images is None
++          else sharding_utils.shard_input(
++              images,
++              self.cluster_config.training_config.data_sharding_axis,
++              host_replicated=True,
++          )
++      )
+ 
+       # Use the anchor (start-of-global-step) actor weights so old_per_token_logps
+       # reference the same policy vllm sampled with even when mini_batch_size <
+@@ -1267,6 +1311,9 @@ class RLEngine:
+                     if dest_segment_positions is None
+                     else dest_segment_positions[batch_slice]
+                 ),
++                images=(
++                    None if dest_images is None else dest_images[batch_slice]
++                ),
+             )
+         )
+       actor_per_token_logps = jnp.concatenate(outs, axis=0)
+diff --git a/tunix/rl/rl_learner.py b/tunix/rl/rl_learner.py
+index bbc18b2..de974de 100644
+--- a/tunix/rl/rl_learner.py
++++ b/tunix/rl/rl_learner.py
+@@ -254,6 +254,18 @@ class RLLearner(abc.ABC, Generic[TConfig]):
+     if not micro_batches:
+       return []
+ 
++    # A column that is None is an absent column. merge_micro_batches takes its
++    # keys from the first micro-batch: a later one with an "images" column the
++    # first lacks would lose its images.
++    micro_batches = [
++        {k: v for k, v in batch.items() if v is not None}
++        for batch in micro_batches
++    ]
++    with_images = ["images" in batch for batch in micro_batches]
++    if any(with_images) and not all(with_images):
++      raise ValueError(
++          "Some micro-batches have an 'images' column and some do not."
++      )
+     # Merge multiple training micro-batches
+     merged = rl_utils.merge_micro_batches(micro_batches)
+ 
+@@ -519,13 +531,34 @@ class RLLearner(abc.ABC, Generic[TConfig]):
+         return 0
+       return len(next(iter(buf.values())))
+ 
++    with_images = None
+     for large_batch in full_batch_iterator:
++      # Images come with every batch or with none: the buffers are cut by
++      # position, so a text batch between image batches would shift the images
++      # against the prompts. (Other optional columns behave as before.)
++      has_images = large_batch.get("images") is not None
++      if with_images is None:
++        with_images = has_images
++      elif has_images != with_images:
++        raise ValueError(
++            "Some training batches have an 'images' column and some do not."
++        )
+       for key, values in large_batch.items():
++        if values is None:
++          continue  # an absent column (e.g. "images" of a text-only input)
+         if key not in buffer:
+           buffer[key] = []
+ 
+         if isinstance(values, (np.ndarray, jax.Array)):
+-          buffer[key].extend(list(values.flatten()))
++          # One buffer entry per sample. A column with at most one element per
++          # sample ([B], [B, 1], [B, 0], ...) is flattened, as before. A batch of
++          # per-sample arrays (e.g. images, [B, H, W, C]) contributes its rows:
++          # flattening would turn it into B*H*W*C scalars and misalign it with
++          # the other columns.
++          if values.ndim > 1 and values.size > values.shape[0]:
++            buffer[key].extend(list(values))
++          else:
++            buffer[key].extend(list(values.flatten()))
+         elif isinstance(values, (list, tuple)):
+           buffer[key].extend(values)
+         else:
+diff --git a/tunix/rl/rollout/base_rollout.py b/tunix/rl/rollout/base_rollout.py
+index 8c87119..b03a1e3 100644
+--- a/tunix/rl/rollout/base_rollout.py
++++ b/tunix/rl/rollout/base_rollout.py
+@@ -63,6 +63,12 @@ class RolloutOutput:
+   # The log probs from sampler generations.
+   logprobs: list[np.ndarray] | None
+ 
++  # Per-sequence image inputs for the learner (one row per generated sample,
++  # aligned with `tokens`), in the format the trained model takes as `images=`.
++  # A rollout engine that samples from image prompts returns them here, e.g. the
++  # frozen vision encoder's features it computed for the sampler. None for text.
++  images: np.ndarray | None = None
++
+ 
+ @dataclasses.dataclass
+ class RolloutConfig:
+diff --git a/tunix/rl/rollout/vllm_rollout.py b/tunix/rl/rollout/vllm_rollout.py
+index 8f9cd3f..dc9ee37 100644
+--- a/tunix/rl/rollout/vllm_rollout.py
++++ b/tunix/rl/rollout/vllm_rollout.py
+@@ -95,9 +95,20 @@ class VllmRollout(base_rollout.BaseRollout):
+       self,
+       prompts: list[str],
+       rollout_config: base_rollout.RolloutConfig,
++      images: Any = None,
+       **kwargs,
+   ) -> base_rollout.RolloutOutput:
+-    """Generates samples from the model."""
++    """Generates samples from the model.
++
++    `images` (per-prompt image inputs) needs a rollout engine that turns them
++    into vLLM multi-modal data and into the learner's image inputs; this one
++    does not, so it refuses them rather than sample from text alone.
++    """
++    if images is not None:
++      raise NotImplementedError(
++          f"{type(self).__name__} cannot sample from image prompts; use a"
++          " rollout engine that implements `generate(..., images=...)`."
++      )
+     self.output = self._sampler(
+         input_strings=prompts,
+         max_generation_steps=rollout_config.max_tokens_to_generate,
+diff --git a/tunix/rl/utils.py b/tunix/rl/utils.py
+index 2911836..f6f0417 100644
+--- a/tunix/rl/utils.py
++++ b/tunix/rl/utils.py
+@@ -352,6 +352,13 @@ def get_partition_spec(
+ def unpad_train_example(example: common.TrainExample) -> list[dict[str, Any]]:
+   """Unpads a TrainExample into a list of dictionaries with numpy arrays."""
+   # TODO(noghabi): Skip padding and unpadding directly in the learner.
++  if getattr(example, "images", None) is not None:
++    # Packing puts several sequences in one row; the per-sequence image inputs
++    # have no packed form, and dropping them would score image rollouts as
++    # text.
++    raise NotImplementedError(
++        "Sequence packing (max_seq_token_per_tpu) does not carry image inputs."
++    )
+   res = []
+   batch_size = example.prompt_ids.shape[0]
+ 

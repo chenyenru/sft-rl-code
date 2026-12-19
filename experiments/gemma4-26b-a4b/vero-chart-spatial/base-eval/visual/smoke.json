@@ -1,0 +1,116 @@
+{
+ "name": "vero-visual-smoke",
+ "what": "The first run of the visual eval, before the full base eval: images have never been served for this model here (stage 0's serve step has not run). After a prepare phase (installs checked, inputs fetched, snapshot verified), phases A and B run AT THE SAME TIME on one v6e-8: A asks the 64 ChartQA test questions of stage 0's serve step through the checkpoint auto-eval's own code (vchart.py -> chart-sft/ceval_run.py) on chip group 0, B asks 8 items of each single-image non-chart benchmark through vrun.py on chip group 1; start both engine commands in the background and wait for both before scoring. Phase C (BLINK and ERQA, behind --multi-image) follows once A and B passed.",
+ "placement": "one europe-west4-a v6e-8 (8 chips, one host), after the text evals: claimed only when no math, science or code suite waits for a v6e-8 (user, relayed 2026-12-07)",
+ "inputs": {
+  "ROOT": "the staged file set with the runtime bundle: python3 eval/build_visual_protocol.py --stage ROOT --runtime (on the controller; ship ROOT to the VM). Every file is sha256-checked again on the VM by vchart.py / vrun.py against ROOT/protocol/visual_protocol.json; ROOT/bundle/ holds what the runtime step unpacks",
+  "PY": "the runtime venv's python built that way: vLLM 0ba2aa35 + tpu-inference 0.0.0.post2 with patches/tpu_inference.py, plus math-verify[antlr4_9_3]==0.9.0 and pyyaml",
+  "MODEL": "the base's Hugging Face snapshot directory, google/gemma-4-26B-A4B @ 24548b62aa021d562695c04aaf7758a1ea47990b, every file checked against ROOT/snapshot.json by the launcher's setup (vchart.py / vrun.py check the small files again)",
+  "DATA": "a directory on the VM's disk for the benchmark parquet files (Hugging Face, token=False)",
+  "W": "the smoke run's work directory on the VM"
+ },
+ "prepare": {
+  "what": "before phase A, once on the VM: every input of phases A-C fetched, and the base snapshot verified in full, so no engine waits on a download and the two engines of phases A and B can start together",
+  "steps": [
+   {
+    "id": "runtime",
+    "cmd": "the launcher's visual setup (not built yet: base-eval/launcher has no visual suite), as the checkpoint eval's setup step (stage0-dev/host/setup.sh) builds it: the runtime bundle (protocol runtime_files) unpacked into a runtime dir, then OLMICRO_BASE=<runtime dir> bash tools/pipeline.sh setup-base setup-vllm (the base phase first: the vllm phase installs with --no-deps and needs the base phase's packages), then math-verify[antlr4_9_3]==0.9.0 with the venv's transformers kept (as chart-sft/cserve.sh) and pyyaml; the base snapshot downloaded to $MODEL (every pinned file); ROOT staged",
+    "expect": "vchart.py / vrun.py refuse to start (exit 8) when the vLLM commit, tpu-inference version, its patch markers, math-verify, a staged file or a model file differ from the protocol"
+   },
+   {
+    "id": "fetch",
+    "cmd": "$PY -I $ROOT/visual/vtasks.py fetch --protocol $ROOT/protocol/visual_protocol.json --data-dir $DATA --benchmarks chartqa,chartqa_pro,infovqa_val,evochart,cv_bench,embspatial,game_qa_lite,blink,erqa",
+    "note": "about 2.2 GB from Hugging Face (token=False)",
+    "expect": "FETCH_DONE benchmarks=9"
+   },
+   {
+    "id": "verify_model",
+    "cmd": "$PY -I $ROOT/visual/vtasks.py verify-model --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --model-dir $MODEL",
+    "note": "hashes the 52 GB snapshot once and marks it; the engines then check the mark",
+    "expect": "VERIFY_MODEL ok"
+   }
+  ]
+ },
+ "phase_a": {
+  "steps": [
+   {
+    "id": "tasks",
+    "cmd": "$PY -I $ROOT/visual/vchart.py tasks --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --out $W/smoke-tasks.jsonl --smoke",
+    "expect": "CHART_TASKS smoke chartqa=64 dev=0"
+   },
+   {
+    "id": "engine",
+    "cmd": "$PY -I $ROOT/visual/vchart.py engine --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --model-dir $MODEL --tasks $W/smoke-tasks.jsonl --dev-dir $W/dev-unused --chip-group 0 --out $W/a0",
+    "expect": "exit 0 and CHART_ENGINE chip_group=0 loaded=Gemma4ForConditionalGeneration"
+   },
+   {
+    "id": "collect",
+    "cmd": "$PY -I $ROOT/visual/vchart.py collect --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --out $W/a0 --gen $W/a-gen --engine 0",
+    "expect": "CHART_COLLECT engine=0"
+   },
+   {
+    "id": "score",
+    "cmd": "$PY -I $ROOT/visual/vchart.py score --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --gen $W/a-gen --out $W/a-score --smoke",
+    "expect": "VSCORE bench=chartqa metric=relaxed_overall correct=<c>/64 ..."
+   }
+  ],
+  "pass": [
+   "the engine step exits 0: ceval_run.py found tpu_inference.models.jax.gemma4_mm.Gemma4ForConditionalGeneration both as the registry's class for the snapshot's config.json and as the class the engine's runner holds, multimodal (else exit 4)",
+   "every request's prompt ids, as the engine reports them, were MaxText's expansion: one <|image|> -> begin + 280 soft tokens + end, so each 960x672 image became exactly 280 soft tokens (else exit 3)",
+   "image evidence: on 3 questions another chart's image moved the greedy top-20 distribution by >= 0.01 and >= 4x a repeat (else exit 6; $W/a0/image-evidence.json)",
+   "$W/a0/meta.json: chartqa=64, loaded_class is the native class, multimodal true",
+   "the VSCORE chartqa line is printed, marked smoke=64; report it with its truncation and format-valid counts (a base model is expected to score low and truncate often; that is a result, not a failure)"
+  ],
+  "failure_meaning": {
+   "3": "prompt_ids: the engine expanded the image differently (soft-token count or markers)",
+   "4": "model_class: another model class than tpu-inference's native JAX Gemma 4",
+   "5": "probe_logprobs: no log-probabilities for the evidence decode",
+   "6": "image_not_consumed: the image did not change the output",
+   "8": "protocol: a staged file, the model dir's small files or the tpu-inference version differ from the protocol",
+   "engine OOM": "RESOURCE_EXHAUSTED or similar in $W/a0/engine.log: tpu-inference lists 26B image serving as 'not enough HBM' on v6e (configuration unknown); report, do not change settings"
+  },
+  "estimate": "one engine load and compile, then 64 generations of up to 16,384 tokens at 16 sequences at a time: not measured; budget at most 2 hours of the v6e-8 (16 chip-hours) worst case"
+ },
+ "phase_b": {
+  "after": "started right after phase A's engine step, on chip group 1, so both engines hold their chips at the same time: the test of two TP4 engines on one v6e-8 (unverified on this runtime)",
+  "steps": [
+   {
+    "id": "engine",
+    "cmd": "$PY -I $ROOT/visual/vrun.py --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --model-dir $MODEL --benchmarks chartqa_pro,infovqa_val,evochart,cv_bench,embspatial,game_qa_lite --shard 0/1 --chip-group 1 --limit 8 --out $W/b1",
+    "expect": "VRUN shard=0/1 chip_group=1 ... items=48 ... soft_tokens=280 loaded=Gemma4ForConditionalGeneration"
+   },
+   {
+    "id": "score",
+    "cmd": "$PY -I $ROOT/visual/vscore.py score --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --runs $W/b1 --out $W/b-score --allow-limit",
+    "expect": "one VSCORE line per benchmark (8 items each)"
+   }
+  ],
+  "pass": [
+   "vrun.py exits 0 (the same checks as phase A: model class, prompt ids on every request, image evidence)",
+   "vscore.py prints six VSCORE lines; the loaders and official scorers ran on the real files",
+   "the engines overlapped: [engine_ready_at, finished_at] of $W/a0/vchart.json and of $W/b1/meta.json intersect (wall-clock seconds on the same VM)"
+  ]
+ },
+ "phase_c": {
+  "after": "phases A and B passed; required before BLINK and ERQA join a full run (several images per prompt are unverified on this engine). --pick multi asks the item with the most images first (ERQA: 16 images, about 5,200 prompt tokens), then the multi-image items",
+  "steps": [
+   {
+    "id": "blink",
+    "cmd": "$PY -I $ROOT/visual/vrun.py --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --model-dir $MODEL --benchmarks blink --multi-image --shard 0/1 --chip-group 0 --limit 8 --pick multi --out $W/c-blink"
+   },
+   {
+    "id": "erqa",
+    "cmd": "$PY -I $ROOT/visual/vrun.py --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --model-dir $MODEL --benchmarks erqa --multi-image --shard 0/1 --chip-group 1 --limit 8 --pick multi --out $W/c-erqa"
+   },
+   {
+    "id": "score",
+    "cmd": "$PY -I $ROOT/visual/vscore.py score --protocol $ROOT/protocol/visual_protocol.json --root $ROOT --data-dir $DATA --runs $W/c-blink,$W/c-erqa --out $W/c-score --allow-limit"
+   }
+  ],
+  "pass": [
+   "both runs exit 0: every multi-image prompt came back as one begin + 280 soft tokens + end per image",
+   "image-evidence.json: all_images consumed (a gate); last_image (only the last image swapped) is recorded for a person to read, not a gate"
+  ]
+ },
+ "report_back": "one short line per phase: the CHART_ENGINE / VRUN line, the VSCORE lines, the overlap of the two engines' [engine_ready_at, finished_at], and the protocol sha256 (in CHART_ENGINE, vchart.json and meta.json)"
+}
