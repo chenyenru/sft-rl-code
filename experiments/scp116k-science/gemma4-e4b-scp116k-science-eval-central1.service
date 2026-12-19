@@ -1,0 +1,16 @@
+[Unit]
+Description=Gemma 4 E4B us-central1 science SFT eval (GPQA Diamond avg@8 + MMLU-Pro sci 1K), epochs 2/4/6 on us-central1-b v6e-32
+After=jobman-board.service
+Wants=jobman-board.service
+
+[Service]
+Environment=PATH=/home/chenyenru/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+ExecStart=/usr/bin/python3 -u /home/chenyenru/repo/sft-rl-code/experiments/scp116k-science/eval_science.py --site central1 run
+Restart=on-failure
+RestartSec=120
+RestartPreventExitStatus=2
+StandardOutput=append:/home/chenyenru/repo/sft-rl-code/experiments/gemma4-e4b/openr1-sftrl/runs/gemma4-e4b-scp116k-science-eval-central1/supervisor.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
