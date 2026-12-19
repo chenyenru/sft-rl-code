@@ -1,0 +1,12 @@
+# pip constraints for the Neuronic environment (DESIGN.md "Software"). Stage 0 checks the installed versions equal
+# these. vLLM, torch and transformers are verl 0.10.0's own `vllm` extra (its tested stack): verl 0.10's weight sync
+# calls vLLM's start_reload/finish_reload, which arrived in vLLM 0.34. AI2 tested the OLMicro plugins only up to vLLM
+# 0.25 and transformers 5.15; stage 0 checks them on these versions.
+vllm==0.34.0
+torch==2.14.0
+torchvision==0.29.0
+torchaudio==2.11.0
+transformers==5.18.0
+flash-linear-attention==0.5.2
+verl==0.10.0
+math-verify==0.9.0
